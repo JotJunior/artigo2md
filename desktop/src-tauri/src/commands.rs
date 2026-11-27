@@ -8,12 +8,12 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::model::{
-    ListDirResponse, MarkdownDocument, OpenFolderInfo, OpenFolderResponse, ResolveLinkResponse,
-    StartupState, UserSettings, Warning,
+    ListDirResponse, MarkdownDocument, OpenFolderInfo, OpenFolderResponse, PickDataDirResponse,
+    ResetSettingsResponse, ResolveLinkResponse, StartupState, UserSettings, Warning,
 };
 use crate::paths::canonical_root;
 use crate::state::AppState;
-use crate::{document, fs_tree, image, link};
+use crate::{data_dir, document, fs_tree, image, link};
 
 fn folder_info(root: &Path) -> OpenFolderInfo {
     let display_name = root
@@ -54,11 +54,14 @@ pub fn startup_state(state: &AppState) -> AppResult<StartupState> {
             }
         }
     }
-    // A interface recebe as configurações sem `lastFolder` (plan.md, "Fronteira de confiança").
+    // A interface recebe as configurações sem `lastFolder` nem `dataDir` (plan.md, "Fronteira de
+    // confiança"); a pasta de dados vai à parte, em `DataDirInfo`, com `available` calculado agora.
+    let data_dir = data_dir::info(&settings);
     Ok(StartupState {
         settings: settings.into(),
         warnings,
         folder,
+        data_dir,
     })
 }
 
@@ -77,6 +80,24 @@ pub fn open_folder_path(state: &AppState, picked: &Path) -> AppResult<OpenFolder
         state.log.error(e.code.as_str(), e.detail());
     }
     Ok(OpenFolderResponse { folder: Some(info) })
+}
+
+/// Efeito de `pick_data_dir` depois que o diálogo devolveu uma pasta: valida (FR-021), canoniza e
+/// grava `dataDir`. Recusada, a configuração anterior fica intacta.
+pub fn pick_data_dir_path(
+    state: &AppState,
+    picked: &Path,
+    home: Option<&Path>,
+) -> AppResult<PickDataDirResponse> {
+    let dir = data_dir::validate_data_dir(picked, home)?;
+    let as_text = dir
+        .to_str()
+        .ok_or_else(|| AppError::new(ErrorCode::Io, "caminho da pasta não é UTF-8"))?
+        .to_string();
+    let saved = state.settings.set_data_dir(Some(as_text))?;
+    Ok(PickDataDirResponse {
+        data_dir: data_dir::info(&saved),
+    })
 }
 
 async fn run_blocking<T, F>(f: F) -> AppResult<T>
@@ -177,8 +198,30 @@ pub async fn save_settings(
 }
 
 #[tauri::command]
-pub async fn reset_settings(state: State<'_, AppState>) -> Result<UserSettings, AppError> {
-    state.logged(state.settings.reset().map(UserSettings::from))
+pub async fn reset_settings(state: State<'_, AppState>) -> Result<ResetSettingsResponse, AppError> {
+    state.logged(state.settings.reset().map(|s| ResetSettingsResponse {
+        data_dir: data_dir::info(&s),
+        settings: s.into(),
+    }))
+}
+
+/// Pasta de dados do host (FR-021): o diálogo nativo é aberto pelo Rust; a interface nunca informa
+/// o caminho. Cancelar devolve `dataDir: null` sem mudar nada.
+#[tauri::command]
+pub async fn pick_data_dir(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<PickDataDirResponse, AppError> {
+    let picked = run_blocking(move || Ok(app.dialog().file().blocking_pick_folder())).await;
+    let result = match picked {
+        Err(e) => Err(e),
+        Ok(None) => Ok(PickDataDirResponse { data_dir: None }),
+        Ok(Some(file_path)) => file_path
+            .into_path()
+            .map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))
+            .and_then(|path| pick_data_dir_path(&state, &path, data_dir::home_dir().as_deref())),
+    };
+    state.logged(result)
 }
 
 #[cfg(test)]
@@ -202,6 +245,76 @@ mod tests {
         assert!(s.warnings.is_empty());
         assert!(s.folder.is_none());
         assert!(state.current_root().is_err());
+    }
+
+    #[test]
+    fn startup_exposes_data_dir_info_with_availability() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dados = tmp.path().join("dados");
+        fs::create_dir(&dados).unwrap();
+        let state = new_state(&tmp);
+        assert!(startup_state(&state).unwrap().data_dir.is_none());
+
+        let picked = pick_data_dir_path(&state, &dados, None).unwrap();
+        let info = picked.data_dir.unwrap();
+        assert!(info.available);
+        assert_eq!(
+            info.path,
+            fs::canonicalize(&dados).unwrap().to_str().unwrap()
+        );
+
+        // Reabrir o app: a mesma pasta continua configurada (SC-011).
+        let reopened = startup_state(&new_state(&tmp)).unwrap();
+        assert_eq!(reopened.data_dir.as_ref().unwrap().path, info.path);
+        assert!(reopened.data_dir.unwrap().available);
+
+        // A pasta some do disco: continua configurada, mas `available: false`.
+        fs::remove_dir(&dados).unwrap();
+        let gone = startup_state(&new_state(&tmp)).unwrap().data_dir.unwrap();
+        assert_eq!(gone.path, info.path);
+        assert!(!gone.available);
+        assert!(startup_state(&new_state(&tmp)).unwrap().warnings.is_empty());
+    }
+
+    #[test]
+    fn refused_data_dir_keeps_the_previous_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let bom = home.join("dados");
+        fs::create_dir_all(&bom).unwrap();
+        let arquivo = tmp.path().join("arquivo.txt");
+        fs::write(&arquivo, "x").unwrap();
+        let state = new_state(&tmp);
+        pick_data_dir_path(&state, &bom, Some(&home)).unwrap();
+        let before = state.settings.load().settings;
+
+        for (bad, code) in [
+            (home.clone(), ErrorCode::InvalidDataDir),
+            (Path::new("/").to_path_buf(), ErrorCode::InvalidDataDir),
+            (arquivo, ErrorCode::InvalidDataDir),
+            (tmp.path().join("nao-existe"), ErrorCode::FolderUnavailable),
+        ] {
+            let e = pick_data_dir_path(&state, &bad, Some(&home)).unwrap_err();
+            assert_eq!(e.code, code, "{}", bad.display());
+        }
+        assert_eq!(state.settings.load().settings, before);
+    }
+
+    #[test]
+    fn reset_clears_data_dir_and_returns_it_null() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dados = tmp.path().join("dados");
+        fs::create_dir(&dados).unwrap();
+        let state = new_state(&tmp);
+        pick_data_dir_path(&state, &dados, None).unwrap();
+        let reset = state.settings.reset().unwrap();
+        let wire = ResetSettingsResponse {
+            data_dir: data_dir::info(&reset),
+            settings: reset.into(),
+        };
+        assert!(wire.data_dir.is_none());
+        assert_eq!(wire.settings.api_port, 8778);
+        assert!(startup_state(&new_state(&tmp)).unwrap().data_dir.is_none());
     }
 
     #[test]
@@ -331,15 +444,29 @@ mod tests {
             state
                 .settings
                 .save_user(&json!({
-                    "schemaVersion": 1, "appearance": "dark", "viewerFontSize": "large",
-                    "sidebarCollapsed": true, "sidebarWidth": 300
+                    "schemaVersion": 2, "appearance": "dark", "viewerFontSize": "large",
+                    "sidebarCollapsed": true, "sidebarWidth": 300, "apiPort": 9001
                 }))
                 .map(UserSettings::from)
                 .unwrap(),
         )
         .unwrap();
-        let reset =
-            serde_json::to_value(state.settings.reset().map(UserSettings::from).unwrap()).unwrap();
+        let reset_settings = state.settings.reset().unwrap();
+        let reset = serde_json::to_value(ResetSettingsResponse {
+            data_dir: data_dir::info(&reset_settings),
+            settings: reset_settings.into(),
+        })
+        .unwrap();
+        // Pasta de dados: escolhida (disponível), depois removida (indisponível).
+        let dados = tempfile::tempdir().unwrap();
+        let picked = pick_data_dir_path(&state, dados.path(), None).unwrap();
+        let pick_data_dir = serde_json::to_value(&picked).unwrap();
+        let startup_with_data_dir = serde_json::to_value(startup_state(&state).unwrap()).unwrap();
+        let canonical_dados = fs::canonicalize(dados.path()).unwrap();
+        drop(dados);
+        let startup_data_dir_gone = serde_json::to_value(startup_state(&state).unwrap()).unwrap();
+        assert!(!canonical_dados.exists());
+        state.settings.set_data_dir(None).unwrap();
         let startup_after = serde_json::to_value(startup_state(&new_state(&tmp)).unwrap()).unwrap();
 
         let mut errors = serde_json::Map::new();
@@ -359,6 +486,20 @@ mod tests {
         errors.insert(
             "notFound".into(),
             err(document::read_markdown(&root, "nao.md").unwrap_err()),
+        );
+        errors.insert(
+            "invalidPort".into(),
+            err(state
+                .settings
+                .save_user(&json!({
+                    "schemaVersion": 2, "appearance": "dark", "viewerFontSize": "large",
+                    "sidebarCollapsed": true, "sidebarWidth": 300, "apiPort": 0
+                }))
+                .unwrap_err()),
+        );
+        errors.insert(
+            "invalidDataDir".into(),
+            err(pick_data_dir_path(&state, Path::new("/"), None).unwrap_err()),
         );
         errors.insert(
             "noFolderOpen".into(),
@@ -381,7 +522,14 @@ mod tests {
             "resolveLink": link,
             "saveSettings": saved,
             "resetSettings": reset,
+            "pickDataDir": pick_data_dir,
+            "getStartupStateWithDataDir": startup_with_data_dir,
+            "getStartupStateDataDirGone": startup_data_dir_gone,
             "errors": Value::Object(errors),
+            // desktop-projects (tarefa 2.3.7): modelos IPC e erros novos, com chaves próprias para não
+            // misturar com `errors` do desktop-shell.
+            "projectModels": crate::project_model::contract_samples(),
+            "projectErrors": crate::project_model::contract_error_samples(),
         });
 
         // Nenhuma resposta ao webview carrega `lastFolder` nem caminho absoluto da pasta aberta.

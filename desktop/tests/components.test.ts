@@ -13,6 +13,23 @@ const api = vi.hoisted(() => ({
   resolveLink: vi.fn(),
   saveSettings: vi.fn(),
   resetSettings: vi.fn(),
+  pickDataDir: vi.fn(),
+  // desktop-projects (tarefa 6.3.4)
+  watchDragDrop: vi.fn(),
+  checkApi: vi.fn(),
+  listProjects: vi.fn(),
+  createProject: vi.fn(),
+  renameProject: vi.fn(),
+  archiveProject: vi.fn(),
+  unarchiveProject: vi.fn(),
+  readProjectMarkdown: vi.fn(),
+  enqueueProject: vi.fn(),
+  enqueueDocument: vi.fn(),
+  pickSource: vi.fn(),
+  discardSelection: vi.fn(),
+  getProjectTree: vi.fn(),
+  addSelection: vi.fn(),
+  refreshSource: vi.fn(),
 }));
 vi.mock("../src/lib/api", () => api);
 
@@ -103,16 +120,19 @@ describe("Sidebar (FR-002, FR-039)", () => {
   it("mostra Arquivos e Configurações e destaca a entrada atual", () => {
     render(Sidebar, props({ view: "settings" }));
     const buttons = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
-    expect(buttons.map((b) => b.textContent!.trim())).toEqual(["Arquivos", "Configurações"]);
-    expect(buttons[1]!.getAttribute("aria-current")).toBe("page");
+    expect(buttons.map((b) => b.textContent!.trim())).toEqual(["Arquivos", "Projetos", "Configurações"]);
+    expect(buttons[2]!.getAttribute("aria-current")).toBe("page");
     expect(buttons[0]!.hasAttribute("aria-current")).toBe(false);
   });
 
   it("clicar numa entrada pede a troca de tela", () => {
     const p = props();
     render(Sidebar, p);
-    target.querySelectorAll<HTMLButtonElement>(".nav-item")[1]!.click();
+    const items = target.querySelectorAll<HTMLButtonElement>(".nav-item");
+    items[2]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("settings");
+    items[1]!.click();
+    expect(p.onSelect).toHaveBeenCalledWith("projects");
   });
 
   it("recolhida, esconde as entradas e oferece Expandir barra lateral", () => {
@@ -453,7 +473,7 @@ describe("SettingsView (FR-019, FR-020, FR-021, FR-024)", () => {
   it("oferece aparência (3 opções) e tamanho do texto (3 níveis), com os padrões marcados", () => {
     const { s } = store();
     render(SettingsView, { store: s });
-    const labels = Array.from(target.querySelectorAll("label")).map((l) => l.textContent!.trim());
+    const labels = Array.from(target.querySelectorAll(".radio")).map((l) => l.textContent!.trim());
     expect(labels).toEqual(["Seguir o sistema", "Claro", "Escuro", "Pequeno", "Médio", "Grande"]);
     expect(target.querySelector<HTMLInputElement>('input[name="appearance"]:checked')!.value).toBe("system");
     expect(target.querySelector<HTMLInputElement>('input[name="font-size"]:checked')!.value).toBe("medium");
@@ -476,7 +496,9 @@ describe("SettingsView (FR-019, FR-020, FR-021, FR-024)", () => {
   it("Restaurar padrões volta aos valores iniciais", async () => {
     const { s, client } = store({ appearance: "dark", viewerFontSize: "large" });
     render(SettingsView, { store: s });
-    target.querySelector<HTMLButtonElement>("button")!.click();
+    Array.from(target.querySelectorAll<HTMLButtonElement>("button"))
+      .find((b) => b.textContent!.trim() === "Restaurar padrões")!
+      .click();
     await tick();
     expect(client.resetSettings).toHaveBeenCalled();
     expect(target.querySelector<HTMLInputElement>('input[name="appearance"]:checked')!.value).toBe("system");
@@ -555,7 +577,7 @@ describe("App (FR-001, FR-007, FR-023, FR-028)", () => {
     render(App, {});
     await tick();
     expect(target.querySelectorAll('[role="treeitem"]')).toHaveLength(1);
-    target.querySelectorAll<HTMLButtonElement>(".nav-item")[1]!.click();
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[2]!.click();
     await tick();
     expect(target.querySelector(".settings-view")).not.toBeNull();
     expect(target.querySelector(".files-view")!.closest("[hidden]")).not.toBeNull();
@@ -564,5 +586,100 @@ describe("App (FR-001, FR-007, FR-023, FR-028)", () => {
     expect(target.querySelector(".settings-view")).toBeNull();
     expect(target.querySelectorAll('[role="treeitem"]')).toHaveLength(1);
     expect(api.listDir).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Navegação com Projetos (tarefa 6.3.4)", () => {
+  beforeEach(() => {
+    settings.init({ ...DEFAULT_SETTINGS });
+  });
+
+  it("a entrada Projetos abre a tela de projetos e a tela Arquivos segue intacta (FR-002)", async () => {
+    api.getStartupState.mockResolvedValue({ settings: { ...DEFAULT_SETTINGS }, warnings: [], folder: { displayName: "sample" }, dataDir: null });
+    api.listDir.mockResolvedValue([entry("a.md")]);
+    api.checkApi.mockResolvedValue({ reachable: true, port: 8778 });
+    api.listProjects.mockResolvedValue([]);
+    api.watchDragDrop.mockResolvedValue(undefined);
+    render(App, {});
+    await tick();
+    expect(api.watchDragDrop).toHaveBeenCalledTimes(1);
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[1]!.click();
+    await tick();
+    expect(target.querySelector(".projects-view")).not.toBeNull();
+    expect(target.textContent).toContain("Nenhum projeto ainda");
+    expect(api.checkApi).toHaveBeenCalledTimes(1);
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[0]!.click();
+    await tick();
+    expect(target.querySelector(".projects-view")).toBeNull();
+    expect(target.querySelectorAll('[role="treeitem"]')).toHaveLength(1);
+    expect(api.listDir).toHaveBeenCalledTimes(1);
+  });
+
+  it("a falha do canal de arrastar e soltar não impede o app de abrir", async () => {
+    api.getStartupState.mockResolvedValue({ settings: { ...DEFAULT_SETTINGS }, warnings: [], folder: null, dataDir: null });
+    api.watchDragDrop.mockRejectedValue({ code: "io", detail: null });
+    render(App, {});
+    await tick();
+    expect(target.querySelector(".sidebar")).not.toBeNull();
+  });
+});
+
+describe("SettingsView: porta e pasta de dados (tarefa 6.3.1, FR-021)", () => {
+  function store(dataDir: { path: string; available: boolean } | null = null) {
+    const client = {
+      saveSettings: vi.fn(async (s: object) => ({ ...s }) as UserSettings),
+      resetSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS })),
+      pickDataDir: vi.fn(async () => ({ path: "/Users/x/dados", available: true })),
+    };
+    const s = new SettingsStore(client);
+    s.init({ ...DEFAULT_SETTINGS }, dataDir);
+    return { s, client };
+  }
+
+  it("mostra a porta padrão 8778 e grava um valor válido", async () => {
+    const { s, client } = store();
+    render(SettingsView, { store: s });
+    const input = target.querySelector<HTMLInputElement>("#api-port")!;
+    expect(input.value).toBe("8778");
+    input.value = "9000";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    target.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await tick();
+    expect(client.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ apiPort: 9000 }));
+  });
+
+  it.each(["0", "65536", "abc", "", "80.5"])("porta %j é recusada sem gravar", async (value) => {
+    const { s, client } = store();
+    render(SettingsView, { store: s });
+    const input = target.querySelector<HTMLInputElement>("#api-port")!;
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    target.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await tick();
+    expect(client.saveSettings).not.toHaveBeenCalled();
+    expect(target.textContent).toContain("Porta inválida");
+  });
+
+  it("escolher a pasta de dados mostra o caminho devolvido pelo Rust", async () => {
+    const { s } = store();
+    render(SettingsView, { store: s });
+    expect(target.textContent).toContain("Nenhuma pasta de dados escolhida");
+    Array.from(target.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent!.includes("Escolher pasta de dados"))!.click();
+    await tick();
+    expect(target.querySelector(".data-dir-path")!.textContent).toBe("/Users/x/dados");
+  });
+
+  it("avisa quando a pasta de dados deixou de existir", () => {
+    const { s } = store({ path: "/Users/x/sumiu", available: false });
+    render(SettingsView, { store: s });
+    expect(target.textContent).toContain("deixou de existir");
+  });
+
+  it("Restaurar padrões limpa a pasta de dados", async () => {
+    const { s } = store({ path: "/Users/x/dados", available: true });
+    render(SettingsView, { store: s });
+    Array.from(target.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent!.trim() === "Restaurar padrões")!.click();
+    await tick();
+    expect(s.dataDir).toBeNull();
   });
 });

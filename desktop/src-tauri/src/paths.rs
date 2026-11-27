@@ -120,6 +120,25 @@ pub fn has_extension(name: &str, ext: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Verdadeiro se o caminho é inseguro para tocar o disco: relativo, com byte nulo, componente
+/// `.`/`..` ou componente vazio (`//`, barra final). Os caminhos do app são sempre absolutos e
+/// canônicos; isto é a conferência final antes de abrir, criar ou enviar um caminho (FR-014).
+pub fn has_unsafe_component(path: &Path) -> bool {
+    let Some(text) = path.to_str() else {
+        return true;
+    };
+    if text.contains('\0') || !path.is_absolute() {
+        return true;
+    }
+    if text == "/" {
+        return false;
+    }
+    // `Path::components` normaliza `//`, `/./` e a barra final; a verificação é sobre o texto.
+    text.split('/')
+        .skip(1)
+        .any(|segment| segment.is_empty() || segment == "." || segment == "..")
+}
+
 /// Verdadeiro se `value` começa com um esquema (`http:`, `file:`...) ou com `//`.
 pub fn has_scheme_or_authority(value: &str) -> bool {
     if value.starts_with("//") {
@@ -247,6 +266,18 @@ mod tests {
         assert!(has_extension("A.MD", "md"));
         assert!(!has_extension("a.txt", "md"));
         assert!(!has_extension("md", "md"));
+    }
+
+    #[test]
+    fn unsafe_components_are_detected() {
+        assert!(!has_unsafe_component(Path::new("/a/b/c.pdf")));
+        assert!(!has_unsafe_component(Path::new("/")));
+        assert!(has_unsafe_component(Path::new("a/b.pdf")));
+        assert!(has_unsafe_component(Path::new("/a/../b.pdf")));
+        assert!(has_unsafe_component(Path::new("/a/./b.pdf")));
+        assert!(has_unsafe_component(Path::new("/a//b.pdf")));
+        assert!(has_unsafe_component(Path::new("/a/b/")));
+        assert!(has_unsafe_component(Path::new("/a/b\0c.pdf")));
     }
 
     #[test]

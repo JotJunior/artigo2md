@@ -64,7 +64,7 @@ describe("SettingsStore", () => {
     expect(store.current.viewerFontSize).toBe("large");
     expect(api.saved).toHaveLength(1);
     expect(api.saved[0]).not.toHaveProperty("lastFolder");
-    expect(api.saved[0]).toMatchObject({ schemaVersion: 1, appearance: "dark", viewerFontSize: "large" });
+    expect(api.saved[0]).toMatchObject({ schemaVersion: 2, appearance: "dark", viewerFontSize: "large" });
     expect(store.current).not.toHaveProperty("lastFolder");
     expect(store.saveError).toBeNull();
   });

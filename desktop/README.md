@@ -1,9 +1,14 @@
 # artigo2md desktop (esqueleto)
 
-App desktop macOS (Apple Silicon) do artigo2md: janela com barra lateral, árvore somente leitura de uma pasta
-escolhida, visualizador de Markdown (tabelas GFM, fórmulas LaTeX, imagens locais) e configurações. Feita com
-Tauri 2 (núcleo Rust) e Svelte 5 + TypeScript. **Nenhuma conexão de rede**: sem backend, sem serviços externos e
-sem recursos remotos (CSP restrita a `'self'` e `blob:`). Spec, plano e decisões: `docs/specs/desktop-shell/`.
+App desktop macOS (Apple Silicon) do artigo2md: janela com barra lateral, área "Arquivos" (árvore somente leitura de
+uma pasta escolhida e visualizador de Markdown com tabelas GFM, fórmulas LaTeX e imagens locais), área "Projetos" e
+configurações. Feita com Tauri 2 (núcleo Rust) e Svelte 5 + TypeScript. Spec, plano e decisões: `docs/specs/desktop-shell/`
+(base) e `docs/specs/desktop-projects/` (área "Projetos").
+
+**Rede**: a área "Arquivos" não usa rede. A área "Projetos" conversa só com a API local da stack, em
+`127.0.0.1:<porta>` (porta padrão `8778`, configurável em Configurações), e só pelo núcleo Rust (`reqwest`, sem proxy e
+sem seguir redirecionamento); o webview continua sem `connect-src` para a API, sem origem remota e sem permissões de
+plugin. Nada é enviado a serviço externo.
 
 A CLI, a interface web e a suíte Python (`src/artigo2md/`, `tests/`) não são alteradas por esta pasta.
 
@@ -13,6 +18,15 @@ A CLI, a interface web e a suíte Python (`src/artigo2md/`, `tests/`) não são 
 - Rust 1.90 ou mais novo (testado com `rustc` 1.100.0), instalado pelo `rustup`; depois `. "$HOME/.cargo/env"`.
 - Node.js e npm (testado com Node 24.22.2 e npm 11.19.1; `vite` 8 pede Node `^20.19.0 || >=22.12.0`).
 - Instalar as dependências do front, sempre com o lockfile: `npm ci` (em `desktop/`).
+
+## Área "Projetos" (spec `docs/specs/desktop-projects/`)
+
+Exige a stack do projeto no ar (`sh stack/up.sh`, ver `stack/`); sem ela a tela explica que os serviços locais não estão
+acessíveis e oferece "Tentar de novo". Permite criar, renomear, arquivar e desarquivar projetos; adicionar pasta ou
+arquivo PDF a um projeto (indicando no lugar ou copiando para `<pasta de dados>/sources/<id>/`; a cópia exige a pasta de
+dados configurada em Configurações); ver a árvore dos documentos com o status de cada um; abrir o Markdown do resultado
+vigente; e acionar "Processar" no projeto ou em um documento (sempre com o motor `auto`). O app não tem comando de
+exclusão, de escolha de motor, de cancelamento nem de acompanhamento de fila.
 
 ## Comandos (em `desktop/`)
 
@@ -28,6 +42,23 @@ A CLI, a interface web e a suíte Python (`src/artigo2md/`, `tests/`) não são 
 
 Rode `cargo test` antes de `npm test`: ele grava `src-tauri/target/contract-samples.json`, que o
 `tests/contract.test.ts` compara com `src/lib/types.ts` (sem o arquivo, esse teste é pulado).
+
+**Ordem dos testes**: `cd src-tauri && cargo test`, depois `npm test`, depois `npm run build`; o gate do operador na raiz
+do repositório é `uv run pytest`. Nenhum desses comandos precisa da stack: os testes Rust do cliente usam um servidor
+HTTP mínimo em `127.0.0.1:0` e os da interface substituem `invoke`.
+
+**Roundtrip com a stack real** (`src-tauri/tests/api_roundtrip.rs`, quickstart Cenário 12): pulado sem a variável. Com a
+stack no ar, em `src-tauri/`:
+
+```sh
+ARTIGO2MD_STACK=1 ARTIGO2MD_DATA_DIR=<pasta de dados do host montada na stack> \
+  [ARTIGO2MD_API_PORT=<porta, padrão 8778>] cargo test --test api_roundtrip
+```
+
+O teste cria um projeto de nome único, registra uma pasta no lugar com dois PDFs temporários e uma cópia em
+`<pasta de dados>/sources/<id>/`, lista os documentos, aciona "Processar" e arquiva/desarquiva, conferindo as chaves de
+cada objeto recebido contra `docs/specs/project-api/contracts/http-api.md`. Ao final deixa o projeto arquivado e remove
+a cópia. `ARTIGO2MD_DATA_DIR` e `ARTIGO2MD_API_PORT` são lidos do ambiente do próprio teste, nunca de `stack/.env`.
 
 ## Build do `.app`
 
@@ -102,6 +133,9 @@ R9.6 e R9.8; registro nominal em `docs/specs/desktop-shell/plan.md`, "Licenças 
   (com opção MIT)/0BSD/CC0; 18 crates Unicode-3.0 (família `icu_*`); 5 crates MPL-2.0 (`cssparser`,
   `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`), transitivos do Tauri e sem modificação,
   aceitos pela constitution 1.2.0.
+  Com `reqwest =0.13.5` (feature `desktop-projects`, cliente HTTP só para `127.0.0.1`) o grafo passa de 246 para 272
+  pacotes (+26; 273 contando o próprio app, todos MIT e/ou Apache-2.0; lista em `docs/specs/desktop-projects/plan.md`, "Licenças verificadas na
+  implementação"), conferido com o mesmo comando `cargo metadata`.
 - **npm** (`package-lock.json`): 166 entradas (35 de produção), **sem GPL/AGPL**; MIT, Apache-2.0, BSD-2/3,
   ISC, 0BSD, BlueOak-1.0.0, PSF-2.0 (`argparse`, via `markdown-it`), `dompurify` usada sob Apache-2.0 e
   `lightningcss` (MPL-2.0, só ferramenta de build, não entra no `.app`).
@@ -116,5 +150,8 @@ R9.6 e R9.8; registro nominal em `docs/specs/desktop-shell/plan.md`, "Licenças 
   o teste `tests/security-config.test.ts` falha se aparecer origem remota.
 - Capabilities (`src-tauri/capabilities/default.json`): só a janela `main`, sem permissão de plugin, de diálogo
   nem de arquivos. Todo acesso a disco passa pelos comandos do lado Rust, confinados à pasta aberta.
+- "Projetos": o `ApiClient` (`src-tauri/src/api_client.rs`) monta só `http://127.0.0.1:<porta>`, ignora variáveis de
+  proxy, não segue redirecionamento, limita o tamanho das respostas e usa timeouts; nenhum componente usa `{@html}`
+  (`tests/security-config.test.ts`); a `message` da API é exibida como texto.
 - HTML bruto do Markdown é exibido como texto; o HTML renderizado passa por DOMPurify com lista explícita de tags
   e atributos; links externos ficam inativos; imagens remotas nunca são carregadas.
