@@ -394,14 +394,11 @@ pub(crate) fn contract_error_samples() -> serde_json::Value {
     );
     for (name, code) in [
         ("apiUnavailable", ErrorCode::ApiUnavailable),
-        ("dataDirMissing", ErrorCode::DataDirMissing),
         ("dataDirUnavailable", ErrorCode::DataDirUnavailable),
         ("operationInProgress", ErrorCode::OperationInProgress),
         ("selectionExpired", ErrorCode::SelectionExpired),
-        ("invalidPort", ErrorCode::InvalidPort),
         ("invalidName", ErrorCode::InvalidName),
         ("projectArchived", ErrorCode::ProjectArchived),
-        ("invalidDataDir", ErrorCode::InvalidDataDir),
     ] {
         put(name, AppError::new(code, "detalhe técnico"));
     }

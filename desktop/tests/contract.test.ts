@@ -11,7 +11,6 @@ import {
   FONT_SIZES,
   type AddOutcome,
   type ApiStatus,
-  type DataDirInfo,
   type DragDropSignal,
   type EnqueueDocumentOutcome,
   type EnqueueProjectOutcome,
@@ -31,14 +30,11 @@ const samples = (Object.values(found)[0] ?? {}) as Record<string, any>;
 const available = Object.keys(found).length > 0;
 
 const ENTRY_KEYS = ["access", "isMarkdown", "kind", "name", "relativePath", "symlinkTarget"];
-const SETTINGS_KEYS = ["apiPort", "appearance", "schemaVersion", "sidebarCollapsed", "sidebarWidth", "viewerFontSize"];
+const SETTINGS_KEYS = ["appearance", "schemaVersion", "sidebarCollapsed", "sidebarWidth", "viewerFontSize"];
 
 function assertSettings(value: UserSettings): void {
   expect(Object.keys(value).sort()).toEqual(SETTINGS_KEYS);
-  expect(value.schemaVersion).toBe(2);
-  expect(Number.isInteger(value.apiPort)).toBe(true);
-  expect(value.apiPort).toBeGreaterThanOrEqual(1);
-  expect(value.apiPort).toBeLessThanOrEqual(65535);
+  expect(value.schemaVersion).toBe(1);
   expect(APPEARANCES).toContain(value.appearance);
   expect(FONT_SIZES).toContain(value.viewerFontSize);
   expect(typeof value.sidebarCollapsed).toBe("boolean");
@@ -58,28 +54,12 @@ describe.skipIf(!available)("contrato Rust x types.ts (gerado por cargo test)", 
   it("get_startup_state", () => {
     for (const key of ["getStartupState", "getStartupStateWithFolder"]) {
       const value = samples[key] as StartupState;
-      expect(Object.keys(value).sort()).toEqual(["dataDir", "folder", "settings", "warnings"]);
+      expect(Object.keys(value).sort()).toEqual(["folder", "settings", "warnings"]);
       assertSettings(value.settings);
       for (const w of value.warnings) expect(["settingsReset", "lastFolderUnavailable"]).toContain(w);
     }
     expect(samples.getStartupState.folder).toBeNull();
     expect(Object.keys(samples.getStartupStateWithFolder.folder)).toEqual(["displayName"]);
-  });
-
-  it("pasta de dados: DataDirInfo no startup e em pick_data_dir (desktop-projects, FR-021)", () => {
-    expect(samples.getStartupState.dataDir).toBeNull();
-    for (const [key, available] of [
-      ["getStartupStateWithDataDir", true],
-      ["getStartupStateDataDirGone", false],
-    ] as const) {
-      const info = samples[key].dataDir as DataDirInfo;
-      expect(Object.keys(info).sort()).toEqual(["available", "path"]);
-      expect(info.path).toMatch(/^\//);
-      expect(info.available).toBe(available);
-      assertSettings(samples[key].settings);
-    }
-    expect(Object.keys(samples.pickDataDir)).toEqual(["dataDir"]);
-    expect(samples.pickDataDir.dataDir.available).toBe(true);
   });
 
   it("open_folder", () => {
@@ -103,9 +83,7 @@ describe.skipIf(!available)("contrato Rust x types.ts (gerado por cargo test)", 
   it("resolve_link, save_settings e reset_settings", () => {
     expect(Object.keys(samples.resolveLink)).toEqual(["relativePath"]);
     assertSettings(samples.saveSettings);
-    assertSettings(samples.resetSettings.settings);
-    expect(Object.keys(samples.resetSettings).sort()).toEqual(["dataDir", "settings"]);
-    expect(samples.resetSettings.dataDir).toBeNull();
+    assertSettings(samples.resetSettings);
   });
 
   it("nenhuma resposta ao webview carrega lastFolder (plan.md, Fronteira de confiança)", () => {
@@ -223,16 +201,12 @@ describe("contrato: guardas de formato (sem depender do cargo test)", () => {
       [
         "apiError",
         "apiUnavailable",
-        "dataDirMissing",
         "dataDirUnavailable",
         "invalidName",
-        "operationInProgress",
         "projectArchived",
         "selectionExpired",
         "folderUnavailable",
         "invalidSettings",
-        "invalidDataDir",
-        "invalidPort",
         "io",
         "noFolderOpen",
         "notFound",
@@ -242,6 +216,25 @@ describe("contrato: guardas de formato (sem depender do cargo test)", () => {
         "permissionDenied",
         "tooLarge",
         "unsupportedFormat",
+        "operationInProgress",
+        "anotherInstance",
+        "dockerNotReady",
+        "repoInvalid",
+        "dataDirInvalid",
+        "imagesMissing",
+        "confirmationRequired",
+        "insufficientDisk",
+        "invalidParams",
+        "dockerUnavailable",
+        "portInUse",
+        "serviceUnhealthy",
+        "stopFailed",
+        "scriptFailed",
+        "modelsMissing",
+        "stackNotRunning",
+        "workerExited",
+        "downloadFailed",
+        "invalidStackSettings",
       ].sort(),
     );
   });

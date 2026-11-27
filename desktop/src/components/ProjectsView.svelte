@@ -146,7 +146,7 @@
 </script>
 
 {#if projectsState.openProject}
-  <ProjectDetail onBack={backToList} {onOpenSettings} onGone={projectGone} />
+  <ProjectDetail onBack={backToList} {onOpenSettings} {port} onGone={projectGone} />
 {:else}
   <section class="projects-view" aria-labelledby="projects-title">
     <h1 id="projects-title">{messages.projectsTitle}</h1>

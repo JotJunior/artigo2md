@@ -13,7 +13,24 @@ const api = vi.hoisted(() => ({
   resolveLink: vi.fn(),
   saveSettings: vi.fn(),
   resetSettings: vi.fn(),
+  // Infraestrutura (desktop-stack-control): nenhum IPC real.
+  getInfraSnapshot: vi.fn(),
+  refreshInfra: vi.fn(),
+  startStack: vi.fn(),
+  stopStack: vi.fn(),
+  startWorkers: vi.fn(),
+  stopWorkers: vi.fn(),
+  resolvePreviousPool: vi.fn(),
+  prepareImages: vi.fn(),
+  prepareModels: vi.fn(),
+  getStackSettings: vi.fn(),
+  saveStackSettings: vi.fn(),
+  pickRepoFolder: vi.fn(),
   pickDataDir: vi.fn(),
+  saveGuideProgress: vi.fn(),
+  getOperationLog: vi.fn(),
+  setGuideOpen: vi.fn(),
+  getMacosVersion: vi.fn(),
   // desktop-projects (tarefa 6.3.4)
   watchDragDrop: vi.fn(),
   checkApi: vi.fn(),
@@ -117,21 +134,30 @@ describe("Sidebar (FR-002, FR-039)", () => {
     ...over,
   });
 
-  it("mostra Arquivos e Configurações e destaca a entrada atual", () => {
+  it("mostra Arquivos, Infraestrutura e Configurações e destaca a entrada atual", () => {
     render(Sidebar, props({ view: "settings" }));
     const buttons = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
-    expect(buttons.map((b) => b.textContent!.trim())).toEqual(["Arquivos", "Projetos", "Configurações"]);
-    expect(buttons[2]!.getAttribute("aria-current")).toBe("page");
+    expect(buttons.map((b) => b.querySelector(".infra-badge") === null ? b.textContent!.trim() : "Infraestrutura")).toEqual([
+      "Arquivos",
+      "Infraestrutura",
+      "Projetos",
+      "Configurações",
+    ]);
+    expect(buttons[3]!.getAttribute("aria-current")).toBe("page");
     expect(buttons[0]!.hasAttribute("aria-current")).toBe(false);
+    expect(buttons[1]!.hasAttribute("aria-current")).toBe(false);
+    expect(buttons[2]!.hasAttribute("aria-current")).toBe(false);
   });
 
   it("clicar numa entrada pede a troca de tela", () => {
     const p = props();
     render(Sidebar, p);
     const items = target.querySelectorAll<HTMLButtonElement>(".nav-item");
-    items[2]!.click();
+    items[3]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("settings");
     items[1]!.click();
+    expect(p.onSelect).toHaveBeenCalledWith("infra");
+    items[2]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("projects");
   });
 
@@ -577,7 +603,7 @@ describe("App (FR-001, FR-007, FR-023, FR-028)", () => {
     render(App, {});
     await tick();
     expect(target.querySelectorAll('[role="treeitem"]')).toHaveLength(1);
-    target.querySelectorAll<HTMLButtonElement>(".nav-item")[2]!.click();
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[3]!.click();
     await tick();
     expect(target.querySelector(".settings-view")).not.toBeNull();
     expect(target.querySelector(".files-view")!.closest("[hidden]")).not.toBeNull();
@@ -595,7 +621,7 @@ describe("Navegação com Projetos (tarefa 6.3.4)", () => {
   });
 
   it("a entrada Projetos abre a tela de projetos e a tela Arquivos segue intacta (FR-002)", async () => {
-    api.getStartupState.mockResolvedValue({ settings: { ...DEFAULT_SETTINGS }, warnings: [], folder: { displayName: "sample" }, dataDir: null });
+    api.getStartupState.mockResolvedValue({ settings: { ...DEFAULT_SETTINGS }, warnings: [], folder: { displayName: "sample" } });
     api.listDir.mockResolvedValue([entry("a.md")]);
     api.checkApi.mockResolvedValue({ reachable: true, port: 8778 });
     api.listProjects.mockResolvedValue([]);
@@ -603,7 +629,7 @@ describe("Navegação com Projetos (tarefa 6.3.4)", () => {
     render(App, {});
     await tick();
     expect(api.watchDragDrop).toHaveBeenCalledTimes(1);
-    target.querySelectorAll<HTMLButtonElement>(".nav-item")[1]!.click();
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[2]!.click();
     await tick();
     expect(target.querySelector(".projects-view")).not.toBeNull();
     expect(target.textContent).toContain("Nenhum projeto ainda");
@@ -616,7 +642,7 @@ describe("Navegação com Projetos (tarefa 6.3.4)", () => {
   });
 
   it("a falha do canal de arrastar e soltar não impede o app de abrir", async () => {
-    api.getStartupState.mockResolvedValue({ settings: { ...DEFAULT_SETTINGS }, warnings: [], folder: null, dataDir: null });
+    api.getStartupState.mockResolvedValue({ settings: { ...DEFAULT_SETTINGS }, warnings: [], folder: null });
     api.watchDragDrop.mockRejectedValue({ code: "io", detail: null });
     render(App, {});
     await tick();
@@ -624,62 +650,3 @@ describe("Navegação com Projetos (tarefa 6.3.4)", () => {
   });
 });
 
-describe("SettingsView: porta e pasta de dados (tarefa 6.3.1, FR-021)", () => {
-  function store(dataDir: { path: string; available: boolean } | null = null) {
-    const client = {
-      saveSettings: vi.fn(async (s: object) => ({ ...s }) as UserSettings),
-      resetSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS })),
-      pickDataDir: vi.fn(async () => ({ path: "/Users/x/dados", available: true })),
-    };
-    const s = new SettingsStore(client);
-    s.init({ ...DEFAULT_SETTINGS }, dataDir);
-    return { s, client };
-  }
-
-  it("mostra a porta padrão 8778 e grava um valor válido", async () => {
-    const { s, client } = store();
-    render(SettingsView, { store: s });
-    const input = target.querySelector<HTMLInputElement>("#api-port")!;
-    expect(input.value).toBe("8778");
-    input.value = "9000";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    target.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await tick();
-    expect(client.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ apiPort: 9000 }));
-  });
-
-  it.each(["0", "65536", "abc", "", "80.5"])("porta %j é recusada sem gravar", async (value) => {
-    const { s, client } = store();
-    render(SettingsView, { store: s });
-    const input = target.querySelector<HTMLInputElement>("#api-port")!;
-    input.value = value;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    target.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await tick();
-    expect(client.saveSettings).not.toHaveBeenCalled();
-    expect(target.textContent).toContain("Porta inválida");
-  });
-
-  it("escolher a pasta de dados mostra o caminho devolvido pelo Rust", async () => {
-    const { s } = store();
-    render(SettingsView, { store: s });
-    expect(target.textContent).toContain("Nenhuma pasta de dados escolhida");
-    Array.from(target.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent!.includes("Escolher pasta de dados"))!.click();
-    await tick();
-    expect(target.querySelector(".data-dir-path")!.textContent).toBe("/Users/x/dados");
-  });
-
-  it("avisa quando a pasta de dados deixou de existir", () => {
-    const { s } = store({ path: "/Users/x/sumiu", available: false });
-    render(SettingsView, { store: s });
-    expect(target.textContent).toContain("deixou de existir");
-  });
-
-  it("Restaurar padrões limpa a pasta de dados", async () => {
-    const { s } = store({ path: "/Users/x/dados", available: true });
-    render(SettingsView, { store: s });
-    Array.from(target.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent!.trim() === "Restaurar padrões")!.click();
-    await tick();
-    expect(s.dataDir).toBeNull();
-  });
-});

@@ -80,7 +80,7 @@ beforeEach(() => {
   projectsState.dropNotice = null;
   projectsState.dragActive = false;
   projectsState.open(active);
-  settings.init({ ...DEFAULT_SETTINGS }, { path: "/dados", available: true });
+  settings.init({ ...DEFAULT_SETTINGS });
 });
 afterEach(() => {
   h.teardown();
@@ -262,35 +262,6 @@ describe("ProjectDetail (US2, FR-008, FR-018, FR-019)", () => {
     await tick();
   });
 
-  it("copiar sem pasta de dados explica, leva a Configurações e não chama nenhum comando de cópia (7.2.8)", async () => {
-    settings.init({ ...DEFAULT_SETTINGS }, null);
-    api.pickSource.mockResolvedValue(selection);
-    const p = props();
-    h.render(ProjectDetail, p);
-    await tick();
-    h.button("Adicionar pasta…")!.click();
-    await tick();
-    h.button("Copiar para o projeto")!.click();
-    await tick();
-    expect(api.addSelection).not.toHaveBeenCalled();
-    expect(api.discardSelection).toHaveBeenCalledWith("sel-1");
-    expect(h.target.textContent).toContain("escolher a pasta de dados em Configurações");
-    h.button("Ir para Configurações")!.click();
-    expect(p.onOpenSettings).toHaveBeenCalled();
-  });
-
-  it("pasta de dados que deixou de existir também bloqueia a cópia (US5-10)", async () => {
-    settings.init({ ...DEFAULT_SETTINGS }, { path: "/dados", available: false });
-    api.pickSource.mockResolvedValue(selection);
-    h.render(ProjectDetail, props());
-    await tick();
-    h.button("Adicionar pasta…")!.click();
-    await tick();
-    h.button("Copiar para o projeto")!.click();
-    await tick();
-    expect(api.addSelection).not.toHaveBeenCalled();
-  });
-
   it("erro do núcleo na cópia (dataDirUnavailable) leva a Configurações", async () => {
     api.pickSource.mockResolvedValue(selection);
     api.addSelection.mockRejectedValue({ code: "dataDirUnavailable", detail: null });
@@ -300,6 +271,8 @@ describe("ProjectDetail (US2, FR-008, FR-018, FR-019)", () => {
     await tick();
     h.button("Copiar para o projeto")!.click();
     await tick();
+    // FR-021: a pasta vem da configuração da infraestrutura; o núcleo recusa a cópia (nada é copiado).
+    expect(h.target.textContent).toContain("pasta de dados não existe");
     expect(h.button("Ir para Configurações")).toBeDefined();
   });
 

@@ -1,14 +1,17 @@
 # artigo2md desktop (esqueleto)
 
 App desktop macOS (Apple Silicon) do artigo2md: janela com barra lateral, área "Arquivos" (árvore somente leitura de
-uma pasta escolhida e visualizador de Markdown com tabelas GFM, fórmulas LaTeX e imagens locais), área "Projetos" e
-configurações. Feita com Tauri 2 (núcleo Rust) e Svelte 5 + TypeScript. Spec, plano e decisões: `docs/specs/desktop-shell/`
-(base) e `docs/specs/desktop-projects/` (área "Projetos").
+uma pasta escolhida e visualizador de Markdown com tabelas GFM, fórmulas LaTeX e imagens locais), tela
+"Infraestrutura", área "Projetos" e configurações. Feita com Tauri 2 (núcleo Rust) e Svelte 5 + TypeScript. Specs,
+planos e decisões: `docs/specs/desktop-shell/` (o app em si), `docs/specs/desktop-stack-control/` (a tela
+"Infraestrutura") e `docs/specs/desktop-projects/` (área "Projetos").
 
 **Rede**: a área "Arquivos" não usa rede. A área "Projetos" conversa só com a API local da stack, em
-`127.0.0.1:<porta>` (porta padrão `8778`, configurável em Configurações), e só pelo núcleo Rust (`reqwest`, sem proxy e
-sem seguir redirecionamento); o webview continua sem `connect-src` para a API, sem origem remota e sem permissões de
-plugin. Nada é enviado a serviço externo.
+`127.0.0.1:<porta>` (a porta é `ARTIGO2MD_API_PORT` do `stack/.env`, padrão `8778`, editável em Configurações >
+Infraestrutura), e só pelo núcleo Rust (`reqwest`, sem proxy e sem seguir redirecionamento). Nenhuma conexão sai da
+máquina, exceto os downloads de imagens Docker e de modelos que você confirma na primeira execução da tela
+"Infraestrutura"; a CSP da interface fica restrita a `'self'` e `blob:`, sem `connect-src` para a API, sem origem
+remota e sem permissões de plugin. Nada é enviado a serviço externo.
 
 A CLI, a interface web e a suíte Python (`src/artigo2md/`, `tests/`) não são alteradas por esta pasta.
 
@@ -19,12 +22,30 @@ A CLI, a interface web e a suíte Python (`src/artigo2md/`, `tests/`) não são 
 - Node.js e npm (testado com Node 24.22.2 e npm 11.19.1; `vite` 8 pede Node `^20.19.0 || >=22.12.0`).
 - Instalar as dependências do front, sempre com o lockfile: `npm ci` (em `desktop/`).
 
+## Infraestrutura (tela "Infraestrutura")
+
+A entrada "Infraestrutura" da barra lateral controla, sem terminal, a infraestrutura local do repositório
+(`stack/`: Postgres, RabbitMQ e API do app) e o pool de workers de conversão (`artigo2md worker`). Ela:
+
+- diagnostica o runtime Docker (Docker Desktop, OrbStack ou colima, com o Docker Compose) e, se faltar, mostra o
+  guia de instalação;
+- inicia e para a infraestrutura (`stack/up.sh` e `stack/down.sh`; os dados nos volumes são mantidos) e mostra o
+  estado de cada serviço;
+- na primeira execução, lista o que será baixado (imagens e modelos de conversão) e só baixa depois da sua
+  confirmação; cria o `stack/.env` com senhas geradas (as senhas nunca aparecem na tela nem no registro do app);
+- inicia e para o pool de workers e encerra os workers ao fechar o app.
+
+Pré-requisitos desta tela, além dos do app: o repositório do artigo2md clonado (indique a pasta em
+**Configurações > Pasta do repositório**), `uv` (https://docs.astral.sh/uv/) e Docker com o plugin `docker compose`.
+O painel de gestão do RabbitMQ não é publicado; só o terminal (`sh stack/up.sh --management-panel`) o abre. Detalhes
+da infraestrutura: seção "Infraestrutura local (versão desktop)" do `README.md` da raiz.
+
 ## Área "Projetos" (spec `docs/specs/desktop-projects/`)
 
-Exige a stack do projeto no ar (`sh stack/up.sh`, ver `stack/`); sem ela a tela explica que os serviços locais não estão
+Exige a stack do projeto no ar (`sh stack/up.sh`, ver `stack/`, ou a tela "Infraestrutura"); sem ela a tela explica que os serviços locais não estão
 acessíveis e oferece "Tentar de novo". Permite criar, renomear, arquivar e desarquivar projetos; adicionar pasta ou
-arquivo PDF a um projeto (indicando no lugar ou copiando para `<pasta de dados>/sources/<id>/`; a cópia exige a pasta de
-dados configurada em Configurações); ver a árvore dos documentos com o status de cada um; abrir o Markdown do resultado
+arquivo PDF a um projeto (indicando no lugar ou copiando para `<pasta de dados>/sources/<id>/`; a pasta de dados e a porta da API vêm da configuração da infraestrutura: `dataDir` de `stack-settings.json`, espelho de
+`ARTIGO2MD_DATA_DIR`, e `ARTIGO2MD_API_PORT` do `stack/.env`; não há configuração própria); ver a árvore dos documentos com o status de cada um; abrir o Markdown do resultado
 vigente; e acionar "Processar" no projeto ou em um documento (sempre com o motor `auto`). O app não tem comando de
 exclusão, de escolha de motor, de cancelamento nem de acompanhamento de fila.
 

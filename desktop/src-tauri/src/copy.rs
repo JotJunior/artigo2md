@@ -65,12 +65,10 @@ fn ensure_real_dir(path: &Path) -> AppResult<()> {
 }
 
 /// Raiz da cópia `<dataDir>/sources/<projectId>` canonizada e conferida componente a componente.
-/// `dataDir` ausente → `dataDirMissing`; inexistente → `dataDirUnavailable` (antes de copiar).
-pub fn prepare_copy_root(data_dir: Option<&str>, project_id: u64) -> AppResult<PathBuf> {
-    let raw = data_dir.filter(|s| !s.is_empty()).ok_or_else(|| {
-        AppError::new(ErrorCode::DataDirMissing, "pasta de dados não configurada")
-    })?;
-    let canonical = fs::canonicalize(raw).map_err(|e| match e.kind() {
+/// `dataDir` é o espelho de `stack-settings.json` (sempre preenchido: a infraestrutura propõe
+/// `~/artigo2md-dados`); inexistente ou vazio → `dataDirUnavailable` (antes de copiar).
+pub fn prepare_copy_root(data_dir: &str, project_id: u64) -> AppResult<PathBuf> {
+    let canonical = fs::canonicalize(data_dir).map_err(|e| match e.kind() {
         ErrorKind::NotFound | ErrorKind::NotADirectory => {
             AppError::new(ErrorCode::DataDirUnavailable, e.to_string())
         }
@@ -452,7 +450,7 @@ mod tests {
     }
 
     fn root_of(f: &Fixture) -> PathBuf {
-        prepare_copy_root(f.data_dir.to_str(), 7).unwrap()
+        prepare_copy_root(f.data_dir.to_str().unwrap(), 7).unwrap()
     }
 
     fn files_under(dir: &Path) -> Vec<PathBuf> {
@@ -735,24 +733,22 @@ mod tests {
     }
 
     #[test]
-    fn data_dir_missing_or_unavailable_fail_before_anything_is_written() {
+    fn data_dir_empty_or_unavailable_fail_before_anything_is_written() {
         let f = fixture();
         assert_eq!(
-            prepare_copy_root(None, 1).unwrap_err().code,
-            ErrorCode::DataDirMissing
-        );
-        assert_eq!(
-            prepare_copy_root(Some(""), 1).unwrap_err().code,
-            ErrorCode::DataDirMissing
+            prepare_copy_root("", 1).unwrap_err().code,
+            ErrorCode::DataDirUnavailable
         );
         let gone = f.base.join("sumiu");
-        let e = prepare_copy_root(gone.to_str(), 1).unwrap_err();
+        let e = prepare_copy_root(gone.to_str().unwrap(), 1).unwrap_err();
         assert_eq!(e.code, ErrorCode::DataDirUnavailable);
         assert!(!gone.exists());
         let file = f.base.join("arquivo.txt");
         fs::write(&file, b"x").unwrap();
         assert_eq!(
-            prepare_copy_root(file.to_str(), 1).unwrap_err().code,
+            prepare_copy_root(file.to_str().unwrap(), 1)
+                .unwrap_err()
+                .code,
             ErrorCode::DataDirUnavailable
         );
     }
@@ -765,12 +761,12 @@ mod tests {
         // Pasta de dados informada por um atalho: a raiz sai canônica.
         let link = f.base.join("atalho-dados");
         symlink(&f.data_dir, &link).unwrap();
-        assert_eq!(prepare_copy_root(link.to_str(), 7).unwrap(), root);
+        assert_eq!(prepare_copy_root(link.to_str().unwrap(), 7).unwrap(), root);
         // `sources/<id>` trocado por atalho para fora é recusado.
         let outside_dir = f.base.join("fora");
         fs::create_dir(&outside_dir).unwrap();
         symlink(&outside_dir, f.data_dir.join("sources/9")).unwrap();
-        let e = prepare_copy_root(f.data_dir.to_str(), 9).unwrap_err();
+        let e = prepare_copy_root(f.data_dir.to_str().unwrap(), 9).unwrap_err();
         assert_eq!(e.code, ErrorCode::OutsideFolder);
         assert!(fs::read_dir(&outside_dir).unwrap().next().is_none());
     }

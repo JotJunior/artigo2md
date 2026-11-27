@@ -14,6 +14,7 @@ use crate::api_types::{DocumentStatus, Source};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::paths::has_unsafe_component;
 use crate::project_model::{ProjectTree, SourceNode, TreeNode, TreeNodeType};
+use crate::stack::config::StackContext;
 use crate::state::AppState;
 
 const STATUS_NOT_PROCESSED: &str = "not_processed";
@@ -174,9 +175,10 @@ pub async fn get_project_tree_with(client: &ApiClient, project_id: u64) -> AppRe
 #[tauri::command]
 pub async fn get_project_tree(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     project_id: u64,
 ) -> Result<ProjectTree, AppError> {
-    let result = match ApiClient::new(state.settings.load().settings.api_port) {
+    let result = match crate::project_config::client_for(&stack) {
         Ok(client) => get_project_tree_with(&client, project_id).await,
         Err(e) => Err(e),
     };

@@ -9,7 +9,7 @@ conferido por `tests/test_api_contract_coverage.py`), com o código citado em ca
 
 | Regra | Valor |
 |-------|-------|
-| Base | `http://127.0.0.1:<apiPort>`; endereço fixo no código, `apiPort` da configuração (padrão `8778`). Base da API: `http-api.md`, "Regras gerais", linha "Base" **[EXISTENTE]** |
+| Base | `http://127.0.0.1:<porta>`; endereço fixo no código; a porta é a da configuração da infraestrutura (`ARTIGO2MD_API_PORT` do `stack/.env`, padrão `8778` quando ainda não há `.env`), lida por `project_config.rs` (dec-052; sem `apiPort` próprio do app). Base da API: `http-api.md`, "Regras gerais", linha "Base" **[EXISTENTE]** |
 | Quem chama | só o núcleo Rust (`desktop/src-tauri/src/api_client.rs`, novo); o webview não tem `connect-src` para a API |
 | Cabeçalhos | sem `Origin` (cliente nativo é aceito: `http-api.md`, linha "Origem" **[EXISTENTE]**); `Host: 127.0.0.1:<porta>` (aceito: `src/artigo2md/api/security.py:41` **[EXISTENTE]**); `Content-Type: application/json` só quando há corpo (`security.py`, `BodyGuard`: corpo vazio não exige tipo **[EXISTENTE]**) |
 | Redirecionamento | nunca seguido (`redirect::Policy::none()`); 3xx tratado como `apiUnavailable` |
@@ -122,4 +122,4 @@ ou corpo fora do formato → mensagem genérica em português; acréscimos conte
 | 503 | `database_unavailable`, `broker_unavailable`, `data_dir_unavailable`, `data_dir_permission_denied` | `broker_unavailable` ao processar documento: "O job ficou registrado como falho e pode ser enfileirado de novo" |
 | 500 | `internal_error` | — |
 | outro | qualquer | mensagem genérica |
-| — | (sem resposta) | `apiUnavailable`: "Os serviços locais não estão acessíveis em 127.0.0.1:<porta>. Confira se a stack está no ar e a porta em Configurações." + "Tentar de novo" |
+| — | (sem resposta) | `apiUnavailable`: "Os serviços locais não estão acessíveis em 127.0.0.1:<porta>. Confira se a stack está no ar e a porta em Configurações." (a `<porta>` é a devolvida por `check_api`, `ApiStatus.port`) + "Tentar de novo" |

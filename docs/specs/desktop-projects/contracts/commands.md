@@ -13,32 +13,32 @@ Regras gerais (as do `desktop-shell` continuam valendo):
 - Comandos `async`; nomes em `snake_case`; argumentos e retornos em `camelCase`; a interface só chama por
   `desktop/src/lib/api.ts`.
 - **Nenhum comando recebe caminho absoluto, URL, host ou porta de rede como argumento de operação.** Entradas são ids
-  inteiros da API (`projectId`, `sourceId`, `documentId`), `selectionId` (token do Rust), `mode` e `name`. A porta só
-  entra por `save_settings` (validada 1..65535) e o endereço é sempre `127.0.0.1`.
+  inteiros da API (`projectId`, `sourceId`, `documentId`), `selectionId` (token do Rust), `mode` e `name`. A porta e a pasta
+  de dados **não** são argumento de nenhum comando: o Rust as lê da configuração da infraestrutura
+  (`project_config::load`/`client_for`, dec-052) e o endereço é sempre `127.0.0.1`.
 - `projectId`, `sourceId`, `documentId`: inteiro > 0 (tipo `u64` no Rust); `0` → erro `notFound` sem chamar a API.
 - Erro: rejeição do `invoke` com `AppError` (`{ code, detail: null, api }`, data-model.md). Texto técnico só no log
   local (`log.rs`), como no `desktop-shell`.
 - Comandos que falam com a API falham com `apiUnavailable` quando a API não responde e com `apiError` quando ela
-  responde erro; nenhum comando repete pedido sozinho (FR-034).
+  responde erro; nenhum comando repete pedido sozinho (FR-034). Como a porta vem do `stack/.env` (via
+  `get_stack_settings`), qualquer comando que fala com a API também pode rejeitar com o erro `invalidParams` da
+  infraestrutura quando o `.env` é inválido (a mensagem nomeia só a variável); esse código não é desta feature.
 
-## Configurações (alterados)
+## Configurações (sem comandos desta feature)
 
-| Comando | Args | Retorno | Erros |
-|---------|------|---------|-------|
-| `get_startup_state` (alterado) | — | `StartupState` + `dataDir: DataDirInfo \| null` | — |
-| `save_settings` (alterado) | `settings: UserSettings` (v2, com `apiPort`) | `UserSettings` | `invalidSettings`, `invalidPort` |
-| `reset_settings` (alterado) | — | `{ settings: UserSettings, dataDir: null }` | `io` |
-| `pick_data_dir` (novo) | — | `{ dataDir: DataDirInfo \| null }` (`null` = cancelado, nada muda) | `folderUnavailable`, `permissionDenied`, `invalidDataDir`, `io` |
-
-`pick_data_dir` abre o diálogo nativo de pasta no Rust (`tauri_plugin_dialog`, `blocking_pick_folder`, como em
-`open_folder`), canoniza com `paths::canonical_root` e grava `dataDir`. `DataDirInfo.available` = a pasta existe e é
-diretório no momento da leitura. A escolha é recusada com `invalidDataDir` (mensagem em português, configuração anterior mantida) quando não é diretório, não permite gravação, é a raiz do volume ou é a pasta pessoal da pessoa (FR-021 `[PROPOSTA]`). Implementação (tarefa 2.4.4): pasta inexistente → `folderUnavailable`; sem leitura → `permissionDenied`; a prova de gravação cria e remove um arquivo-sonda na própria pasta escolhida; a pasta pessoal vem da variável `HOME`. `reset_settings` devolve `{ settings, dataDir: null }`.
+Desde a dec-052 (2026-11-27) esta feature **não altera** `get_startup_state`, `save_settings` nem `reset_settings` e **não tem**
+`pick_data_dir` próprio: `UserSettings`/`StartupState` ficam como no `desktop-shell` (sem `apiPort`, `dataDir`,
+`DataDirInfo`, `PickDataDirResult` nem `ResetSettingsResult`) e `settings.json` continua em `schemaVersion` 1. O comando
+`pick_data_dir` que existe é o da `desktop-stack-control` (`desktop/src-tauri/src/commands.rs`; devolve `StackSettings`; erros
+`dataDirInvalid` etc.), usado só em "Configurações" > "Infraestrutura". A pasta de dados e a porta são lidas no Rust por
+`project_config.rs` (`load(&StackContext) -> ProjectConfig { data_dir, api_port }` e `client_for`), que reutiliza
+`stack::config::get_stack_settings`; ver `../data-model.md`, seção 3.
 
 ## API local
 
 | Comando | Args | Retorno | Chamada HTTP |
 |---------|------|---------|--------------|
-| `check_api` | — | `ApiStatus` (nunca rejeita por API fora: devolve `reachable: false`) | `GET /health` |
+| `check_api` | — | `ApiStatus` (`port` = porta da configuração da infraestrutura; nunca rejeita por API fora: devolve `reachable: false`; só rejeita com `invalidParams` se o `.env` for inválido) | `GET /health` |
 
 ## Projetos
 
@@ -67,7 +67,7 @@ O nome é enviado como digitado; a API remove os espaços das pontas (`http-api.
 | `pick_source` | `kind: "folder" \| "file"` | `SelectionInfo \| null` (`null` = diálogo cancelado, sem erro — US2-5) | `io` |
 | `watch_drag_drop` | `onEvent: Channel<DragDropSignal>` | `null` | — |
 | `discard_selection` | `selectionId: string` | `null` (id desconhecido também é `null`) | — |
-| `add_selection` | `projectId: number`, `selectionId: string`, `mode: "in_place" \| "copied"`, `onProgress: Channel<OperationProgress>` | `AddOutcome` | `selectionExpired`, `operationInProgress`, `projectArchived`, `dataDirMissing`, `dataDirUnavailable`, `apiUnavailable`, `apiError` |
+| `add_selection` | `projectId: number`, `selectionId: string`, `mode: "in_place" \| "copied"`, `onProgress: Channel<OperationProgress>` | `AddOutcome` | `selectionExpired`, `operationInProgress` (compartilhado com a infraestrutura; a interface mostra o texto de "operação de adicionar em andamento"), `projectArchived`, `dataDirUnavailable`, `apiUnavailable`, `apiError` |
 | `refresh_source` | `projectId: number`, `sourceId: number`, `onProgress: Channel<OperationProgress>` | `AddedSource` | `operationInProgress`, `projectArchived`, `notFound` (fonte não é `folder`+`in_place` deste projeto), `folderUnavailable`, `apiUnavailable`, `apiError` |
 
 `pick_source("file")` usa `add_filter("PDF", &["pdf"])` e `blocking_pick_file`; `pick_source("folder")` usa
@@ -75,10 +75,10 @@ O nome é enviado como digitado; a API remove os espaços das pontas (`http-api.
 
 `add_selection`, por item da seleção (pasta ou PDF), nesta ordem:
 1. `GET /v1/projects/{id}`: projeto inexistente → `apiError` 404; `status != "active"` → `projectArchived` (FR-008).
-2. `mode = "copied"`: confere `dataDir` antes de qualquer cópia (FR-021) → `dataDirMissing`/`dataDirUnavailable`.
+2. `mode = "copied"`: lê `data_dir` de `project_config::load` e confere que existe e é diretório antes de qualquer cópia (FR-021) → `dataDirUnavailable` (não existe mais o estado "pasta não configurada").
 3. Lista PDFs (pasta: research Decision 5; arquivo: o próprio, se `.pdf`). Pasta sem PDF → `noPdf: true`, nada
    registrado (FR-011).
-4. `copied`: copia para `<dataDir>/sources/<projectId>/...` (research Decision 6), progresso `copying`.
+4. `copied`: copia para `<data_dir>/sources/<projectId>/...` (research Decision 6), progresso `copying`.
 5. Registra: 1º lote em `POST .../sources` (`kind` `folder`/`file`, `mode`, `path` = pasta/arquivo escolhido ou o destino
    da cópia, `documents` = PDFs), demais lotes em `POST .../sources/{source_id}/documents` (research Decision 9),
    progresso `registering`. Fonte `file`: `documents = [path]`.

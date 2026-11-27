@@ -521,6 +521,32 @@ Ref: `checklists/security.md` CHK020; `log.rs`; comportamento interino em 2.3.6.
 
 ---
 
+## FASE 11 - Integração com a desktop-stack-control e configuração única
+
+Decisão do operador dec-052 (2026-11-27, resposta ao block-005): trazer a `desktop-stack-control` (`origin/desktop-stack-control`, e99b0e3, PR #13) para esta branch por `git merge` (sem rebase, sem force-push) e unificar a configuração: existe UMA Pasta de dados (`dataDir` de `stack-settings.json`, espelho de `ARTIGO2MD_DATA_DIR` do `stack/.env`) e a porta da API vem de `ARTIGO2MD_API_PORT` do `stack/.env`. Isto SUBSTITUI a decisão do block-001/dec-009 (configuração própria, sem ler o `stack/.env`).
+
+### 11.1 Merge e unificação do núcleo Rust `[C]`
+
+- [x] 11.1.1 `git merge --no-ff --no-commit origin/desktop-stack-control`; resolver os conflitos preservando as duas features (README, Cargo.toml/Cargo.lock, error.rs, lib.rs, App.svelte, api.ts, messages.ts, types.ts, app.css, components.test.ts) — EVIDÊNCIA: `grep -rn '<<<<<<<' desktop` vazio; Cargo.lock só ganhou `libc` na dependência do app (resolvido offline)
+- [x] 11.1.2 Novo `project_config.rs` (`load(&StackContext)`, `client_for`) lendo pasta e porta por `stack::config::get_stack_settings` (porta = `ports.api` ou `DEFAULT_API_PORT` sem `.env`); `project_commands`, `project_tree` e `add_commands` passam a receber `State<StackContext>` — EVIDÊNCIA: `cargo test`: 439 passed (inclui `project_config::tests::*`)
+- [x] 11.1.3 Remover `dataDir`/`apiPort` do `settings.json` (volta ao `schemaVersion` 1, sem migração v1→v2), o `data_dir.rs` próprio, o `pick_data_dir` próprio, `DataDirInfo`/`PickDataDirResponse`/`ResetSettingsResponse` e os códigos `dataDirMissing`, `invalidPort`, `invalidDataDir` — testes removidos só por isso: `startup_exposes_data_dir_info_with_availability`, `refused_data_dir_keeps_the_previous_one`, `reset_clears_data_dir_and_returns_it_null`, a migração v1→v2 e a validação de porta de `settings.rs`, e a asserção `DataDirMissing` de `copy.rs`/`add_commands.rs` (viram `dataDirUnavailable` para pasta vazia)
+- [x] 11.1.4 `prepare_copy_root` recebe `&str` (pasta sempre preenchida pela infraestrutura); pasta inexistente ou não-diretório segue recusando a cópia com `dataDirUnavailable` antes de copiar — EVIDÊNCIA: testes de `copy.rs` e `add_commands.rs` verdes
+
+### 11.2 Interface e testes `[A]`
+
+- [x] 11.2.1 `SettingsView` volta à versão da stack-control (sem campo de porta nem de pasta próprios; a pasta e a porta ficam em Configurações > Infraestrutura); `settings.svelte.ts` e `settings.test.ts` voltam à base do shell; `ProjectDetail` deixa de pré-checar a pasta (o núcleo recusa) e cita a porta de `check_api`; `progressText` de projetos vira `addProgressText`; `operationInProgress` é compartilhado e a área "Projetos" mostra o texto de adicionar via `describeError`
+- [x] 11.2.2 Testes de interface ajustados à barra lateral com 4 entradas (Arquivos, Infraestrutura, Projetos, Configurações) e ao contrato sem `apiPort`/`dataDir`; removido o bloco "SettingsView: porta e pasta de dados" (comportamento removido pela dec-052) — EVIDÊNCIA: `npm test`: 22 files, 370 passed; `npm run build` ok; `npx tsc --noEmit` exit 0
+
+### 11.3 Documentação `[A]`
+
+- [x] 11.3.1 Atualizar spec, plan, research, data-model, quickstart, contratos e checklists da `desktop-projects` para a configuração única, registrando que o block-001/dec-009 foi substituído pela dec-052 (2026-11-27); nada em `docs/specs/desktop-stack-control/` foi editado
+
+### 11.4 Gate do merge `[C]`
+
+- [x] 11.4.1 Gate verde: `cargo test` 439 passed; `npm test` 370 passed; `npm run build` ok; `npx tsc --noEmit` exit 0; `uv run --frozen --extra dev --extra queue --extra pymupdf pytest -q`: 1646 passed, 96 skipped; `gate-verify.sh run`: `gate=pass exit=0 wave=onda-015`
+- [ ] 11.4.2 Concluir o commit do merge localmente (stage explícito, sem `.claude/` nem `.mcp.json`; sem push)
+- [ ] 11.4.3 Verificações manuais das DUAS features numa sessão só (bloqueio humano): pendentes da `desktop-projects` 4.1.4, 7.2.6, 9.1.4, 9.2.3, 9.2.4, 9.3.1, 9.3.4 e o cancelamento FR-047, mais as pendências manuais da `desktop-stack-control`
+
 ## Matriz de Dependencias
 
 ```mermaid
@@ -579,7 +605,7 @@ Notas de ordem: dentro da FASE 2, as tarefas 2.1 e 2.2 (licença e `Channel`) s�
 | FR-010 a FR-012 | Diálogo nativo, listagem recursiva de PDFs, registro, escolha de modo | 4, 7 |
 | FR-013 a FR-017 | Cópia confinada sem sobrescrita, falhas, progresso e responsividade | 4, 7 |
 | FR-018, FR-019 | Arrastar e soltar | 4, 7 |
-| FR-021, SC-011 | Porta e pasta de dados nas configurações | 2, 6 |
+| FR-021, SC-011 | Porta e pasta de dados: configuração única da infraestrutura (dec-052, substitui block-001) | 2, 6, 11 |
 | FR-022 a FR-026 | Árvore com status, ausência no disco, milhares de documentos | 5, 8 |
 | FR-027 a FR-029 | Resultado no visualizador | 3, 8 |
 | FR-030, FR-034, FR-035 | Ação mínima "Processar" | 3, 7 |
@@ -597,7 +623,7 @@ Notas de ordem: dentro da FASE 2, as tarefas 2.1 e 2.2 (licença e `Channel`) s�
 | Fluxo de eventos ao vivo, monitor de fila | Acompanhar jobs por SSE ou painel | L-4 e FR-035: pertence à `desktop-processing` |
 | Escolha de motor, cancelar job, tentar de novo, reprocessar, histórico de jobs | Qualquer envio de `engine` diferente de `"auto"` | FR-035: pertence à `desktop-processing` |
 | Imagens e arquivos de apoio do Markdown | Mostrar imagens referenciadas por caminho relativo | L-2: a API entrega só texto e zip de Markdown |
-| Leitura de `stack/.env` | Obter pasta de dados e porta da stack | FR-021(c): configuração só do próprio app |
+| Leitura própria de `stack/.env` | O app não tem leitor próprio do `.env`; reutiliza o da `desktop-stack-control` (`get_stack_settings`) | FR-021 (dec-052, substitui block-001/dec-009) |
 | Mudanças na `project-api`, no CLI, na interface web e nos testes Python | Qualquer alteração em `src/artigo2md/` e `stack/` | Feature só consome contratos publicados |
 | Outras plataformas além de macOS Apple Silicon | Windows, Linux, Intel | Briefing: app só para macOS |
 | Respostas aos 7 itens `{humano}` | Decidir cancelar operação, persistência de estado, acessibilidade, acabamento, recuperação de pasta, aceite de risco e política de log | Decisão do dono do produto; ficam na FASE 10 até resposta |

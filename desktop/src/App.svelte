@@ -1,25 +1,68 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { getStartupState, watchDragDrop } from "./lib/api";
+  import { onDestroy, onMount } from "svelte";
+  import { getMacosVersion, getStackSettings, getStartupState, watchDragDrop } from "./lib/api";
+  import { infra } from "./lib/infra.svelte";
   import { errorMessage, messages, warningMessage } from "./lib/messages";
   import { projectsState } from "./lib/projects.svelte";
   import { settings } from "./lib/settings.svelte";
-  import type { AppError, OpenFolderInfo, View, Warning } from "./lib/types";
+  import type { AppError, GuideProgress, OpenFolderInfo, RuntimeKind, View, Warning } from "./lib/types";
   import FilesView from "./components/FilesView.svelte";
+  import InfraPanel from "./components/InfraPanel.svelte";
+  import InstallGuide from "./components/InstallGuide.svelte";
   import ProjectsView from "./components/ProjectsView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
   import Sidebar from "./components/Sidebar.svelte";
+
+  interface GuideState {
+    saved: GuideProgress | null;
+    macosVersion: string | null;
+    target: { runtime: RuntimeKind; step: "start" } | null;
+  }
 
   let ready = $state(false);
   let view = $state<View>("files");
   let initialFolder = $state<OpenFolderInfo | null>(null);
   let folderNotice = $state<string | null>(null);
   let banner = $state<string | null>(null);
+  let guide = $state<GuideState | null>(null);
+
+  /** Abre o guia: passo salvo (FR-006) e versão do macOS lidos do núcleo; falha de leitura não bloqueia. */
+  async function openGuide(target: GuideState["target"]): Promise<void> {
+    let saved: GuideProgress | null = null;
+    let macosVersion: string | null = null;
+    try {
+      saved = (await getStackSettings()).settings.guide;
+    } catch {
+      /* sem o passo salvo, o guia começa na comparação */
+    }
+    try {
+      macosVersion = (await getMacosVersion()) ?? null;
+    } catch {
+      /* sem a versão, nenhum runtime é marcado como indisponível */
+    }
+    guide = { saved, macosVersion, target };
+    view = "infra";
+  }
+
+  function leaveGuide(): void {
+    guide = null;
+    view = "infra";
+  }
+
+  // Guia deixado no meio na sessão anterior: reabre no passo em que parou (US4-5).
+  async function restoreGuide(): Promise<void> {
+    try {
+      const saved = (await getStackSettings()).settings.guide;
+      if (saved !== null && saved !== undefined) await openGuide(null);
+    } catch {
+      /* configurações da infraestrutura ilegíveis: o app abre normalmente em "Arquivos" */
+    }
+  }
 
   onMount(async () => {
     try {
       const startup = await getStartupState();
-      settings.init(startup.settings, startup.dataDir);
+      settings.init(startup.settings);
       initialFolder = startup.folder;
       const warnings: Warning[] = startup.warnings;
       if (warnings.includes("lastFolderUnavailable")) folderNotice = warningMessage("lastFolderUnavailable");
@@ -36,7 +79,11 @@
     } catch {
       // Sem o canal, só o arrastar e soltar fica indisponível; os diálogos continuam funcionando.
     }
+    infra.start();
+    void restoreGuide();
   });
+
+  onDestroy(() => infra.stop());
 </script>
 
 {#if ready}
@@ -45,6 +92,7 @@
       {view}
       collapsed={settings.current.sidebarCollapsed}
       width={settings.current.sidebarWidth}
+      summary={infra.summary}
       onSelect={(next) => (view = next)}
       onToggle={() => void settings.update({ sidebarCollapsed: !settings.current.sidebarCollapsed })}
       onResize={(width) => void settings.update({ sidebarWidth: width })}
@@ -74,6 +122,21 @@
           <ProjectsView onOpenSettings={() => (view = "settings")} />
         </div>
       {/if}
+      {#if view === "infra"}
+        <div class="view">
+          {#if guide}
+            <InstallGuide
+              store={infra}
+              saved={guide.saved}
+              target={guide.target}
+              macosVersion={guide.macosVersion}
+              onDone={leaveGuide}
+            />
+          {:else}
+            <InfraPanel store={infra} onOpenGuide={(target) => void openGuide(target)} onOpenSettings={() => (view = "settings")} />
+          {/if}
+        </div>
+      {/if}
       {#if view === "settings"}
         <div class="view">
           <SettingsView store={settings} />
@@ -81,4 +144,7 @@
       {/if}
     </main>
   </div>
+  {#if infra.closing}
+    <div class="closing-overlay" role="status" aria-live="polite">{messages.poolClosing}</div>
+  {/if}
 {/if}

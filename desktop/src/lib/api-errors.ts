@@ -41,6 +41,8 @@ export function describeError(error: AppError, options: DescribeOptions = {}): s
   if (error.code === "apiUnavailable") {
     return apiUnavailableAt(options.port);
   }
+  // `operationInProgress` também é código da infraestrutura; na área "Projetos" é a operação de adicionar.
+  if (error.code === "operationInProgress") return messages.addOperationInProgress;
   if (error.code !== "apiError") return errorMessage(error.code, "document");
   const api = error.api;
   if (api === undefined || !isKnownApiCode(api.code) || api.message.trim() === "") {

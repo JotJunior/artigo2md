@@ -6,7 +6,8 @@
 
 Nova área "Projetos" no app desktop (`desktop/`): CRUD mínimo de projetos (sem excluir), fontes no lugar ou copiadas
 (diálogo nativo e arrastar e soltar), árvore do projeto com o status de cada PDF, abertura do Markdown vigente no
-visualizador existente, a ação mínima "Processar" e a configuração da pasta de dados e da porta da API. Abordagem
+visualizador existente, a ação mínima "Processar" e o uso da pasta de dados e da porta da API vindas da configuração
+da infraestrutura (`desktop-stack-control`; sem configuração própria, dec-052, 2026-11-27). Abordagem
 (research.md): **todo HTTP sai do núcleo Rust** por um cliente `reqwest` restrito a `http://127.0.0.1:<porta>` (sem
 proxy, sem redirecionamento); o webview mantém a CSP e a capability do `desktop-shell` sem nenhum acréscimo e
 continua sem receber caminho absoluto de entrada — diálogos e arrastar e soltar viram **seleções por token** no Rust.
@@ -23,8 +24,9 @@ Rust; a interface (Svelte 5) só apresenta. A project-api não muda; só seus co
 `@vscode/markdown-it-katex 1.1.2`, `katex 0.19.1`, `dompurify 3.5.0`. **Nova (cargo, direta)**:
 `reqwest =0.13.5`, `default-features = false`, `features = ["json"]` (MIT OR Apache-2.0; grafo e licenças em
 research.md, Decision 2). Nenhuma dependência npm nova.
-**Storage**: nenhum banco no app; `settings.json` v2 no diretório de configuração do app (`app_config_dir`, como no
-`desktop-shell`); cópias em `<pasta de dados>/sources/<projectId>/`. Projetos, fontes, documentos e jobs são da API.
+**Storage**: nenhum banco no app; `settings.json` inalterado, `schemaVersion` 1, no diretório de configuração do app (`app_config_dir`, como no
+`desktop-shell`; esta feature não acrescenta campo nem migração); a pasta de dados e a porta vêm de
+`stack-settings.json` e do `stack/.env` da `desktop-stack-control` (lidos por `project_config.rs`); cópias em `<pasta de dados>/sources/<projectId>/`. Projetos, fontes, documentos e jobs são da API.
 **Testing**: `cargo test` (unitários + servidor HTTP simulado em `127.0.0.1:0` só nos testes; roundtrip real atrás
 de `ARTIGO2MD_STACK=1`), `npm test` (vitest + jsdom, `invoke` simulado), `uv run pytest` (gate do operador; Python
 inalterado).
@@ -53,34 +55,39 @@ pt-BR e sintaxe em inglês (FR-031); licenças do Princípio II (FR-032).
 
 ```text
 webview (Svelte, CSP do desktop-shell, capability vazia)
-  ProjectsView / ProjectDetail / ProjectTree / Viewer(projectResult) / SettingsView
+  ProjectsView / ProjectDetail / ProjectTree / Viewer(projectResult)
         │ invoke (só desktop/src/lib/api.ts) + Channel (progresso, arrastar e soltar)
         ▼
 núcleo Rust (desktop/src-tauri/src)
   project_commands.rs ── selection.rs (tokens) ── pdf_scan.rs ── copy.rs
         │                                  project_tree.rs
         ▼
-  api_client.rs (reqwest, http://127.0.0.1:<apiPort>, sem proxy/redirect, limites)
+  project_config.rs (load/client_for: pasta de dados e porta da configuração da infraestrutura,
+        │            via stack::config::get_stack_settings)
+        ▼
+  api_client.rs (reqwest, http://127.0.0.1:<porta da infraestrutura>, sem proxy/redirect, limites)
         ▼
 project-api (container, 127.0.0.1:${ARTIGO2MD_API_PORT} → 8000; stack/compose.yaml:81)
 ```
 
 - **Fronteira de confiança** (emenda explícita ao `desktop-shell`, plan.md dele, "Fronteira de confiança"): o webview
   segue não confiável. Mantido sem exceção: **nenhum caminho absoluto, URL ou host vem da interface**; entradas são
-  ids da API, `selectionId`, `mode`, `name` e a porta (validada). Saída: a interface recebe nomes e caminhos
-  relativos; as **duas exceções** de saída, só para exibição, são (a) o caminho da pasta de dados em
-  "Configurações" (`DataDirInfo.path`), para a pessoa comparar com `ARTIGO2MD_DATA_DIR` da stack, e (b) o texto
-  `message` da API repassado sem alteração (pode citar caminhos do próprio usuário, ex.: `check_document_path` em
-  `paths.py`). Nenhum dos dois volta como entrada de comando.
+  ids da API, `selectionId`, `mode` e `name`; a porta e a pasta de dados **não** são entrada da interface, vêm do núcleo
+  Rust (`project_config.rs`). Saída: a interface recebe nomes e caminhos relativos; a **única exceção** de saída,
+  só para exibição, é o texto `message` da API repassado sem alteração (pode citar caminhos do próprio usuário, ex.:
+  `check_document_path` em `paths.py`), que nunca volta como entrada de comando. (A exceção anterior, o caminho da
+  pasta de dados em "Configurações", `DataDirInfo.path`, **saiu** com a dec-052: a pasta é exibida e escolhida pela
+  tela "Infraestrutura" da `desktop-stack-control`, não por esta feature.)
 - **Rede (emenda ao FR-015 do `desktop-shell`)**: CSP e `devCsp` de `tauri.conf.json` **inalteradas**; navegação
   continua restrita por `is_allowed_navigation` (`lib.rs`); novas janelas continuam negadas. A conexão nova nasce
-  só no Rust: `ApiClient::new(port: u16)` monta `http://127.0.0.1:{port}` — o tipo não aceita host nem URL; pedidos
+  só no Rust: `ApiClient::new(port: u16)` monta `http://127.0.0.1:{port}` (a porta vem de `project_config::client_for`)
+  — o tipo não aceita host nem URL; pedidos
   só com caminhos montados por funções do módulo a partir de ids inteiros.
 - **Disco (emenda ao confinamento do `desktop-shell`)**: leitura nova só sob seleções feitas pela pessoa (diálogo ou
   soltar), `try_exists` dos `path` de documentos devolvidos pela API (FR-025, só booleano) e a nova listagem do
   `refresh_source` sob o `path` de uma fonte `folder` + `in_place`; os dois últimos tratam o caminho da API como não
   confiável (tabela abaixo, linha "Caminho vindo da API"); escrita nova só sob
-  `<dataDir canonizado>/sources/<projectId>/` (research Decision 6) e no `settings.json`. Nenhum comando apaga,
+  `<dataDir canonizado>/sources/<projectId>/` (research Decision 6), com `dataDir` lido de `project_config::load`. Nenhum comando apaga,
   renomeia ou move original (FR-002); a única remoção é do próprio arquivo parcial `.…artigo2md-partial`.
 - **Responsividade**: listagem, cópia e `try_exists` em `spawn_blocking`; HTTP `async`; árvore renderiza só pastas
   expandidas, em lotes por quadro; progresso por `Channel`.
@@ -100,7 +107,7 @@ project-api (container, 127.0.0.1:${ARTIGO2MD_API_PORT} → 8000; stack/compose.
 | Path traversal / atalho na cópia | componentes só de `read_dir`; `create_dir`/`create_new`/`hard_link` sem sobrescrita; canonização + conferência por componente da raiz e de cada pai (FR-014); teste com atalho plantado |
 | Sobrescrita de dado do usuário | destino único por operação; `hard_link` falha em vez de substituir (FR-015) |
 | Vazamento de detalhe técnico | `AppError.detail = null`; texto técnico só no log local; mensagens da API já sem senha/pilha (`http-api.md`) |
-| Porta apontando para outro serviço de loopback | porta é escolha do usuário; respostas que não são o JSON esperado viram `apiUnavailable`/genérico; nada é enviado além dos corpos documentados |
+| Porta apontando para outro serviço de loopback | a porta é a `ARTIGO2MD_API_PORT` da configuração da infraestrutura (a validação 1 a 65535 é da `desktop-stack-control`); respostas que não são o JSON esperado viram `apiUnavailable`/genérico; nada é enviado além dos corpos documentados |
 | TOCTOU entre canonizar e escrever | risco aceito, como no `desktop-shell`: a pasta de dados é do próprio usuário; mitigado por `create_new`/`hard_link` (nunca abre arquivo existente para escrita) |
 
 ### Aceite do risco residual (security CHK007)
@@ -122,9 +129,10 @@ Em 2026-11-27, por resposta ao bloqueio humano block-004 (decisão dec-047), o *
 | `MAX_PATHS_PER_BATCH` | 10 000 | `MAX_PATHS_PER_REQUEST` da API (`paths.py:31`) |
 | `MAX_BATCH_BODY_BYTES` | 16 777 216 | 16 MiB, limite de corpo da API (`http-api.md`, "Corpo") |
 | `MAX_PENDING_SELECTIONS` | 16 | tokens guardados; o mais antigo sai |
-| `DEFAULT_API_PORT` | 8778 | `src/artigo2md/infra.py:32`, `stack/.env.example:28` |
 
-`MAX_MARKDOWN_BYTES` e `LARGE_FILE_THRESHOLD_BYTES` são reaproveitados (`limits.rs`).
+`MAX_MARKDOWN_BYTES` e `LARGE_FILE_THRESHOLD_BYTES` são reaproveitados (`limits.rs`). A constante da porta padrão **não** é
+desta feature: `DEFAULT_API_PORT` (8778; fonte: `src/artigo2md/infra.py:32`, `stack/.env.example:28`) é da
+`desktop-stack-control` (`desktop/src-tauri/src/stack/env_file.rs`) e é só reutilizada por `project_config.rs`.
 
 ## Convenções de Borda
 
@@ -134,7 +142,8 @@ Em 2026-11-27, por resposta ao bloqueio humano block-004 (decisão dec-047), o *
 | DTOs Rust da API | campos `snake_case` iguais ao JSON (sem `rename_all`) | `serde::Deserialize` | `desktop/src-tauri/src/api_types.rs` (novo) |
 | Valores enumerados da API (`status`, `kind`, `mode`) | texto cru (`not_processed`, `in_place`…) até a interface | mapeados só na apresentação; desconhecido → "Status desconhecido" | `http-api.md`, "Representações"; `desktop/src/lib/project-status.ts` (novo) |
 | IPC Rust ↔ interface | `camelCase` (`serde(rename_all = "camelCase")`); comandos `snake_case` | serde no Rust; tipos espelho em TS + `contract.test.ts` com `contract-samples.json` | `desktop/src-tauri/src/model.rs` + `project_model.rs` (novo); `desktop/src/lib/types.ts` |
-| `settings.json` | `camelCase`, `deny_unknown_fields`, `schemaVersion: 2` | `AppSettings::is_valid`; migração de v1 | `desktop/src-tauri/src/model.rs`, `settings.rs` |
+| `settings.json` | `camelCase`, `deny_unknown_fields`, `schemaVersion: 1` (inalterado por esta feature) | `AppSettings::is_valid`; sem migração | `desktop/src-tauri/src/model.rs`, `settings.rs` |
+| Configuração da pasta de dados e da porta | `camelCase` (`StackSettings.dataDir`), `ports.api`; chaves `ARTIGO2MD_DATA_DIR` e `ARTIGO2MD_API_PORT` no `.env` | regras da `desktop-stack-control` (`stack/data_dir.rs::check`, `save_stack_settings`) | `desktop/src-tauri/src/stack/{config,stack_settings,data_dir,env_file}.rs`; `project_config.rs` |
 | Rotas HTTP | caminhos fixos de `http-api.md`; ids inteiros no caminho; única querystring `include_archived` (bool) | montadas por funções de `api_client.rs` | `http-api.md` |
 
 **Mapper layer**: `desktop/src-tauri/src/project_model.rs` converte DTOs da API (`api_types.rs`) nos modelos IPC,
@@ -171,9 +180,11 @@ desktop/
 │   ├── capabilities/default.json (inalterado: "permissions": [] — Channel validado com ela na tarefa 2.2, research D4)
 │   ├── src/
 │   │   ├── lib.rs                ~ módulos novos, comandos no generate_handler!, on_webview_event (DragDrop)
-│   │   ├── commands.rs           ~ get_startup_state/save/reset com apiPort e dataDir; pick_data_dir
-│   │   ├── model.rs              ~ AppSettings/UserSettings v2, migração v1, DataDirInfo
-│   │   ├── settings.rs           ~ dataDir só pelo Rust; reset limpa dataDir e porta
+│   │   ├── project_config.rs     + load(&StackContext) -> ProjectConfig{data_dir, api_port} e client_for;
+│   │   │                           reutiliza stack::config::get_stack_settings (dec-052)
+│   │   ├── commands.rs           (inalterado por esta feature: sem pick_data_dir próprio; fica o da stack-control)
+│   │   ├── model.rs              (inalterado: AppSettings/UserSettings v1; sem apiPort, dataDir, DataDirInfo)
+│   │   ├── settings.rs           (inalterado: reset volta aos padrões do desktop-shell)
 │   │   ├── error.rs              ~ códigos novos + campo `api`
 │   │   ├── state.rs              ~ selections, operation flag, drop channel
 │   │   ├── limits.rs             ~ constantes novas
@@ -192,8 +203,7 @@ desktop/
 ├── src/
 │   ├── App.svelte                ~ view "projects"
 │   ├── components/
-│   │   ├── Sidebar.svelte        ~ item "Projetos"
-│   │   ├── SettingsView.svelte   ~ pasta de dados (diálogo) e porta
+│   │   ├── Sidebar.svelte        ~ item "Projetos" depois de "Infraestrutura" (ordem: Arquivos, Infraestrutura, Projetos, Configurações)
 │   │   ├── Viewer.svelte         ~ fonte de documento: folder | projectResult
 │   │   ├── ProjectsView.svelte   + lista, criar, renomear, arquivar, mostrar arquivados, API indisponível
 │   │   ├── ProjectDetail.svelte  + ações, área de soltar, árvore + visualizador, Processar
@@ -206,14 +216,12 @@ desktop/
 │       ├── api.ts                ~ wrappers dos comandos novos (único ponto de invoke)
 │       ├── types.ts              ~ tipos espelho novos, ErrorCode, View
 │       ├── messages.ts           ~ textos em pt-BR
-│       ├── settings.svelte.ts    ~ apiPort, dataDir
 │       ├── project-status.ts     + status → rótulo/marca
 │       ├── api-errors.ts         + AppError (apiError) → mensagem
 │       └── projects.svelte.ts    + estado do projeto aberto + geração
 └── tests/
     ├── contract.test.ts          ~ amostras novas
     ├── security-config.test.ts   ~ + capability continua vazia
-    ├── settings.test.ts          ~ apiPort/dataDir
     ├── project-status.test.ts    +
     ├── api-errors.test.ts        +
     ├── projects-view.test.ts     +
@@ -242,7 +250,7 @@ mesma divisão "comando fino + função pura" de `commands.rs`.
 | FR-013 a FR-016 | `copy.rs` + `add_selection` |
 | FR-017 | `Channel<OperationProgress>`, `spawn_blocking` |
 | FR-018, FR-019 | `on_webview_event` (`lib.rs`), `watch_drag_drop`, `ProjectDetail` |
-| FR-021 | `settings.rs`/`model.rs` v2, `pick_data_dir`, `SettingsView` |
+| FR-021 | `project_config.rs` (`load`, `client_for`; reutiliza `stack::config::get_stack_settings`), `copy.rs` (`dataDirUnavailable`); escolha e validação da pasta e da porta são da `desktop-stack-control` |
 | FR-022 a FR-026 | `project_tree.rs`, `get_project_tree`, `ProjectTree*`, `project-status.ts`, `projects.svelte.ts` |
 | FR-027 a FR-029 | `read_project_markdown`, `Viewer` (`projectResult`) |
 | FR-030, FR-034, FR-035 | `enqueue_project`, `enqueue_document`, `ProjectDetail`, `OperationReport` |
@@ -269,15 +277,14 @@ mesma divisão "comando fino + função pura" de `commands.rs`.
   atalho plantado na raiz da cópia, pasta de dados ausente); `project_tree` (relativização, ordenação, fonte `file`,
   documento fora da fonte, `missingOnDisk`); `api_client` contra servidor simulado (cada rota usada, corpos exatos —
   inclusive `{"engine":"auto","not_processed":true}` e POST sem corpo —, lotes de 10 000/16 MiB, erros 400/403/404/
-  409/413/422/503/500, corpo não-JSON, conexão recusada, 302 não seguido, resposta acima do teto); `settings` (v2,
-  migração v1, porta fora da faixa, `dataDir` nunca vindo da interface, reset); teste que nenhum arquivo de
-  `src-tauri/src` referencia `stack/.env` (SC-011); amostras de contrato em `contract-samples.json`.
+  409/413/422/503/500, corpo não-JSON, conexão recusada, 302 não seguido, resposta acima do teto); `project_config` (SC-011, testes em `project_config.rs`: sem `.env` valem
+  `~/artigo2md-dados` e 8778; com `.env` valem seus valores e o espelho `dataDir` é atualizado; porta inválida no `.env`
+  devolve `invalidParams` com o nome da variável); amostras de contrato em `contract-samples.json`.
 - **Interface (`npm test`)**: mapeamento dos seis status + desconhecido (SC-007); mensagens de erro por código
   (SC-005); `ProjectsView` (vazio, criar, nome em branco, 409, arquivar com aviso, filtro); `ProjectDetail`
   (Processar habilitado/desabilitado, contagens, botão travado durante o pedido, ausência de controles de fila/motor,
   arquivado sem ações); árvore (expandir sem pedido, descarte por troca de projeto, 5 000 nós); `Viewer` modo
-  `projectResult` (imagem relativa com aviso, links inativos, sem pedido quando `hasResult = false`); configurações
-  (porta, pasta de dados); CSP e capability inalteradas.
+  `projectResult` (imagem relativa com aviso, links inativos, sem pedido quando `hasResult = false`); CSP e capability inalteradas.
 - **Integração (`ARTIGO2MD_STACK=1`)**: `tests/api_roundtrip.rs` (quickstart, Cenário 12).
 - **Gate**: `uv run pytest` (operador), `cargo test` e `npm test` antes de qualquer commit (Princípio IV).
 

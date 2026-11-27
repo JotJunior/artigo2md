@@ -10,8 +10,9 @@ Três camadas, com fontes diferentes:
    "Versionamento": "o cliente MUST ignorar campos desconhecidos").
 2. **Modelos IPC Rust ↔ interface** — **[PROPOSTA — a validar na implementação]**, desenhados nesta feature;
    `camelCase` como no `desktop-shell` (`desktop/src-tauri/src/model.rs`, `serde(rename_all = "camelCase")`).
-3. **`settings.json` v2** — **[PROPOSTA — a validar na implementação]**, evolução do arquivo do `desktop-shell`
-   (`model.rs`, `AppSettings`).
+3. **Configuração da pasta de dados e da porta** — **[EXISTENTE]**, da `desktop-stack-control` (`stack-settings.json` e
+   `stack/.env`), lida por `project_config.rs`; esta feature **não** altera o `settings.json` do `desktop-shell`, que
+   continua em `schemaVersion` 1 (dec-052, 2026-11-27).
 
 Nada é gravado em banco pelo app; a persistência de projetos, fontes, documentos e jobs é da API.
 
@@ -169,7 +170,7 @@ da API passam como texto, sem conversão de caixa (Convenções de Borda no plan
 | Field | Type | Description |
 |-------|------|-------------|
 | reachable | boolean | `GET /health` respondeu 200 com `status = "ok"` (`api-health.md`) |
-| port | number | porta usada, para a mensagem de FR-003/edge case de porta |
+| port | number | porta usada (a da configuração da infraestrutura, `ProjectConfig.api_port`), citada na mensagem de FR-003/edge case de porta |
 
 ### Entity: DragDropSignal (mensagem do canal)
 
@@ -182,7 +183,7 @@ da API passam como texto, sem conversão de caixa (Convenções de Borda no plan
 
 | Field | Type | Description |
 |-------|------|-------------|
-| code | ErrorCode | códigos do `desktop-shell` + `apiUnavailable`, `apiError`, `dataDirMissing`, `dataDirUnavailable`, `operationInProgress`, `selectionExpired`, `invalidPort`, `invalidName`, `projectArchived`, `invalidDataDir` (`[PROPOSTA]`, FR-021: não é diretório, não é gravável, raiz do volume ou pasta pessoal) |
+| code | ErrorCode | códigos do `desktop-shell` + `apiUnavailable`, `apiError`, `dataDirUnavailable` (FR-021: pasta de dados inexistente ou que não é diretório, recusada antes de copiar), `operationInProgress` (compartilhado com a infraestrutura; na área "Projetos" a interface mostra o texto de "operação de adicionar em andamento"), `selectionExpired`, `invalidName`, `projectArchived`. **Removidos pela dec-052**: `dataDirMissing`, `invalidPort` e `invalidDataDir` (a escolha e a validação da pasta e da porta são da `desktop-stack-control`: `dataDirInvalid`, `invalidStackSettings`, `invalidParams`) |
 | detail | null | sempre `null` (regra do `desktop-shell`, `error.rs`) |
 | api | {status: number, code: string, message: string} | só em `apiError`; corpo de erro da API; nos demais códigos o campo fica ausente (não `null`), para manter `{code, detail}` idêntico ao do `desktop-shell` |
 
@@ -194,23 +195,20 @@ da API passam como texto, sem conversão de caixa (Convenções de Borda no plan
 | `operation` | flag de operação de adicionar em andamento |
 | `drop_channel` | `Channel<DragDropSignal>` registrado por `watch_drag_drop` (o último registro vale) |
 
-## 3. `settings.json` v2 [PROPOSTA — a validar na implementação]
+## 3. Configuração da pasta de dados e da porta (sem `settings.json` próprio) [EXISTENTE — da `desktop-stack-control`]
 
-| Campo | Tipo | Padrão | Quem grava | Validação |
-|-------|------|--------|------------|-----------|
-| schemaVersion | number | `2` | Rust | igual a 2 (arquivo `1` válido é migrado) |
-| appearance | string | `system` | interface | como no `desktop-shell` |
-| viewerFontSize | string | `medium` | interface | como no `desktop-shell` |
-| lastFolder | string \| null | `null` | só Rust | como no `desktop-shell` |
-| sidebarCollapsed | boolean | `false` | interface | como no `desktop-shell` |
-| sidebarWidth | number | `260` | interface | 200..480 |
-| apiPort | number | `8778` | interface | inteiro 1..65535 (`invalidPort` fora disso) |
-| dataDir | string \| null | `null` | só Rust (`pick_data_dir`) | absoluto, canonizado na escolha |
+Desde a dec-052 (2026-11-27) esta feature **não tem configuração própria**: `settings.json` continua em
+`schemaVersion: 1` e **não ganha** `apiPort` nem `dataDir` (sem migração v1→v2); `UserSettings`/`AppSettings` ficam como
+no `desktop-shell`. Também não existem `DataDirInfo`, `PickDataDirResult`, `ResetSettingsResult` nem `StartupState.dataDir`.
+O Rust lê os dois valores com `project_config::load(&StackContext) -> ProjectConfig` (fonte:
+`desktop/src-tauri/src/project_config.rs`), que reutiliza `stack::config::get_stack_settings`:
 
-`UserSettings` (o que a interface envia e recebe) ganha `apiPort` e passa a `schemaVersion: 2`; continua **sem**
-`lastFolder` e **sem** `dataDir`. A interface recebe a pasta de dados à parte, em `DataDirInfo`
-(`{ path: string, available: boolean } | null`), só para exibir em "Configurações" (exceção registrada no plan.md,
-"Fronteira de confiança").
+| Campo de `ProjectConfig` | Tipo | Origem | Padrão |
+|--------------------------|------|--------|--------|
+| `data_dir` | string (caminho absoluto do host) | `StackSettings.dataDir` de `stack-settings.json` (espelho de `ARTIGO2MD_DATA_DIR` do `stack/.env`, atualizado a partir dele quando o `.env` existe e o valor é absoluto); sempre preenchida | `~/artigo2md-dados` (`DEFAULT_DIR_NAME`, `stack/data_dir.rs`) |
+| `api_port` | u16 | `ports.api` (`ARTIGO2MD_API_PORT` do `stack/.env`) | `DEFAULT_API_PORT` = 8778 (`stack/env_file.rs`) quando não há `.env` |
 
-Transições: `pick_data_dir` (diálogo → canoniza → grava `dataDir`); `reset_settings` (padrões, `dataDir = null`,
-`apiPort = 8778`, preserva `lastFolder`); `save_settings` (preserva `lastFolder` e `dataDir`).
+Um `.env` inválido devolve o erro `invalidParams` da infraestrutura (nomeia só a variável). Escolha da pasta
+(`pick_data_dir` da stack-control, devolve `StackSettings`; validação `stack/data_dir.rs::check` com os estados
+`forbidden`, `notDirectory`, `notWritable`, `notCanonical`, `missing`; erro `dataDirInvalid`) e edição da porta
+(`save_stack_settings`, 1 a 65535) são exclusivas da stack-control, em "Configurações" > "Infraestrutura".

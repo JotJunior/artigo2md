@@ -4,12 +4,10 @@
 import * as api from "./api";
 import { errorMessage } from "./messages";
 import {
-  API_PORT_DEFAULT,
   SIDEBAR_WIDTH_DEFAULT,
   SIDEBAR_WIDTH_MAX,
   SIDEBAR_WIDTH_MIN,
   type AppError,
-  type DataDirInfo,
   type FontSize,
   type UserSettings,
 } from "./types";
@@ -18,12 +16,11 @@ import {
 export const FONT_PX: Record<FontSize, string> = { small: "14px", medium: "16px", large: "19px" };
 
 export const DEFAULT_SETTINGS: UserSettings = {
-  schemaVersion: 2,
+  schemaVersion: 1,
   appearance: "system",
   viewerFontSize: "medium",
   sidebarCollapsed: false,
   sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
-  apiPort: API_PORT_DEFAULT,
 };
 
 export function clampSidebarWidth(width: number): number {
@@ -33,8 +30,6 @@ export function clampSidebarWidth(width: number): number {
 export interface SettingsApi {
   saveSettings(settings: UserSettings): Promise<UserSettings>;
   resetSettings(): Promise<UserSettings>;
-  /** Diálogo nativo da pasta de dados; `null` = cancelado. Opcional para clientes de teste simples. */
-  pickDataDir?(): Promise<DataDirInfo | null>;
 }
 
 /** Aplica aparência e tamanho do texto ao documento (CSSOM, sem atributo `style` inline). */
@@ -54,17 +49,14 @@ function systemPrefersDark(): boolean {
 export class SettingsStore {
   current = $state<UserSettings>({ ...DEFAULT_SETTINGS });
   saveError = $state<string | null>(null);
-  /** Pasta de dados escolhida (`path` só para exibição); `null` = nenhuma. Nunca volta ao Rust. */
-  dataDir = $state<DataDirInfo | null>(null);
   private chain: Promise<unknown> = Promise.resolve();
   private mediaQuery: MediaQueryList | null = null;
 
   constructor(private readonly client: SettingsApi = api) {}
 
   /** Carrega as configurações iniciais (de `get_startup_state`) e passa a seguir o sistema, se pedido. */
-  init(initial: UserSettings, dataDir: DataDirInfo | null = null): void {
+  init(initial: UserSettings): void {
     this.current = { ...initial };
-    this.dataDir = dataDir;
     this.apply();
     if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
       this.mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -97,27 +89,10 @@ export class SettingsStore {
     return task;
   }
 
-  /** Escolhe a pasta de dados pelo diálogo nativo; cancelar não muda nada. */
-  pickDataDir(): Promise<void> {
-    const task = this.chain.then(async () => {
-      if (!this.client.pickDataDir) return;
-      try {
-        const chosen = await this.client.pickDataDir();
-        if (chosen !== null) this.dataDir = chosen;
-        this.saveError = null;
-      } catch (error) {
-        this.saveError = errorMessage((error as AppError).code ?? "io", "settings");
-      }
-    });
-    this.chain = task;
-    return task;
-  }
-
   restoreDefaults(): Promise<void> {
     const task = this.chain.then(async () => {
       try {
         this.current = { ...(await this.client.resetSettings()) };
-        this.dataDir = null; // "Restaurar padrões" limpa a pasta de dados (contracts/commands.md)
         this.apply();
         this.saveError = null;
       } catch (error) {

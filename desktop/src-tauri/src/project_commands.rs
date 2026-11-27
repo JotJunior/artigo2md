@@ -9,18 +9,16 @@ use tauri::State;
 use crate::api_client::ApiClient;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::limits::LARGE_FILE_THRESHOLD_BYTES;
+use crate::project_config::{self, client_for};
 use crate::project_model::{
     ApiStatus, ArchiveOutcome, EnqueueDocumentOutcome, EnqueueProjectOutcome, ProjectListResponse,
     ProjectMarkdown, ProjectSummary,
 };
+use crate::stack::config::StackContext;
 use crate::state::AppState;
 
 /// Código da API que acompanha o `Job` falho no 503 de `POST /v1/documents/{id}/jobs`.
 const BROKER_UNAVAILABLE: &str = "broker_unavailable";
-
-fn client_for(state: &AppState) -> AppResult<ApiClient> {
-    ApiClient::new(state.settings.load().settings.api_port)
-}
 
 /// Nome vazio ou só com espaços é recusado antes de chamar a API (FR-004); o nome segue como digitado.
 fn require_name(name: &str) -> AppResult<()> {
@@ -157,17 +155,24 @@ pub async fn enqueue_document_with(
 // ---- Comandos Tauri ----
 
 #[tauri::command]
-pub async fn check_api(state: State<'_, AppState>) -> Result<ApiStatus, AppError> {
-    let port = state.settings.load().settings.api_port;
+pub async fn check_api(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+) -> Result<ApiStatus, AppError> {
+    let port = match project_config::load(&stack) {
+        Ok(cfg) => cfg.api_port,
+        Err(e) => return state.logged(Err(e)),
+    };
     Ok(check_api_with(&ApiClient::new(port), port).await)
 }
 
 #[tauri::command]
 pub async fn list_projects(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     include_archived: bool,
 ) -> Result<ProjectListResponse, AppError> {
-    let result = match client_for(&state) {
+    let result = match client_for(&stack) {
         Ok(c) => list_projects_with(&c, include_archived).await,
         Err(e) => Err(e),
     };
@@ -177,9 +182,10 @@ pub async fn list_projects(
 #[tauri::command]
 pub async fn create_project(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     name: String,
 ) -> Result<ProjectSummary, AppError> {
-    let result = match client_for(&state) {
+    let result = match client_for(&stack) {
         Ok(c) => create_project_with(&c, &name).await,
         Err(e) => Err(e),
     };
@@ -189,10 +195,11 @@ pub async fn create_project(
 #[tauri::command]
 pub async fn rename_project(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     project_id: u64,
     name: String,
 ) -> Result<ProjectSummary, AppError> {
-    let result = match client_for(&state) {
+    let result = match client_for(&stack) {
         Ok(c) => rename_project_with(&c, project_id, &name).await,
         Err(e) => Err(e),
     };
@@ -202,9 +209,10 @@ pub async fn rename_project(
 #[tauri::command]
 pub async fn archive_project(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     project_id: u64,
 ) -> Result<ArchiveOutcome, AppError> {
-    let result = match client_for(&state) {
+    let result = match client_for(&stack) {
         Ok(c) => archive_project_with(&c, project_id).await,
         Err(e) => Err(e),
     };
@@ -214,9 +222,10 @@ pub async fn archive_project(
 #[tauri::command]
 pub async fn unarchive_project(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     project_id: u64,
 ) -> Result<ProjectSummary, AppError> {
-    let result = match client_for(&state) {
+    let result = match client_for(&stack) {
         Ok(c) => unarchive_project_with(&c, project_id).await,
         Err(e) => Err(e),
     };
@@ -226,9 +235,10 @@ pub async fn unarchive_project(
 #[tauri::command]
 pub async fn read_project_markdown(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     document_id: u64,
 ) -> Result<ProjectMarkdown, AppError> {
-    let result = match client_for(&state) {
+    let result = match client_for(&stack) {
         Ok(c) => read_project_markdown_with(&c, document_id).await,
         Err(e) => Err(e),
     };
@@ -238,9 +248,10 @@ pub async fn read_project_markdown(
 #[tauri::command]
 pub async fn enqueue_project(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     project_id: u64,
 ) -> Result<EnqueueProjectOutcome, AppError> {
-    let result = match client_for(&state) {
+    let result = match client_for(&stack) {
         Ok(c) => enqueue_project_with(&c, project_id).await,
         Err(e) => Err(e),
     };
@@ -250,9 +261,10 @@ pub async fn enqueue_project(
 #[tauri::command]
 pub async fn enqueue_document(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     document_id: u64,
 ) -> Result<EnqueueDocumentOutcome, AppError> {
-    let result = match client_for(&state) {
+    let result = match client_for(&stack) {
         Ok(c) => enqueue_document_with(&c, document_id).await,
         Err(e) => Err(e),
     };
@@ -262,18 +274,12 @@ pub async fn enqueue_document(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::API_PORT_DEFAULT;
     use crate::test_http::*;
     use serde_json::json;
     use std::net::TcpListener;
 
     fn project(id: i64, name: &str, status: &str) -> serde_json::Value {
         project_json(id, name, status)
-    }
-
-    #[test]
-    fn default_port_matches_the_settings_default() {
-        assert_eq!(API_PORT_DEFAULT, crate::limits::DEFAULT_API_PORT);
     }
 
     #[test]

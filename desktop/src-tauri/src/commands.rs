@@ -3,17 +3,25 @@
 
 use std::path::Path;
 
-use tauri::{AppHandle, State};
-use tauri_plugin_dialog::DialogExt;
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::model::{
-    ListDirResponse, MarkdownDocument, OpenFolderInfo, OpenFolderResponse, PickDataDirResponse,
-    ResetSettingsResponse, ResolveLinkResponse, StartupState, UserSettings, Warning,
+    ListDirResponse, MarkdownDocument, OpenFolderInfo, OpenFolderResponse, ResolveLinkResponse,
+    StartupState, UserSettings, Warning,
 };
 use crate::paths::canonical_root;
+use crate::stack::config::{self, StackContext, StackSettingsResponse};
+use crate::stack::first_run::{Confirmer, FirstRunStep};
+use crate::stack::lifecycle::LifecycleOutcome;
+use crate::stack::ops::{self, PreviousPoolAction};
+use crate::stack::pool::WorkerPool;
+use crate::stack::secret::Masked;
+use crate::stack::stack_settings::StackSettings;
+use crate::stack::{self, InfraSnapshot, InfraState};
 use crate::state::AppState;
-use crate::{data_dir, document, fs_tree, image, link};
+use crate::{document, fs_tree, image, link};
 
 fn folder_info(root: &Path) -> OpenFolderInfo {
     let display_name = root
@@ -42,26 +50,27 @@ pub fn startup_state(state: &AppState) -> AppResult<StartupState> {
                 state.set_root(Some(root));
             }
             Err(e) => {
-                state.log.error(e.code.as_str(), e.detail());
+                state
+                    .log
+                    .error(e.code.as_str(), &Masked::non_secret(e.detail()));
                 warnings.push(Warning::LastFolderUnavailable);
                 // Só regrava quando o arquivo estava válido: um arquivo inválido não é
                 // sobrescrito até a próxima gravação pedida pela pessoa (data-model.md).
                 if !outcome.reset {
                     if let Err(w) = state.settings.set_last_folder(None) {
-                        state.log.error(w.code.as_str(), w.detail());
+                        state
+                            .log
+                            .error(w.code.as_str(), &Masked::non_secret(w.detail()));
                     }
                 }
             }
         }
     }
-    // A interface recebe as configurações sem `lastFolder` nem `dataDir` (plan.md, "Fronteira de
-    // confiança"); a pasta de dados vai à parte, em `DataDirInfo`, com `available` calculado agora.
-    let data_dir = data_dir::info(&settings);
+    // A interface recebe as configurações sem `lastFolder` (plan.md, "Fronteira de confiança").
     Ok(StartupState {
         settings: settings.into(),
         warnings,
         folder,
-        data_dir,
     })
 }
 
@@ -77,27 +86,11 @@ pub fn open_folder_path(state: &AppState, picked: &Path) -> AppResult<OpenFolder
     state.set_root(Some(root));
     if let Err(e) = state.settings.set_last_folder(Some(as_text)) {
         // A pasta continua aberta nesta sessão; só a lembrança para a próxima falhou.
-        state.log.error(e.code.as_str(), e.detail());
+        state
+            .log
+            .error(e.code.as_str(), &Masked::non_secret(e.detail()));
     }
     Ok(OpenFolderResponse { folder: Some(info) })
-}
-
-/// Efeito de `pick_data_dir` depois que o diálogo devolveu uma pasta: valida (FR-021), canoniza e
-/// grava `dataDir`. Recusada, a configuração anterior fica intacta.
-pub fn pick_data_dir_path(
-    state: &AppState,
-    picked: &Path,
-    home: Option<&Path>,
-) -> AppResult<PickDataDirResponse> {
-    let dir = data_dir::validate_data_dir(picked, home)?;
-    let as_text = dir
-        .to_str()
-        .ok_or_else(|| AppError::new(ErrorCode::Io, "caminho da pasta não é UTF-8"))?
-        .to_string();
-    let saved = state.settings.set_data_dir(Some(as_text))?;
-    Ok(PickDataDirResponse {
-        data_dir: data_dir::info(&saved),
-    })
 }
 
 async fn run_blocking<T, F>(f: F) -> AppResult<T>
@@ -198,35 +191,102 @@ pub async fn save_settings(
 }
 
 #[tauri::command]
-pub async fn reset_settings(state: State<'_, AppState>) -> Result<ResetSettingsResponse, AppError> {
-    state.logged(state.settings.reset().map(|s| ResetSettingsResponse {
-        data_dir: data_dir::info(&s),
-        settings: s.into(),
-    }))
+pub async fn reset_settings(state: State<'_, AppState>) -> Result<UserSettings, AppError> {
+    state.logged(state.settings.reset().map(UserSettings::from))
 }
 
-/// Pasta de dados do host (FR-021): o diálogo nativo é aberto pelo Rust; a interface nunca informa
-/// o caminho. Cancelar devolve `dataDir: null` sem mudar nada.
+/// Abre o seletor nativo de pasta pelo Rust (a webview nunca informa o caminho, plan.md M1).
+async fn pick_folder_native(app: AppHandle) -> AppResult<Option<std::path::PathBuf>> {
+    let picked = run_blocking(move || Ok(app.dialog().file().blocking_pick_folder())).await?;
+    match picked {
+        None => Ok(None),
+        Some(file_path) => file_path
+            .into_path()
+            .map(Some)
+            .map_err(|e| AppError::new(ErrorCode::Io, e.to_string())),
+    }
+}
+
+#[tauri::command]
+pub async fn get_stack_settings(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+) -> Result<StackSettingsResponse, AppError> {
+    state.logged(config::get_stack_settings(&stack))
+}
+
+/// `settings` e `ports` chegam como `Value` e são conferidos à mão (erro de esquema vira
+/// `invalidStackSettings`, não erro de desserialização do Tauri).
+#[tauri::command]
+pub async fn save_stack_settings(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+    settings: serde_json::Value,
+    ports: serde_json::Value,
+) -> Result<StackSettingsResponse, AppError> {
+    state.logged(config::save_stack_settings(&stack, &settings, &ports))
+}
+
+#[tauri::command]
+pub async fn pick_repo_folder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+) -> Result<StackSettings, AppError> {
+    // Recusa antes de abrir o diálogo; `apply_picked_repo` confere de novo depois dele.
+    if let Err(e) = stack.gate.ensure_idle() {
+        return state.logged(Err(e));
+    }
+    let result = match pick_folder_native(app).await {
+        Ok(picked) => config::apply_picked_repo(&stack, picked.as_deref()),
+        Err(e) => Err(e),
+    };
+    state.logged(result)
+}
+
 #[tauri::command]
 pub async fn pick_data_dir(
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Result<PickDataDirResponse, AppError> {
-    let picked = run_blocking(move || Ok(app.dialog().file().blocking_pick_folder())).await;
-    let result = match picked {
+    stack: State<'_, StackContext>,
+) -> Result<StackSettings, AppError> {
+    if let Err(e) = stack.gate.ensure_idle() {
+        return state.logged(Err(e));
+    }
+    let result = match pick_folder_native(app).await {
+        Ok(picked) => config::apply_picked_data_dir(&stack, picked.as_deref()),
         Err(e) => Err(e),
-        Ok(None) => Ok(PickDataDirResponse { data_dir: None }),
-        Ok(Some(file_path)) => file_path
-            .into_path()
-            .map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))
-            .and_then(|path| pick_data_dir_path(&state, &path, data_dir::home_dir().as_deref())),
     };
     state.logged(result)
+}
+
+#[tauri::command]
+pub async fn save_guide_progress(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+    guide: serde_json::Value,
+) -> Result<StackSettings, AppError> {
+    state.logged(config::save_guide_progress(&stack, &guide))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn product_version_is_read_from_the_plist_text() {
+        let plist = "<dict>\n\t<key>ProductName</key>\n\t<string>macOS</string>\n\t<key>ProductVersion</key>\n\t<string>14.5.1</string>\n</dict>";
+        assert_eq!(parse_product_version(plist), Some("14.5.1".to_string()));
+        assert_eq!(parse_product_version("<dict></dict>"), None);
+        assert_eq!(
+            parse_product_version("<key>ProductVersion</key><string>x; rm</string>"),
+            None
+        );
+        assert_eq!(
+            parse_product_version("<key>ProductVersion</key><string></string>"),
+            None
+        );
+    }
+
     use crate::model::AppSettings;
     use serde_json::{json, Value};
     use std::fs;
@@ -245,76 +305,6 @@ mod tests {
         assert!(s.warnings.is_empty());
         assert!(s.folder.is_none());
         assert!(state.current_root().is_err());
-    }
-
-    #[test]
-    fn startup_exposes_data_dir_info_with_availability() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dados = tmp.path().join("dados");
-        fs::create_dir(&dados).unwrap();
-        let state = new_state(&tmp);
-        assert!(startup_state(&state).unwrap().data_dir.is_none());
-
-        let picked = pick_data_dir_path(&state, &dados, None).unwrap();
-        let info = picked.data_dir.unwrap();
-        assert!(info.available);
-        assert_eq!(
-            info.path,
-            fs::canonicalize(&dados).unwrap().to_str().unwrap()
-        );
-
-        // Reabrir o app: a mesma pasta continua configurada (SC-011).
-        let reopened = startup_state(&new_state(&tmp)).unwrap();
-        assert_eq!(reopened.data_dir.as_ref().unwrap().path, info.path);
-        assert!(reopened.data_dir.unwrap().available);
-
-        // A pasta some do disco: continua configurada, mas `available: false`.
-        fs::remove_dir(&dados).unwrap();
-        let gone = startup_state(&new_state(&tmp)).unwrap().data_dir.unwrap();
-        assert_eq!(gone.path, info.path);
-        assert!(!gone.available);
-        assert!(startup_state(&new_state(&tmp)).unwrap().warnings.is_empty());
-    }
-
-    #[test]
-    fn refused_data_dir_keeps_the_previous_one() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let bom = home.join("dados");
-        fs::create_dir_all(&bom).unwrap();
-        let arquivo = tmp.path().join("arquivo.txt");
-        fs::write(&arquivo, "x").unwrap();
-        let state = new_state(&tmp);
-        pick_data_dir_path(&state, &bom, Some(&home)).unwrap();
-        let before = state.settings.load().settings;
-
-        for (bad, code) in [
-            (home.clone(), ErrorCode::InvalidDataDir),
-            (Path::new("/").to_path_buf(), ErrorCode::InvalidDataDir),
-            (arquivo, ErrorCode::InvalidDataDir),
-            (tmp.path().join("nao-existe"), ErrorCode::FolderUnavailable),
-        ] {
-            let e = pick_data_dir_path(&state, &bad, Some(&home)).unwrap_err();
-            assert_eq!(e.code, code, "{}", bad.display());
-        }
-        assert_eq!(state.settings.load().settings, before);
-    }
-
-    #[test]
-    fn reset_clears_data_dir_and_returns_it_null() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dados = tmp.path().join("dados");
-        fs::create_dir(&dados).unwrap();
-        let state = new_state(&tmp);
-        pick_data_dir_path(&state, &dados, None).unwrap();
-        let reset = state.settings.reset().unwrap();
-        let wire = ResetSettingsResponse {
-            data_dir: data_dir::info(&reset),
-            settings: reset.into(),
-        };
-        assert!(wire.data_dir.is_none());
-        assert_eq!(wire.settings.api_port, 8778);
-        assert!(startup_state(&new_state(&tmp)).unwrap().data_dir.is_none());
     }
 
     #[test]
@@ -444,29 +434,15 @@ mod tests {
             state
                 .settings
                 .save_user(&json!({
-                    "schemaVersion": 2, "appearance": "dark", "viewerFontSize": "large",
-                    "sidebarCollapsed": true, "sidebarWidth": 300, "apiPort": 9001
+                    "schemaVersion": 1, "appearance": "dark", "viewerFontSize": "large",
+                    "sidebarCollapsed": true, "sidebarWidth": 300
                 }))
                 .map(UserSettings::from)
                 .unwrap(),
         )
         .unwrap();
-        let reset_settings = state.settings.reset().unwrap();
-        let reset = serde_json::to_value(ResetSettingsResponse {
-            data_dir: data_dir::info(&reset_settings),
-            settings: reset_settings.into(),
-        })
-        .unwrap();
-        // Pasta de dados: escolhida (disponível), depois removida (indisponível).
-        let dados = tempfile::tempdir().unwrap();
-        let picked = pick_data_dir_path(&state, dados.path(), None).unwrap();
-        let pick_data_dir = serde_json::to_value(&picked).unwrap();
-        let startup_with_data_dir = serde_json::to_value(startup_state(&state).unwrap()).unwrap();
-        let canonical_dados = fs::canonicalize(dados.path()).unwrap();
-        drop(dados);
-        let startup_data_dir_gone = serde_json::to_value(startup_state(&state).unwrap()).unwrap();
-        assert!(!canonical_dados.exists());
-        state.settings.set_data_dir(None).unwrap();
+        let reset =
+            serde_json::to_value(state.settings.reset().map(UserSettings::from).unwrap()).unwrap();
         let startup_after = serde_json::to_value(startup_state(&new_state(&tmp)).unwrap()).unwrap();
 
         let mut errors = serde_json::Map::new();
@@ -486,20 +462,6 @@ mod tests {
         errors.insert(
             "notFound".into(),
             err(document::read_markdown(&root, "nao.md").unwrap_err()),
-        );
-        errors.insert(
-            "invalidPort".into(),
-            err(state
-                .settings
-                .save_user(&json!({
-                    "schemaVersion": 2, "appearance": "dark", "viewerFontSize": "large",
-                    "sidebarCollapsed": true, "sidebarWidth": 300, "apiPort": 0
-                }))
-                .unwrap_err()),
-        );
-        errors.insert(
-            "invalidDataDir".into(),
-            err(pick_data_dir_path(&state, Path::new("/"), None).unwrap_err()),
         );
         errors.insert(
             "noFolderOpen".into(),
@@ -522,9 +484,6 @@ mod tests {
             "resolveLink": link,
             "saveSettings": saved,
             "resetSettings": reset,
-            "pickDataDir": pick_data_dir,
-            "getStartupStateWithDataDir": startup_with_data_dir,
-            "getStartupStateDataDirGone": startup_data_dir_gone,
             "errors": Value::Object(errors),
             // desktop-projects (tarefa 2.3.7): modelos IPC e erros novos, com chaves próprias para não
             // misturar com `errors` do desktop-shell.
@@ -543,4 +502,217 @@ mod tests {
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("contract-samples.json"), text).unwrap();
     }
+}
+
+/// `get_infra_snapshot`: só lê o último retrato do temporizador; nunca executa verificação nem
+/// pega o `Mutex` de operação (contracts/tauri-commands.md).
+#[tauri::command]
+pub async fn get_infra_snapshot(
+    stack: State<'_, StackContext>,
+    infra: State<'_, InfraState>,
+) -> Result<InfraSnapshot, AppError> {
+    Ok(infra
+        .snapshot()
+        .unwrap_or_else(|| stack::initial_snapshot(&stack)))
+}
+
+/// `refresh_infra`: nova verificação completa ("Verificar novamente", FR-003).
+#[tauri::command]
+pub async fn refresh_infra(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<InfraSnapshot, AppError> {
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        Ok(stack::refresh_infra(&stack, &infra))
+    })
+    .await;
+    state.logged(result)
+}
+
+/// Resposta de `get_operation_log`.
+#[derive(Debug, serde::Serialize)]
+pub struct OperationLog {
+    pub lines: Vec<String>,
+}
+
+/// `get_operation_log`: saída técnica mascarada da última operação (FR-014, sob demanda).
+#[tauri::command]
+pub async fn get_operation_log(infra: State<'_, InfraState>) -> Result<OperationLog, AppError> {
+    Ok(OperationLog {
+        lines: infra.operation_log(),
+    })
+}
+
+/// `set_guide_open`: avisa o núcleo que o guia de instalação abriu ou fechou, para o runtime ser
+/// verificado a cada 5 s enquanto ele está aberto (FR-003, FR-006; research Decision 10).
+#[tauri::command]
+pub async fn set_guide_open(infra: State<'_, InfraState>, open: bool) -> Result<(), AppError> {
+    infra.set_guide_open(open);
+    Ok(())
+}
+
+/// Arquivo do sistema com a versão do macOS (conferido nesta máquina em 2026-11-27).
+const SYSTEM_VERSION_PLIST: &str = "/System/Library/CoreServices/SystemVersion.plist";
+
+/// Extrai `ProductVersion` do texto do plist (`<key>ProductVersion</key>` seguido de `<string>`).
+/// Só aceita dígitos e pontos: qualquer outra coisa vira `None`.
+fn parse_product_version(plist: &str) -> Option<String> {
+    let after_key = plist.split("<key>ProductVersion</key>").nth(1)?;
+    let value = after_key
+        .split("<string>")
+        .nth(1)?
+        .split("</string>")
+        .next()?
+        .trim();
+    let valid = !value.is_empty()
+        && value.len() <= 16
+        && value.chars().all(|c| c.is_ascii_digit() || c == '.')
+        && value.chars().next().is_some_and(|c| c.is_ascii_digit());
+    valid.then(|| value.to_string())
+}
+
+/// `get_macos_version`: versão do macOS para o guia marcar como indisponível o runtime que exige
+/// uma versão mais nova (FR-005, research Decision 15). `null` quando não foi possível ler.
+#[tauri::command]
+pub async fn get_macos_version() -> Result<Option<String>, AppError> {
+    Ok(std::fs::read_to_string(SYSTEM_VERSION_PLIST)
+        .ok()
+        .and_then(|text| parse_product_version(&text)))
+}
+
+/// Diálogo nativo de confirmação (plan.md M16): o controle real do download. O `confirmed` da
+/// interface é só UX; este diálogo aparece sempre, aberto pelo Rust.
+struct NativeConfirmer {
+    app: AppHandle,
+}
+
+impl Confirmer for NativeConfirmer {
+    fn confirm(&self, title: &str, message: &str) -> bool {
+        // Chamado dentro de `spawn_blocking`, nunca na thread principal.
+        self.app
+            .dialog()
+            .message(message)
+            .title(title)
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Continuar".to_string(),
+                "Cancelar".to_string(),
+            ))
+            .blocking_show()
+    }
+}
+
+/// `start_stack`: a operação roda em segundo plano e o progresso aparece em `InfraSnapshot.operations`.
+#[tauri::command]
+pub async fn start_stack(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LifecycleOutcome, AppError> {
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::start_stack(&stack, &infra)
+    })
+    .await;
+    state.logged(result)
+}
+
+#[tauri::command]
+pub async fn stop_stack(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LifecycleOutcome, AppError> {
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::stop_stack(&stack, &infra)
+    })
+    .await;
+    state.logged(result)
+}
+
+#[tauri::command]
+pub async fn start_workers(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LifecycleOutcome, AppError> {
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::start_workers(&stack, &infra)
+    })
+    .await;
+    state.logged(result)
+}
+
+#[tauri::command]
+pub async fn stop_workers(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LifecycleOutcome, AppError> {
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::stop_workers(&stack, &infra)
+    })
+    .await;
+    state.logged(result)
+}
+
+/// `action` chega como texto (`"stop"` ou `"keep"`) e é conferido à mão: valor desconhecido é
+/// `invalidParams`, não erro de desserialização do Tauri.
+#[tauri::command]
+pub async fn resolve_previous_pool(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    action: String,
+) -> Result<WorkerPool, AppError> {
+    let result = run_blocking(move || {
+        let action = PreviousPoolAction::parse(&action)?;
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::resolve_previous_pool(&stack, &infra, action)
+    })
+    .await;
+    state.logged(result)
+}
+
+/// `confirmed` chega como `Value` e é conferido à mão (ausente, não booleano ou `false` =
+/// `confirmationRequired`); mesmo com `true`, o diálogo nativo é mostrado.
+#[tauri::command]
+pub async fn prepare_images(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    confirmed: Option<serde_json::Value>,
+) -> Result<FirstRunStep, AppError> {
+    if let Err(e) = ops::require_confirmed(confirmed.as_ref()) {
+        return state.logged(Err(e));
+    }
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::prepare_images(&stack, &infra, &NativeConfirmer { app: app.clone() })
+    })
+    .await;
+    state.logged(result)
+}
+
+#[tauri::command]
+pub async fn prepare_models(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    confirmed: Option<serde_json::Value>,
+) -> Result<FirstRunStep, AppError> {
+    if let Err(e) = ops::require_confirmed(confirmed.as_ref()) {
+        return state.logged(Err(e));
+    }
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::prepare_models(&stack, &infra, &NativeConfirmer { app: app.clone() })
+    })
+    .await;
+    state.logged(result)
 }

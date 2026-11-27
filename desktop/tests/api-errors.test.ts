@@ -55,7 +55,7 @@ describe("describeError (SC-005)", () => {
   });
 
   it("códigos do núcleo usam o catálogo local", () => {
-    expect(describeError({ code: "dataDirMissing", detail: null })).toContain("pasta de dados");
+    expect(describeError({ code: "dataDirUnavailable", detail: null })).toContain("pasta de dados");
     expect(describeError({ code: "operationInProgress", detail: null })).toContain("em andamento");
     expect(describeError({ code: "selectionExpired", detail: null })).toContain("expirou");
   });

@@ -31,6 +31,3 @@ pub const MAX_BATCH_BODY_BYTES: u64 = 16_777_216;
 
 /// Seleções pendentes guardadas no Rust (uso único); a mais antiga sai.
 pub const MAX_PENDING_SELECTIONS: usize = 16;
-
-/// Porta padrão da API (`src/artigo2md/infra.py:32`, `stack/.env.example:28`).
-pub const DEFAULT_API_PORT: u16 = 8778;

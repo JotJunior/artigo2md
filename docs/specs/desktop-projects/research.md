@@ -1,7 +1,8 @@
 # Research: desktop-projects
 
 Documento do Phase 0 do `/plan` (feature-00c, onda-004, 2026-11-26). Não há `NEEDS CLARIFICATION` em aberto:
-a spec já fechou a pasta de dados e a porta (block-001/dec-009) e o "Processar" mínimo (block-002/dec-010). Nenhuma
+a spec fechou a pasta de dados e a porta (block-001/dec-009, **substituída em 2026-11-27 pela dec-052**: configuração única da
+`desktop-stack-control`, Decision 10) e o "Processar" mínimo (block-002/dec-010). Nenhuma
 decisão abaixo fixa eixo estrutural: a stack (Tauri 2 + Svelte 5 + TypeScript, núcleo Rust) já foi decidida no
 `desktop-shell` (fonte: `desktop/package.json`, `desktop/src-tauri/Cargo.toml`); as escolhas aqui são de biblioteca e
 de desenho dentro dessa stack.
@@ -21,9 +22,9 @@ comandos Tauri. O webview continua sem nenhuma capacidade de rede: a CSP de `tau
 
 **Rationale**:
 - FR-001 fica imposto num único ponto: o cliente só monta URLs `http://127.0.0.1:<porta>` (endereço fixo no código,
-  porta da configuração), sem redirecionamento e sem proxy (Decision 2). O webview, que renderiza Markdown não
+  porta da configuração da infraestrutura), sem redirecionamento e sem proxy (Decision 2). O webview, que renderiza Markdown não
   confiável, não ganha `connect-src` novo.
-- A porta é configurável (FR-021); a CSP é estática no `tauri.conf.json`, então liberar `fetch` no webview exigiria
+- A porta vem da configuração da infraestrutura (FR-021, `ARTIGO2MD_API_PORT`); a CSP é estática no `tauri.conf.json`, então liberar `fetch` no webview exigiria
   `connect-src http://127.0.0.1:*` (qualquer porta de loopback, inclusive Postgres e RabbitMQ da stack) — superfície
   maior que a necessária.
 - Pedido sem `Origin` é aceito pela API como cliente nativo (fonte: `http-api.md`, "Regras gerais", linha "Origem";
@@ -95,7 +96,7 @@ local nem no lockfile: licença e grafo não verificáveis nesta etapa).
 
 ## Decision 3: nenhum caminho absoluto vem da interface — seleção por token
 
-**Decision**: o diálogo nativo (pasta, arquivo PDF, pasta de dados) é aberto pelo Rust, como o `open_folder` do
+**Decision**: o diálogo nativo (pasta e arquivo PDF; a pasta de dados é escolhida pela `desktop-stack-control`, não por esta feature) é aberto pelo Rust, como o `open_folder` do
 `desktop-shell` (fonte: `commands.rs`, `open_folder`, "a interface nunca informa o caminho (gate H1)"). O que a
 pessoa escolheu (ou soltou na janela) fica guardado no `AppState` como **seleção pendente** com um `selectionId`
 opaco; a interface recebe só `selectionId`, nomes de exibição e tipo dos itens, e depois chama
@@ -191,8 +192,9 @@ atalhos de pasta internos com conjunto de `(dev, inode)` visitados (mais código
 ## Decision 6: cópia confinada e sem sobrescrita (FR-013 a FR-016)
 
 **Decision**: módulo `copy.rs`.
-1. Pasta de dados: o valor salvo (`dataDir`, já canonizado na escolha) é canonizado de novo no uso; ausente ou
-   inexistente → erro `dataDirMissing`/`dataDirUnavailable` antes de copiar (FR-021).
+1. Pasta de dados: o valor lido de `project_config::load` (`dataDir` da configuração da infraestrutura, já canonizado
+   na escolha) é canonizado de novo no uso; inexistente ou que não é diretório → erro `dataDirUnavailable` antes de
+   copiar (FR-021). Não existe o estado "pasta não configurada" (a infraestrutura sempre propõe `~/artigo2md-dados`).
 2. Raiz da cópia: `<dataDir>/sources/<projectId>` (regra da API: `http-api.md`, "Regras de caminho";
    `src/artigo2md/api/paths.py`, `copied_sources_root`, `SOURCES_DIRNAME`). Criada com `create_dir_all`, depois
    canonizada e conferida, componente a componente, igual a `<dataDir canonizado>/sources/<projectId>` (nenhum atalho
@@ -249,24 +251,40 @@ Uma operação de adicionar por vez (flag no `AppState`; segunda chamada → `op
 (`MAX_PATHS_PER_REQUEST = 10_000`, `src/artigo2md/api/paths.py:31`) **e** corpo serializado de no máximo
 16 MiB (limite de corpo da API: `http-api.md`, "Regras gerais", linha "Corpo"); o Rust mede o JSON antes de enviar.
 
-## Decision 10: configurações v2 (FR-021)
+## Decision 10: configuração única da infraestrutura, sem configuração própria (FR-021)
 
-**Decision**: `settings.json` passa a `schemaVersion: 2` com dois campos novos: `apiPort` (inteiro 1..65535,
-padrão `8778` — padrão de `src/artigo2md/infra.py:32` e `stack/.env.example:28`) e `dataDir` (texto ou `null`, escrito
-só pelo Rust ao escolher a pasta pelo diálogo, como `lastFolder`). Um arquivo `schemaVersion: 1` válido é migrado
-(campos novos com padrão) sem o aviso `settingsReset`. "Restaurar padrões" limpa `dataDir`, volta `apiPort` a
-`8778` e preserva `lastFolder` (regra do `desktop-shell`, `settings.rs`, `reset`). O app não lê `stack/.env`
-(FR-021 c); um teste confere que o código do app não referencia esse arquivo.
+**Decision** (dec-052, 2026-11-27; **substitui** a decisão anterior block-001/dec-009, que previa `settings.json`
+`schemaVersion: 2` com `apiPort` e `dataDir` próprios, migração v1→v2, `pick_data_dir` próprio e o app sem ler o
+`stack/.env`): a área "Projetos" não tem configuração própria. `settings.json` continua em `schemaVersion: 1`, sem
+campo novo e sem migração. A pasta de dados e a porta da API vêm da configuração da `desktop-stack-control`, lida pelo
+novo módulo `desktop/src-tauri/src/project_config.rs`: `load(&StackContext) -> ProjectConfig { data_dir, api_port }` e
+`client_for`, que reutilizam `stack::config::get_stack_settings` (fonte: `project_config.rs`; `stack/config.rs`).
+- Pasta de dados: `settings.data_dir` de `stack-settings.json` (espelho de `ARTIGO2MD_DATA_DIR` do `stack/.env`,
+  corrigido a partir dele quando o `.env` existe; sempre preenchida; padrão `~/artigo2md-dados`,
+  `DEFAULT_DIR_NAME` em `stack/data_dir.rs`). Escolha e validação são da stack-control (`pick_data_dir` dela, que
+  devolve `StackSettings`; `stack/data_dir.rs::check`; erro `dataDirInvalid`).
+- Porta: `ports.api` (`ARTIGO2MD_API_PORT` do `stack/.env`) ou, sem `.env`, `DEFAULT_API_PORT` (8778,
+  `stack/env_file.rs`). A validação 1 a 65535 é a de `save_stack_settings` (`invalidStackSettings`/`invalidParams`).
+- `.env` inválido devolve o erro `invalidParams` da infraestrutura, que nomeia só a variável; nenhum valor substituto.
+- O app agora **lê** o `stack/.env`, mas só pelo código da stack-control e só as chaves `ARTIGO2MD_DATA_DIR` e
+  `ARTIGO2MD_API_PORT`. SC-011 é verificado por testes em `project_config.rs` (sem `.env`: padrões; com `.env`: seus
+  valores e espelho atualizado; porta inválida: `invalidParams`).
+- "Restaurar padrões" das configurações do `desktop-shell` não mexe em pasta nem porta (não são mais configuração
+  do app de projetos).
 
-**Rationale**: `UserSettings`/`AppSettings` usam `deny_unknown_fields` e `schemaVersion` fixo em 1
-(`model.rs`); sem migração, um arquivo atual viraria "configurações inválidas" e a pessoa perderia aparência e
-largura da barra.
+**Rationale**: a `desktop-stack-control` passou a ser a dona da pasta de dados e da porta (gera e edita o `stack/.env`);
+manter uma segunda cópia própria criaria duas fontes que poderiam divergir e dois seletores de pasta. O operador
+escolheu a configuração única.
+
+**Alternatives considered**: manter `apiPort`/`dataDir` no `settings.json` v2 com migração (decisão anterior,
+substituída); ler o `stack/.env` com código próprio (duplicaria o parser e as validações da stack-control).
 
 ## Decision 11: erros da API até a interface (FR-006)
 
 **Decision**: o `AppError` ganha os códigos `apiUnavailable` (conexão recusada, timeout, resposta ilegível),
-`apiError` (resposta 4xx/5xx), `dataDirMissing`, `dataDirUnavailable`, `operationInProgress`,
-`selectionExpired`, `invalidPort`, `invalidName` e `projectArchived`; para `apiError` leva também `api: { status, code, message }`
+`apiError` (resposta 4xx/5xx), `dataDirUnavailable`, `operationInProgress` (compartilhado com a infraestrutura),
+`selectionExpired`, `invalidName` e `projectArchived` (os códigos `dataDirMissing`, `invalidPort` e `invalidDataDir`
+da versão anterior saíram com a dec-052); para `apiError` leva também `api: { status, code, message }`
 com o corpo de erro da API (`{"error": {"code", "message"}}`, `http-api.md`, "Corpo de erro"). `detail` continua
 `null`. A interface mostra a `message` da API quando o `code` está na tabela de `http-api.md` (mensagens em
 português, sem senha nem pilha: `http-api.md`, parágrafo após "Fora da tabela") e uma mensagem genérica própria quando

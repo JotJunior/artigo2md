@@ -11,10 +11,9 @@
     refreshSource,
   } from "../lib/api";
   import { describeError, isProjectGone } from "../lib/api-errors";
-  import { messages, progressText } from "../lib/messages";
+  import { addProgressText, messages } from "../lib/messages";
   import { projectsState } from "../lib/projects.svelte";
-  import { settings } from "../lib/settings.svelte";
-  import type {
+    import type {
     AddMode,
     AddedSource,
     AppError,
@@ -33,6 +32,8 @@
   interface Props {
     onBack: () => void;
     onOpenSettings: () => void;
+    /** Porta da API em uso (devolvida por `check_api`), citada na mensagem de API indisponível. */
+    port?: number;
     /** O projeto não existe mais (404 `not_found`): a lista avisa e volta (project-api-usage.md). */
     onGone?: () => void;
   }
@@ -40,7 +41,7 @@
   /** Mais que isto em `skipped`/`failed`: só os primeiros são listados e o resto vira contagem (FR-034) [PROPOSTA]. */
   const LIST_LIMIT = 5;
 
-  let { onBack, onOpenSettings, onGone }: Props = $props();
+  let { onBack, onOpenSettings, onGone, port }: Props = $props();
 
   let project = $derived(projectsState.openProject!);
   let writable = $derived(projectsState.isWritable);
@@ -89,8 +90,8 @@
       onGone?.();
       return null;
     }
-    if (appError.code === "dataDirMissing" || appError.code === "dataDirUnavailable") needsDataDir = true;
-    return describeError(appError, { context, port: settings.current.apiPort });
+    if (appError.code === "dataDirUnavailable") needsDataDir = true;
+    return describeError(appError, { context, port });
   }
 
   async function loadTree(): Promise<void> {
@@ -151,12 +152,6 @@
     selection = null;
     if (!current || busy) return;
     needsDataDir = false;
-    if (mode === "copied" && (settings.dataDir === null || !settings.dataDir.available)) {
-      // US5-5, US5-10: sem pasta de dados utilizável nada é copiado.
-      needsDataDir = true;
-      await discardSelection(current.selectionId).catch(() => undefined);
-      return;
-    }
     const projectId = project.id;
     projectsState.pending = true;
     cancellable = true;
@@ -273,7 +268,7 @@
 
   {#if busy}
     <p class="viewer-status" role="status">
-      {messages.operationRunning}{#if progress}: {progressText(progress.phase, progress.done, progress.total)}{/if}
+      {messages.operationRunning}{#if progress}: {addProgressText(progress.phase, progress.done, progress.total)}{/if}
     </p>
     <!-- FR-047: só enquanto lista ou copia; o registro, uma vez iniciado, termina. -->
     {#if cancellable && progress?.phase !== "registering"}
@@ -285,7 +280,7 @@
   {#if notice}<p class="notice notice-error" role="alert">{notice}</p>{/if}
   {#if needsDataDir}
     <p class="notice notice-warning" role="alert">
-      {messages.dataDirNeeded}
+      {messages.dataDirGone}
       <button type="button" class="button button-small" onclick={onOpenSettings}>{messages.goToSettings}</button>
     </p>
   {/if}

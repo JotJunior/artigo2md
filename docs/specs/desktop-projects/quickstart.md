@@ -2,7 +2,9 @@
 
 Pré-requisitos (fonte: `desktop/README.md`, `CLAUDE.md`, `docs/specs/project-api/contracts/configuration.md`):
 Rust 1.90+, Node e `npm ci` em `desktop/`; para os cenários com a stack real, `stack/.env` com `ARTIGO2MD_DATA_DIR`
-e `ARTIGO2MD_API_PORT` (padrão `8778`, `stack/.env.example:28`) e `sh stack/up.sh`.
+e `ARTIGO2MD_API_PORT` (padrão `8778`, `stack/.env.example:28`) e `sh stack/up.sh`. A área "Projetos" não tem configuração
+própria (dec-052): a pasta de dados e a porta vêm da configuração da infraestrutura (`desktop-stack-control`, "Configurações"
+> "Infraestrutura"); a porta é a `ARTIGO2MD_API_PORT` do `stack/.env` e, sem `.env`, o padrão `8778`.
 
 Comandos de teste: `cd desktop/src-tauri && cargo test` (grava `target/contract-samples.json`), depois
 `cd desktop && npm test`, e `uv run pytest` na raiz (gate do operador). Testes que exigem a stack no ar ficam atrás de
@@ -79,18 +81,19 @@ não há resultado" + status, **sem** pedido de Markdown, e oferece "Processar" 
 
 ## Cenário 7: copiar para o projeto (US5)
 
-1. Sem pasta de dados → "Copiar para o projeto" → 2. "Configurações" → escolher pasta de dados → reiniciar o app →
-3. copiar uma pasta com `x.pdf` e `sub/x.pdf` → 4. copiar de novo outra pasta com o mesmo nome → 5. copiar um PDF
+1. Pasta de dados da infraestrutura inexistente → "Copiar para o projeto" → 2. em "Configurações" > "Infraestrutura",
+escolher a pasta de dados (seletor da `desktop-stack-control`) → reiniciar o app → 3. copiar uma pasta com `x.pdf` e `sub/x.pdf` → 4. copiar de novo outra pasta com o mesmo nome → 5. copiar um PDF
    avulso `x.pdf`.
 
-**Expected**: passo 1 explica que falta a pasta de dados e oferece ir a "Configurações", nada copiado; passo 2
-persiste; passo 3 cria `<dataDir>/sources/<id>/<pasta>/x.pdf` e `.../sub/x.pdf` com bytes idênticos (teste compara
+**Expected**: passo 1 recusa com `dataDirUnavailable` (a pasta configurada não está disponível; orienta conferir a pasta em
+"Configurações"), nada copiado; passo 2 persiste pela infraestrutura (`stack-settings.json` e `stack/.env`), sem configuração
+própria da área "Projetos"; passo 3 cria `<dataDir>/sources/<id>/<pasta>/x.pdf` e `.../sub/x.pdf` com bytes idênticos (teste compara
 conteúdo) e original intacto (mtime e bytes); passo 4 cria `<pasta>-2/`; passo 5 cria `x.pdf` ou `x-2.pdf` sem
 sobrescrever; o registro usa só caminhos sob `<dataDir>/sources/<id>/`.
 
 **Error cases**: (a) arquivo sem permissão de leitura no meio → listado como falho, sem parcial no destino, os
 demais registrados; (b) servidor simulado responde 422 ao registro → "as cópias ficaram na pasta de dados sem
-registro"; (c) pasta de dados removida após configurada → "pasta configurada não está disponível", nada copiado;
+registro"; (c) pasta de dados removida após configurada (ou que deixou de ser diretório) → `dataDirUnavailable`, "pasta configurada não está disponível", nada copiado;
 (d) atalho simbólico plantado em `<dataDir>/sources/<id>` apontando para fora → cópia recusada (FR-014).
 
 ## Cenário 8: arrastar e soltar (US6)
@@ -115,9 +118,10 @@ cancelar, tentar de novo, reprocessar ou acompanhamento de fila na tela; nada é
 
 ## Cenário 10: API indisponível e porta errada (FR-003, edge cases)
 
-1. Stack desligada → abrir "Projetos" → 2. porta configurada `9999` com a stack na `8778`.
+1. Stack desligada → abrir "Projetos" → 2. `ARTIGO2MD_API_PORT=9999` no `stack/.env` com a stack na `8778`.
 
-**Expected**: mensagem em português citando `127.0.0.1:<porta>` e "Configurações", com "Tentar de novo"; a tela
+**Expected**: mensagem em português citando `127.0.0.1:<porta>` (a porta devolvida por `check_api`, `ApiStatus.port`, vinda da
+configuração da infraestrutura) e orientando conferir a stack e a porta em "Configurações", com "Tentar de novo"; a tela
 "Arquivos" continua funcionando; nenhuma escrita tentada.
 
 ## Cenário 11: rede só em loopback (FR-001, SC-006)
@@ -132,7 +136,7 @@ cancelar, tentar de novo, reprocessar ou acompanhamento de fila na tela; nada é
 ## Cenário 12: Roundtrip End-to-End com a stack real (obrigatório — borda Rust ↔ project-api)
 
 `ARTIGO2MD_STACK=1 cargo test --test api_roundtrip` (em `desktop/src-tauri/`), com a stack no ar e `ARTIGO2MD_DATA_DIR`
-conhecido do teste (variável de ambiente do próprio teste, nunca lida do `stack/.env`).
+conhecido do teste (variável de ambiente do próprio teste, não passa por `project_config.rs`).
 
 1. `POST /v1/projects` com nome único → 2. `POST .../sources` `folder` `in_place` com dois PDFs de uma pasta
    temporária → 3. `GET .../sources` e `GET .../documents` → 4. copiar um PDF para `<dataDir>/sources/<id>/` e

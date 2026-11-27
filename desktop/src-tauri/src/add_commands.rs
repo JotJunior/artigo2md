@@ -18,10 +18,12 @@ use crate::copy::{copy_file_cancellable, copy_folder_cancellable, prepare_copy_r
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::paths::has_unsafe_component;
 use crate::pdf_scan::scan_pdfs_cancellable;
+use crate::project_config::{self, client_for};
 use crate::project_model::{
     AddOutcome, AddedSource, OperationPhase, OperationProgress, RejectedItem, SelectionItemKind,
 };
 use crate::selection::PendingItem;
+use crate::stack::config::StackContext;
 use crate::state::AppState;
 
 pub type ProgressFn = Arc<dyn Fn(OperationProgress) + Send + Sync>;
@@ -296,7 +298,7 @@ async fn copy_item(
 #[allow(clippy::too_many_arguments)]
 pub async fn add_selection_with(
     client: &ApiClient,
-    data_dir: Option<String>,
+    data_dir: &str,
     project_id: u64,
     items: Vec<PendingItem>,
     ignored: Vec<String>,
@@ -309,7 +311,8 @@ pub async fn add_selection_with(
     }
     ensure_active(client, project_id).await?;
     let copy_root = if mode == MODE_COPIED {
-        Some(blocking(move || prepare_copy_root(data_dir.as_deref(), project_id)).await?)
+        let data_dir = data_dir.to_string();
+        Some(blocking(move || prepare_copy_root(&data_dir, project_id)).await?)
     } else {
         None
     };
@@ -422,6 +425,7 @@ pub async fn refresh_source_with(
 pub async fn add_selection_run(
     state: &AppState,
     client: AppResult<ApiClient>,
+    data_dir: String,
     project_id: u64,
     selection_id: &str,
     mode: &str,
@@ -429,10 +433,9 @@ pub async fn add_selection_run(
 ) -> AppResult<AddOutcome> {
     let _guard = state.begin_operation()?;
     let selection = state.selections.take(selection_id)?;
-    let data_dir = state.settings.load().settings.data_dir;
     add_selection_with(
         &client?,
-        data_dir,
+        &data_dir,
         project_id,
         selection.items,
         selection.ignored,
@@ -461,22 +464,25 @@ fn channel_progress(channel: Channel<OperationProgress>) -> ProgressFn {
     })
 }
 
-fn client_for(state: &AppState) -> AppResult<ApiClient> {
-    ApiClient::new(state.settings.load().settings.api_port)
-}
-
 #[tauri::command]
 pub async fn add_selection(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     project_id: u64,
     selection_id: String,
     mode: String,
     on_progress: Channel<OperationProgress>,
 ) -> Result<AddOutcome, AppError> {
     let progress = channel_progress(on_progress);
+    // Pasta de dados e porta vêm da configuração da infraestrutura (FR-021).
+    let (client, data_dir) = match project_config::load(&stack) {
+        Ok(cfg) => (ApiClient::new(cfg.api_port), cfg.data_dir),
+        Err(e) => (Err(e), String::new()),
+    };
     let result = add_selection_run(
         &state,
-        client_for(&state),
+        client,
+        data_dir,
         project_id,
         &selection_id,
         &mode,
@@ -489,13 +495,14 @@ pub async fn add_selection(
 #[tauri::command]
 pub async fn refresh_source(
     state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
     project_id: u64,
     source_id: u64,
     on_progress: Channel<OperationProgress>,
 ) -> Result<AddedSource, AppError> {
     let progress = channel_progress(on_progress);
     let result =
-        refresh_source_run(&state, client_for(&state), project_id, source_id, &progress).await;
+        refresh_source_run(&state, client_for(&stack), project_id, source_id, &progress).await;
     state.logged(result)
 }
 
@@ -628,7 +635,7 @@ mod tests {
         let (progress, log) = quiet();
         let result = run(add_selection_with(
             &server.client(),
-            data_dir.map(|d| d.to_str().unwrap().to_string()),
+            data_dir.map_or("", |d| d.to_str().unwrap()),
             7,
             sel.items,
             sel.ignored,
@@ -808,7 +815,7 @@ mod tests {
     }
 
     #[test]
-    fn archived_project_and_missing_data_dir_fail_before_touching_the_disk() {
+    fn archived_project_and_unavailable_data_dir_fail_before_touching_the_disk() {
         let (_t, base) = base();
         let dir = folder_with_three(&base);
         let (server, _f) = start(Fake {
@@ -819,8 +826,9 @@ mod tests {
         assert_eq!(out.unwrap_err().code, ErrorCode::ProjectArchived);
         assert_eq!(server.requests().len(), 1);
         let (server, _f) = start(Fake::default());
+        // Pasta de dados vazia (sem valor utilizável) é indisponível, como a que sumiu do disco.
         let (out, _) = add(&server, None, pending(vec![dir.clone()]), MODE_COPIED);
-        assert_eq!(out.unwrap_err().code, ErrorCode::DataDirMissing);
+        assert_eq!(out.unwrap_err().code, ErrorCode::DataDirUnavailable);
         let gone = base.join("sumiu");
         let (out, _) = add(&server, Some(&gone), pending(vec![dir]), MODE_COPIED);
         assert_eq!(out.unwrap_err().code, ErrorCode::DataDirUnavailable);
@@ -841,6 +849,7 @@ mod tests {
         let busy = run(add_selection_run(
             &state,
             Ok(server.client()),
+            String::new(),
             7,
             &info.selection_id,
             MODE_IN_PLACE,
@@ -852,6 +861,7 @@ mod tests {
         let done = run(add_selection_run(
             &state,
             Ok(server.client()),
+            String::new(),
             7,
             &info.selection_id,
             MODE_IN_PLACE,
@@ -864,6 +874,7 @@ mod tests {
         let again = run(add_selection_run(
             &state,
             Ok(server.client()),
+            String::new(),
             7,
             &info.selection_id,
             MODE_IN_PLACE,
@@ -1074,7 +1085,7 @@ mod tests {
         let guard = state.begin_operation().unwrap();
         let out = run(add_selection_with(
             &server.client(),
-            Some(data.to_str().unwrap().to_string()),
+            data.to_str().unwrap(),
             7,
             selection.items,
             selection.ignored,
@@ -1117,6 +1128,7 @@ mod tests {
         let out = run(add_selection_run(
             &state,
             Ok(server.client()),
+            String::new(),
             7,
             &info.selection_id,
             MODE_IN_PLACE,
@@ -1135,6 +1147,7 @@ mod tests {
         let done = run(add_selection_run(
             &state,
             Ok(server.client()),
+            String::new(),
             7,
             &again.selection_id,
             MODE_IN_PLACE,
@@ -1165,7 +1178,7 @@ mod tests {
         let guard = state.begin_operation().unwrap();
         let out = run(add_selection_with(
             &server.client(),
-            None,
+            "",
             7,
             selection.items,
             selection.ignored,
@@ -1252,6 +1265,7 @@ mod tests {
             let result = run(add_selection_run(
                 &state,
                 Ok(server.client()),
+                String::new(),
                 project,
                 &info.selection_id,
                 MODE_IN_PLACE,
@@ -1265,7 +1279,7 @@ mod tests {
         let selection = state.selections.take(&info.selection_id).unwrap();
         let result = run(add_selection_with(
             &server.client(),
-            Some(missing.to_str().unwrap().to_string()),
+            missing.to_str().unwrap(),
             10,
             selection.items,
             selection.ignored,
@@ -1287,6 +1301,7 @@ mod tests {
         let result = run(add_selection_run(
             &state,
             Ok(server.client()),
+            String::new(),
             7,
             &info.selection_id,
             MODE_IN_PLACE,
