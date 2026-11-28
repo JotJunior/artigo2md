@@ -600,7 +600,14 @@ mod tests {
             std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs")).unwrap();
         let start = lib.find("generate_handler![").unwrap();
         let end = start + lib[start..].find("])").unwrap();
-        let registered = lib[start..end].replace("cancel_operation", "");
+        // Os comandos da área de processamento (desktop-processing) são o escopo de outra feature e têm a própria
+        // lista fechada em `processing_commands`; a proibição vale para todo o resto do registro.
+        let registered = lib[start..end]
+            .replace("cancel_operation", "")
+            .lines()
+            .filter(|line| !line.contains("processing_commands::"))
+            .collect::<Vec<_>>()
+            .join("\n");
         for forbidden in [
             "delete",
             "remove",

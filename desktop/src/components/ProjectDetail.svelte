@@ -28,6 +28,8 @@
   import OperationReport from "./OperationReport.svelte";
   import ProjectTree from "./ProjectTree.svelte";
   import Viewer from "./Viewer.svelte";
+  import ProcessingPanel from "./ProcessingPanel.svelte";
+  import { PROJECT_TABS, handleTabKey, processingMessages, type ProjectTab } from "../lib/processing-messages";
 
   interface Props {
     onBack: () => void;
@@ -60,6 +62,12 @@
   let needsDataDir = $state(false);
   let processOutcome = $state<EnqueueProjectOutcome | null>(null);
   let documentNotice = $state<string | null>(null);
+  /** Aba visível: "Arquivos" (a tela de sempre) ou "Processamento" (desktop-processing, Decision 15). */
+  let tab = $state<ProjectTab>("files");
+  const selectTab = (next: ProjectTab): void => {
+    tab = next;
+    document.getElementById(`project-tab-${next}`)?.focus();
+  };
 
   function findDocument(nodes: Node[], id: number): Node | null {
     for (const node of nodes) {
@@ -344,6 +352,15 @@
     </ul>
   {/if}
 
+  <div class="project-tabs" role="tablist" aria-label={processingMessages.tabsLabel}>
+    {#each PROJECT_TABS as item (item.id)}
+      <button type="button" class="button tab" role="tab" id={`project-tab-${item.id}`} aria-selected={tab === item.id}
+        tabindex={tab === item.id ? 0 : -1} onclick={() => selectTab(item.id)} onkeydown={(e) => handleTabKey(e, tab, selectTab)}>
+        {item.label}
+      </button>
+    {/each}
+  </div>
+
   <div class="project-body">
     <div class="project-tree-pane">
       <ProjectTree
@@ -361,6 +378,7 @@
       />
     </div>
     <div class="project-viewer-pane">
+<div class="tab-files" role="tabpanel" id="project-tabpanel-files" aria-labelledby="project-tab-files" class:hidden={tab !== "files"}>
       {#if selectedNode && selectedNode.documentId !== undefined}
         <Viewer
           path={null}
@@ -377,6 +395,11 @@
         />
       {:else}
         <p class="viewer-empty">{messages.noSelection}</p>
+      {/if}
+</div>
+      {#if tab === "processing"}
+        <ProcessingPanel {selectedNode} selectedDocumentId={selectedId} onSelect={(id) => (selectedId = id)}
+          onOpenMarkdown={(id) => { selectedId = id; selectTab("files"); }} onRefreshTree={() => void loadTree()} {onGone} {port} />
       {/if}
     </div>
   </div>
