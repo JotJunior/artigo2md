@@ -13,10 +13,14 @@ pub mod fs_tree;
 pub mod image;
 pub mod limits;
 pub mod link;
+pub mod live_stream;
 pub mod log;
 pub mod model;
 pub mod paths;
 pub mod pdf_scan;
+pub mod processing_commands;
+pub mod processing_model;
+pub mod processing_types;
 pub mod project_commands;
 pub mod project_config;
 pub mod project_model;
@@ -27,6 +31,9 @@ pub mod stack;
 pub mod state;
 #[cfg(test)]
 mod test_http;
+#[cfg(test)]
+mod test_sse;
+pub mod zip_export;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -112,6 +119,7 @@ pub fn run() {
             let log_dir = app.path().app_log_dir()?;
             let data_dir = app.path().app_data_dir()?;
             app.manage(state::AppState::new(config_dir.clone(), log_dir));
+            app.manage(processing_commands::ProcessingState::default());
             let home = app.path().home_dir()?;
 
             // `app_config_dir` e `app_data_dir` ficam com modo 0700 (plan.md M17). Uma falha aqui
@@ -212,6 +220,18 @@ pub fn run() {
             add_commands::refresh_source,
             add_commands::cancel_operation,
             project_tree::get_project_tree,
+            processing_commands::open_project_events,
+            processing_commands::close_project_events,
+            processing_commands::get_processing_snapshot,
+            processing_commands::get_jobs,
+            processing_commands::get_consumer_status,
+            processing_commands::cancel_job,
+            processing_commands::get_job_details,
+            processing_commands::get_document_result,
+            processing_commands::get_document_history,
+            processing_commands::retry_document,
+            processing_commands::reprocess_document,
+            processing_commands::export_project_markdown,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo");

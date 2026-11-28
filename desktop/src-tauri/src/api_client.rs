@@ -19,6 +19,8 @@ use crate::limits::{
     MAX_MARKDOWN_BYTES, MAX_PATHS_PER_BATCH,
 };
 
+// Rotas da área de processamento (desktop-processing): `impl ApiClient` num submódulo, sem tocar o restante.
+pub mod processing;
 /// Reserva para os campos fora da lista `documents` no corpo de um lote (`kind`, `mode`, `path` de até
 /// 1 024 bytes UTF-8 escapados em JSON, chaves): mantém o corpo inteiro abaixo de `MAX_BATCH_BODY_BYTES`.
 pub const BATCH_ENVELOPE_RESERVE_BYTES: u64 = 16_384;

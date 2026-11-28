@@ -41,6 +41,18 @@ import {
   type UserSettings,
   type WorkerPool,
 } from "./types";
+import type {
+  ConsumerHealth,
+  DocumentResultOutcome,
+  ExportOutcome,
+  HistoryPage,
+  JobDetails,
+  JobSummary,
+  LiveBatch,
+  ProcessingSnapshot,
+  RequeueOutcome,
+  StreamEnd,
+} from "./processing-types";
 
 function toApiInfo(raw: unknown): ApiErrorInfo | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -275,4 +287,58 @@ export async function setGuideOpen(open: boolean): Promise<void> {
 /** Versão do macOS (ex.: "14.5.1"), ou `null` se não foi possível ler. Só alimenta o guia. */
 export function getMacosVersion(): Promise<string | null> {
   return call<string | null>("get_macos_version");
+}
+
+// --- Processamento (desktop-processing; contracts/commands.md). Tipos em `processing-types.ts`. ---
+
+export function getProcessingSnapshot(projectId: number): Promise<ProcessingSnapshot> {
+  return call<ProcessingSnapshot>("get_processing_snapshot", { projectId });
+}
+
+export function getJobs(jobIds: number[]): Promise<JobSummary[]> {
+  return call<JobSummary[]>("get_jobs", { jobIds });
+}
+
+export function cancelJob(jobId: number): Promise<JobSummary> {
+  return call<JobSummary>("cancel_job", { jobId });
+}
+
+export function getJobDetails(jobId: number): Promise<JobDetails> {
+  return call<JobDetails>("get_job_details", { jobId });
+}
+
+export function getDocumentResult(documentId: number): Promise<DocumentResultOutcome> {
+  return call<DocumentResultOutcome>("get_document_result", { documentId });
+}
+
+export function getDocumentHistory(documentId: number, offset: number): Promise<HistoryPage> {
+  return call<HistoryPage>("get_document_history", { documentId, offset });
+}
+
+export function retryDocument(projectId: number, documentId: number): Promise<RequeueOutcome> {
+  return call<RequeueOutcome>("retry_document", { projectId, documentId });
+}
+
+export function reprocessDocument(projectId: number, documentId: number, engine: string): Promise<RequeueOutcome> {
+  return call<RequeueOutcome>("reprocess_document", { projectId, documentId, engine });
+}
+
+export function getConsumerStatus(): Promise<ConsumerHealth> {
+  return call<ConsumerHealth>("get_consumer_status");
+}
+
+/** Abre o fluxo ao vivo do projeto; resolve com `StreamEnd` quando o fluxo termina. Cria o `Channel` dos lotes. */
+export function openProjectEvents(projectId: number, onBatch: (batch: LiveBatch) => void): Promise<StreamEnd> {
+  const channel = new Channel<LiveBatch>();
+  channel.onmessage = onBatch;
+  return call<StreamEnd>("open_project_events", { projectId, onEvent: channel });
+}
+
+/** Encerra o fluxo ao vivo, se houver; `true` quando havia um. */
+export function closeProjectEvents(): Promise<boolean> {
+  return call<boolean>("close_project_events");
+}
+
+export function exportProjectMarkdown(projectId: number): Promise<ExportOutcome> {
+  return call<ExportOutcome>("export_project_markdown", { projectId });
 }
