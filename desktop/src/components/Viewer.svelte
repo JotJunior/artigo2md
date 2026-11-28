@@ -1,23 +1,38 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { readImage, readMarkdown, resolveLink } from "../lib/api";
+  import { readImage, readMarkdown, readProjectMarkdown, resolveLink } from "../lib/api";
+  import { describeError } from "../lib/api-errors";
+  import { statusDisplay } from "../lib/project-status";
   import { ImageLoader } from "../lib/images";
   import { decodeReference } from "../lib/refs";
   import { errorMessage, messages } from "../lib/messages";
   import { RenderCancelledError, RenderFailedError, RenderSession } from "../lib/render";
   import { sanitizeHtmlChecked, toFragment } from "../lib/sanitize";
-  import type { AppError, MarkdownDocument } from "../lib/types";
+  import type { AppError, MarkdownDocument, ViewerSource } from "../lib/types";
 
   interface Props {
     /** Caminho relativo do `.md` selecionado, ou `null`. */
     path: string | null;
     /** Pede ao pai para abrir outro arquivo (link `.md` interno). */
     onNavigate: (relativePath: string) => void;
+    /** Fonte explícita; quando dada, vale mais que `path` (modo `projectResult` da tela de projetos). */
+    source?: ViewerSource | null;
+    /** Só no modo `projectResult`: oferece "Processar" a um documento `not_processed` sem resultado. */
+    canProcess?: boolean;
+    onProcess?: (documentId: number) => void;
   }
 
-  let { path, onNavigate }: Props = $props();
+  let { path, onNavigate, source = null, canProcess = false, onProcess }: Props = $props();
 
-  type Phase = "none" | "loading" | "error" | "ready";
+  type Phase = "none" | "loading" | "error" | "ready" | "noResult";
+
+  // Modo `projectResult` (FR-027): primitivos derivados, para não recarregar quando só o objeto muda.
+  let projectDocumentId = $derived(source?.kind === "projectResult" ? source.documentId : null);
+  let projectHasResult = $derived(source?.kind === "projectResult" ? source.hasResult : false);
+  let projectName = $derived(source?.kind === "projectResult" ? source.name : "");
+  let projectStatus = $derived(source?.kind === "projectResult" ? source.status : "");
+  let projectMode = $derived(projectDocumentId !== null);
+  let folderPath = $derived(source?.kind === "folder" ? source.path : source === null ? path : null);
 
   let phase = $state<Phase>("none");
   let errorText = $state("");
@@ -40,7 +55,7 @@
     host?.replaceChildren();
   }
 
-  async function load(target: string | null): Promise<void> {
+  async function load(target: string | null, projectId: number | null, hasResult: boolean): Promise<void> {
     const mine = (generation += 1);
     session.cancel();
     resetBody();
@@ -49,17 +64,29 @@
     renderFallback = false;
     renderDetail = "";
     rendering = false;
-    if (target === null) {
+    if (projectId === null && target === null) {
       phase = "none";
+      return;
+    }
+    if (projectId !== null && !hasResult) {
+      phase = "noResult"; // sem resultado: nada é pedido à API (FR-028)
       return;
     }
     phase = "loading";
     let doc: MarkdownDocument;
     try {
-      doc = await readMarkdown(target);
+      if (projectId !== null) {
+        const result = await readProjectMarkdown(projectId);
+        doc = { relativePath: "", content: result.content, sizeBytes: result.sizeBytes, isLarge: result.isLarge };
+      } else {
+        doc = await readMarkdown(target!);
+      }
     } catch (error) {
       if (mine !== generation) return;
-      errorText = errorMessage((error as AppError).code ?? "io", "document");
+      errorText =
+        projectId !== null
+          ? describeError(error as AppError, { context: "markdown" })
+          : errorMessage((error as AppError).code ?? "io", "document");
       phase = "error";
       return;
     }
@@ -94,14 +121,16 @@
       return;
     }
     host.replaceChildren(toFragment(html));
-    loader = new ImageLoader({ documentPath: doc.relativePath, readImage });
+    loader = new ImageLoader({ documentPath: doc.relativePath, readImage, localUnavailable: projectId !== null });
     loader.attach(host);
   }
 
   $effect(() => {
-    const target = path;
+    const target = folderPath;
+    const projectId = projectDocumentId;
+    const hasResult = projectHasResult;
     void reloadTick;
-    untrack(() => void load(target));
+    untrack(() => void load(target, projectId, hasResult));
   });
 
   $effect(() => {
@@ -114,7 +143,8 @@
 
   async function openLink(element: Element): Promise<void> {
     const href = element.getAttribute("data-md-link");
-    if (href === null || path === null) return;
+    if (projectMode || href === null || folderPath === null) return; // links inativos em resultados de projeto
+    const path = folderPath;
     linkNotice = "";
     try {
       onNavigate(await resolveLink(path, decodeReference(href)));
@@ -148,13 +178,23 @@
 
   {#if phase !== "none"}
     <header class="viewer-toolbar">
-      <span class="viewer-path">{path}</span>
+      <span class="viewer-path">{projectMode ? projectName : folderPath}</span>
       <button type="button" class="button" onclick={() => (reloadTick += 1)}>{messages.reload}</button>
     </header>
   {/if}
 
+  {#if phase === "noResult"}
+    <div class="viewer-status" role="status">
+      <p>{messages.noResultYet}</p>
+      <p>{messages.currentStatus}: {statusDisplay(projectStatus).label}</p>
+      {#if projectStatus === "not_processed" && canProcess && onProcess && projectDocumentId !== null}
+        <button type="button" class="button" onclick={() => onProcess(projectDocumentId!)}>{messages.process}</button>
+      {/if}
+    </div>
+  {/if}
+
   {#if phase === "loading"}
-    <p class="viewer-status" role="status">{messages.loadingDocument}</p>
+    <p class="viewer-status" role="status">{projectMode ? messages.openingResult : messages.loadingDocument}</p>
   {:else if phase === "error"}
     <p class="notice notice-error" role="alert">{errorText}</p>
   {/if}

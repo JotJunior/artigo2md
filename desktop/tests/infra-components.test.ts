@@ -191,11 +191,11 @@ describe("Sidebar: entrada Infraestrutura e indicador (10.1, FR-025, FR-042)", (
     ...over,
   });
 
-  it("a entrada fica entre Arquivos e Configurações e leva à tela de infraestrutura", () => {
+  it("a entrada fica logo depois de Arquivos e leva à tela de infraestrutura", () => {
     const p = props();
     render(Sidebar, p);
     const items = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(4);
     expect(items[1]!.textContent).toContain("Infraestrutura");
     items[1]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("infra");
@@ -915,7 +915,7 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     nav(1).click();
     await tick();
     expect(target.querySelector(".infra-view")).not.toBeNull();
-    nav(2).click();
+    nav(3).click();
     await tick();
     expect(target.querySelector(".infra-view")).toBeNull();
     expect(target.querySelector(".settings-view")).not.toBeNull();
@@ -932,7 +932,7 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     await tick();
     expect(target.querySelector(".files-view")).not.toBeNull();
     expect(target.querySelector(".banner")).toBeNull();
-    nav(2).click();
+    nav(3).click();
     await tick();
     expect(target.querySelector(".settings-view")).not.toBeNull();
     expect(target.querySelector('input[name="appearance"]')).not.toBeNull();

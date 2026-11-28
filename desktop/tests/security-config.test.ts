@@ -2,6 +2,8 @@
 // ter origem remota e as capabilities não podem dar ao webview acesso a disco nem a diálogo.
 
 import { describe, expect, it } from "vitest";
+import apiClientSource from "../src-tauri/src/api_client.rs?raw";
+import libSource from "../src-tauri/src/lib.rs?raw";
 import capability from "../src-tauri/capabilities/default.json";
 import pkg from "../package.json";
 import config from "../src-tauri/tauri.conf.json";
@@ -122,5 +124,50 @@ describe("tauri.conf.json (FR-025, FR-026, FR-042)", () => {
 
   it("a janela é criada pelo Rust (para restringir a navegação)", () => {
     expect((config.app.windows[0] as { create?: boolean }).create).toBe(false);
+  });
+});
+
+describe("desktop-projects: nenhuma superfície nova no webview (tarefas 2.2.6 e 9.1.1, SC-006)", () => {
+  it("a capability continua com `permissions` vazio (o Channel não precisa de permissão)", () => {
+    expect(capability.permissions).toEqual([]);
+  });
+
+  it("connect-src continua o mesmo: em produção só ipc: e http://ipc.localhost; em desenvolvimento, mais só o servidor do Vite", () => {
+    expect(parse(security.csp!).get("connect-src")).toEqual(["ipc:", "http://ipc.localhost"]);
+    expect(parse(security.devCsp!).get("connect-src")).toEqual([
+      "ipc:",
+      "http://ipc.localhost",
+      "http://localhost:1420",
+      "ws://localhost:1420",
+    ]);
+  });
+
+  it("nenhuma CSP cita 127.0.0.1: a interface nunca faz HTTP direto (a API local é chamada pelo Rust)", () => {
+    expect(`${security.csp} ${security.devCsp}`).not.toMatch(/127\.0\.0\.1|https?:\/\/(?!ipc\.localhost|localhost:1420)/);
+  });
+});
+
+// Tarefa 9.1.5: controles da tabela "Superfície de segurança" do plan.md que eram só convenção de código.
+// Os fontes entram como texto pelo Vite (`?raw`), sem depender das APIs do Node.
+const svelteSources = import.meta.glob<string>("../src/**/*.svelte", { query: "?raw", import: "default", eager: true });
+
+describe("desktop-projects: controles de código da superfície de segurança (tarefa 9.1.5)", () => {
+  it("nenhum componente usa {@html}: a `message` da API e todo texto entram como texto, nunca como HTML", () => {
+    const files = Object.entries(svelteSources);
+    expect(files.length).toBeGreaterThan(0);
+    for (const [file, source] of files) expect(source, file).not.toContain("{@html");
+  });
+
+  it("nenhum comando registrado no Tauri exclui ou remove dado (FR-020: sem comando de exclusão)", () => {
+    const handlers = /generate_handler!\[([\s\S]*?)\]/.exec(libSource)?.[1] ?? "";
+    const names = handlers.split(",").map((n) => n.trim()).filter(Boolean);
+    expect(names.length).toBeGreaterThan(10);
+    for (const name of names) expect(name, name).not.toMatch(/delete|remove|exclu|unlink|trash|purge/i);
+  });
+
+  it("o cliente HTTP da API não tem rota nem método DELETE", () => {
+    // Só o código de produção: o módulo de testes começa em `#[cfg(test)]`.
+    const production = apiClientSource.split("#[cfg(test)]")[0]!;
+    expect(production).not.toMatch(/Method::DELETE/);
   });
 });

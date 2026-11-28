@@ -115,6 +115,15 @@
       <button
         type="button"
         class="nav-item"
+        class:active={view === "projects"}
+        aria-current={view === "projects" ? "page" : undefined}
+        onclick={() => onSelect("projects")}
+      >
+        {messages.navProjects}
+      </button>
+      <button
+        type="button"
+        class="nav-item"
         class:active={view === "settings"}
         aria-current={view === "settings" ? "page" : undefined}
         onclick={() => onSelect("settings")}
