@@ -75,7 +75,7 @@ O nome é enviado como digitado; a API remove os espaços das pontas (`http-api.
 
 `add_selection`, por item da seleção (pasta ou PDF), nesta ordem:
 1. `GET /v1/projects/{id}`: projeto inexistente → `apiError` 404; `status != "active"` → `projectArchived` (FR-008).
-2. `mode = "copied"`: lê `data_dir` de `project_config::load` e confere que existe e é diretório antes de qualquer cópia (FR-021) → `dataDirUnavailable` (não existe mais o estado "pasta não configurada").
+2. `mode = "copied"`: lê `data_dir` de `project_config::load` e confere que o valor não é vazio, que existe e que é diretório antes de qualquer cópia (FR-021) → `dataDirUnavailable` para pasta inexistente, que não é diretório ou com caminho vazio (regra aceita pelo operador, dec-057, 2026-11-28; não existe mais o estado "pasta não configurada").
 3. Lista PDFs (pasta: research Decision 5; arquivo: o próprio, se `.pdf`). Pasta sem PDF → `noPdf: true`, nada
    registrado (FR-011).
 4. `copied`: copia para `<data_dir>/sources/<projectId>/...` (research Decision 6), progresso `copying`.

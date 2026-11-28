@@ -183,7 +183,7 @@ da API passam como texto, sem conversão de caixa (Convenções de Borda no plan
 
 | Field | Type | Description |
 |-------|------|-------------|
-| code | ErrorCode | códigos do `desktop-shell` + `apiUnavailable`, `apiError`, `dataDirUnavailable` (FR-021: pasta de dados inexistente ou que não é diretório, recusada antes de copiar), `operationInProgress` (compartilhado com a infraestrutura; na área "Projetos" a interface mostra o texto de "operação de adicionar em andamento"), `selectionExpired`, `invalidName`, `projectArchived`. **Removidos pela dec-052**: `dataDirMissing`, `invalidPort` e `invalidDataDir` (a escolha e a validação da pasta e da porta são da `desktop-stack-control`: `dataDirInvalid`, `invalidStackSettings`, `invalidParams`) |
+| code | ErrorCode | códigos do `desktop-shell` + `apiUnavailable`, `apiError`, `dataDirUnavailable` (FR-021: pasta de dados inexistente, que não é diretório ou com caminho vazio, recusada antes de copiar; dec-057), `operationInProgress` (compartilhado com a infraestrutura; na área "Projetos" a interface mostra o texto de "operação de adicionar em andamento"), `selectionExpired`, `invalidName`, `projectArchived`. **Removidos pela dec-052**: `dataDirMissing`, `invalidPort` e `invalidDataDir` (a escolha e a validação da pasta e da porta são da `desktop-stack-control`: `dataDirInvalid`, `invalidStackSettings`, `invalidParams`) |
 | detail | null | sempre `null` (regra do `desktop-shell`, `error.rs`) |
 | api | {status: number, code: string, message: string} | só em `apiError`; corpo de erro da API; nos demais códigos o campo fica ausente (não `null`), para manter `{code, detail}` idêntico ao do `desktop-shell` |
 
