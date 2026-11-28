@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { getMacosVersion, getStackSettings, getStartupState } from "./lib/api";
+  import { getMacosVersion, getStackSettings, getStartupState, watchDragDrop } from "./lib/api";
   import { infra } from "./lib/infra.svelte";
   import { errorMessage, messages, warningMessage } from "./lib/messages";
+  import { projectsState } from "./lib/projects.svelte";
   import { settings } from "./lib/settings.svelte";
   import type { AppError, GuideProgress, OpenFolderInfo, RuntimeKind, View, Warning } from "./lib/types";
   import FilesView from "./components/FilesView.svelte";
   import InfraPanel from "./components/InfraPanel.svelte";
   import InstallGuide from "./components/InstallGuide.svelte";
+  import ProjectsView from "./components/ProjectsView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
   import Sidebar from "./components/Sidebar.svelte";
 
@@ -71,6 +73,12 @@
       banner = errorMessage((error as AppError).code ?? "io", "document");
     }
     ready = true;
+    // Canal de arrastar e soltar (FR-018, FR-019); uma falha aqui não impede o resto do app.
+    try {
+      await watchDragDrop((signal) => projectsState.handleSignal(signal));
+    } catch {
+      // Sem o canal, só o arrastar e soltar fica indisponível; os diálogos continuam funcionando.
+    }
     infra.start();
     void restoreGuide();
   });
@@ -98,9 +106,22 @@
           </button>
         </div>
       {/if}
+      {#if projectsState.dropNotice}
+        <div class="notice notice-warning banner" role="status">
+          <span>{projectsState.dropNotice}</span>
+          <button type="button" class="button button-small" onclick={() => (projectsState.dropNotice = null)}>
+            {messages.dismiss}
+          </button>
+        </div>
+      {/if}
       <div class="view" hidden={view !== "files"}>
         <FilesView {initialFolder} initialNotice={folderNotice} />
       </div>
+      {#if view === "projects"}
+        <div class="view">
+          <ProjectsView onOpenSettings={() => (view = "settings")} />
+        </div>
+      {/if}
       {#if view === "infra"}
         <div class="view">
           {#if guide}

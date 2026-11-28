@@ -485,6 +485,10 @@ mod tests {
             "saveSettings": saved,
             "resetSettings": reset,
             "errors": Value::Object(errors),
+            // desktop-projects (tarefa 2.3.7): modelos IPC e erros novos, com chaves próprias para não
+            // misturar com `errors` do desktop-shell.
+            "projectModels": crate::project_model::contract_samples(),
+            "projectErrors": crate::project_model::contract_error_samples(),
         });
 
         // Nenhuma resposta ao webview carrega `lastFolder` nem caminho absoluto da pasta aberta.

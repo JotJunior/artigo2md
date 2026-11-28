@@ -93,6 +93,118 @@ export const messages = {
   symlinkNotFollowed: "Atalho não expandido",
   externalLinkInactive: "Links externos estão desativados",
 
+  // ---- desktop-projects (tarefa 6.1.3) ----
+  navProjects: "Projetos",
+  projectsTitle: "Projetos",
+  projectsLabel: "Lista de projetos",
+  loadingProjects: "Carregando projetos…",
+  loadingProjectFiles: "Carregando arquivos…",
+  openingResult: "Abrindo resultado…",
+  noProjects: "Nenhum projeto ainda. Crie o primeiro para começar.",
+  newProject: "Novo projeto",
+  projectNameLabel: "Nome do projeto",
+  create: "Criar",
+  cancel: "Cancelar",
+  rename: "Renomear",
+  save: "Salvar",
+  archive: "Arquivar",
+  unarchive: "Desarquivar",
+  open: "Abrir",
+  back: "Voltar para os projetos",
+  refresh: "Atualizar",
+  showArchived: "Mostrar arquivados",
+  archivedMark: "Arquivado",
+  archivedProjectNote: "Projeto arquivado: somente leitura.",
+  nameRequired: "Informe um nome para o projeto.",
+  apiRetry: "Tentar de novo",
+  apiUnavailableHint: "Confira se a stack está no ar e a porta em Configurações.",
+  projectGone: "O projeto não existe mais.",
+  archiveTitle: "Arquivar projeto",
+  archiveWarning: "Os processamentos que ainda não terminaram serão cancelados. Deseja arquivar este projeto?",
+  confirm: "Confirmar",
+  close: "Fechar",
+  projectsNotFinishedCancelled: "processamentos cancelados",
+  addFolder: "Adicionar pasta…",
+  addFile: "Adicionar arquivo…",
+  refreshFolder: "Atualizar pasta",
+  copiedSourceNoRefresh: "Pasta copiada: não é possível atualizar a partir do original.",
+  projectEmpty: "Este projeto ainda não tem pastas nem arquivos. Use “Adicionar pasta…” ou “Adicionar arquivo…”.",
+  projectEmptyArchived: "Este projeto arquivado não tem pastas nem arquivos.",
+  modeTitle: "Como adicionar?",
+  modeInPlace: "Indicar no lugar",
+  modeCopied: "Copiar para o projeto",
+  modeInPlaceHint: "O arquivo continua onde está; o projeto só guarda a indicação.",
+  modeCopiedHint: "Uma cópia vai para a pasta de dados e o original não é alterado.",
+  selectionItems: "Itens escolhidos",
+  selectionIgnored: "Ignorados (não são pasta nem PDF)",
+  operationReport: "Resultado da operação",
+  operationRunning: "Operação em andamento",
+  progressListing: "Listando arquivos",
+  progressCopying: "Copiando",
+  progressRegistering: "Registrando",
+  reportCreated: "novos",
+  reportExisting: "já estavam no projeto",
+  reportRejected: "recusados pela API",
+  reportIgnored: "ignorados",
+  reportNonUtf8: "com nome ilegível (não UTF-8) ignorados",
+  reportSymlinks: "atalhos ignorados",
+  reportInaccessible: "sem permissão de leitura",
+  reportCopyFailures: "falhas de cópia",
+  reportNoPdf: "Nenhum PDF encontrado nesta pasta.",
+  reportNotRegistered: "Não foi registrada.",
+  cancelOperation: "Cancelar operação",
+  cancelling: "Cancelando…",
+  reportCancelled:
+    "Operação cancelada. O que já estava registrado antes do pedido continua no projeto; o item em andamento e os seguintes não foram registrados.",
+  reportCancelledItem: "Cancelada: nada deste item foi registrado.",
+  reportCopiedUnregistered: "As cópias feitas ficaram na pasta de dados sem registro.",
+  copyReasonPermissionDenied: "sem permissão",
+  copyReasonNoSpace: "sem espaço em disco",
+  copyReasonNotFound: "arquivo não encontrado",
+  copyReasonOutsideFolder: "fora da pasta escolhida",
+  copyReasonIo: "erro de leitura ou gravação",
+  goToSettings: "Ir para Configurações",
+  registerCopyFailedHint: "As cópias ficaram na pasta de dados sem registro; confira a pasta em Configurações.",
+  dropZoneActive: "Solte aqui para adicionar ao projeto",
+  dropUnavailable:
+    "Soltar arquivos só funciona com um projeto ativo aberto. Nada foi registrado.",
+  dropBusy: "Há uma operação em andamento. Nada foi registrado; solte de novo quando ela terminar.",
+  process: "Processar",
+  processing: "Processando…",
+  nothingToProcess: "Não há documentos para processar",
+  processEnqueued: "enfileirados",
+  processSkipped: "ignorados pela API",
+  processFailed: "com falha",
+  processManySkipped: "e mais",
+  processDocumentJob: "Status do job",
+  processDocumentFailedToQueue: "O job ficou registrado como falho e pode ser enfileirado de novo.",
+  noResultYet: "Ainda não há resultado para este documento.",
+  currentStatus: "Status atual",
+  noSelection: "Selecione um documento do projeto para ver o resultado.",
+  imageUnavailableInProject: "Imagem não disponível para resultados de projetos",
+  fileMissingOnDisk: "Arquivo não encontrado no disco",
+  unknownKind: "Tipo desconhecido",
+  unknownMode: "Modo desconhecido",
+  kindFolder: "pasta",
+  kindFile: "arquivo",
+  modeInPlaceLabel: "no lugar",
+  modeCopiedLabel: "copiada",
+  projectTreeLabel: "Árvore do projeto",
+  statusUnknown: "Status desconhecido",
+  statusNotProcessed: "Não processado",
+  statusPending: "Na fila",
+  statusRunning: "Processando",
+  statusSucceeded: "Concluído",
+  statusFailed: "Falhou",
+  statusCancelled: "Cancelado",
+  apiGenericError: "Não foi possível concluir a operação nos serviços locais.",
+  apiOriginNotAllowed: "O aplicativo não foi aceito pela API.",
+  apiNoResult: "Ainda não há resultado.",
+  apiPathNotAllowed: "Arquivo não encontrado.",
+
+  addOperationInProgress: "Já há uma operação de adicionar em andamento; aguarde a conclusão.",
+  dataDirGone: "A pasta de dados não existe ou não está acessível; confira a pasta de dados na configuração da infraestrutura em Configurações.",
+
   // Códigos de erro da infraestrutura (contracts/tauri-commands.md, "Error Responses")
   infraError_operationInProgress: "Outra operação da infraestrutura já está em andamento. Aguarde ela terminar.",
   infraError_anotherInstance: "Outra janela do artigo2md já controla a infraestrutura. Use aquela janela para iniciar ou parar.",
@@ -247,6 +359,19 @@ export const messages = {
   stackSettingsBusy: "Há uma operação da infraestrutura em andamento. Aguarde para trocar pastas ou salvar.",
 } as const;
 
+/** Texto de `apiUnavailable`: cita a porta em uso quando conhecida (project-api-usage.md). */
+export function apiUnavailableAt(port?: number): string {
+  const where = port !== undefined ? ` em 127.0.0.1:${port}` : "";
+  return `Os serviços locais não estão acessíveis${where}. ${messages.apiUnavailableHint}`;
+}
+
+/** Progresso de uma operação de adicionar: "Copiando: 3 de 10"; sem total (listagem), só a contagem. */
+export function addProgressText(phase: "listing" | "copying" | "registering", done: number, total: number | null): string {
+  const label =
+    phase === "listing" ? messages.progressListing : phase === "copying" ? messages.progressCopying : messages.progressRegistering;
+  return total === null ? `${label}: ${done}` : `${label}: ${done} de ${total}`;
+}
+
 export type MessageKey = keyof typeof messages;
 
 export function t(key: MessageKey): string {
@@ -279,6 +404,18 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
       return context === "image" ? messages.imageTooLarge : messages.fileTooLarge;
     case "invalidSettings":
       return messages.invalidSettings;
+    case "apiUnavailable":
+      return apiUnavailableAt();
+    case "apiError":
+      return messages.apiGenericError;
+    case "dataDirUnavailable":
+      return messages.dataDirGone;
+    case "selectionExpired":
+      return "A seleção expirou; escolha a pasta ou o arquivo de novo.";
+    case "invalidName":
+      return messages.nameRequired;
+    case "projectArchived":
+      return messages.archivedProjectNote;
     case "io":
       return context === "image" ? messages.imageReadError : messages.ioError;
     case "operationInProgress":
@@ -341,6 +478,8 @@ export function imageStatusMessage(status: ImageStatus): string {
       return messages.imageTooLarge;
     case "readError":
       return messages.imageReadError;
+    case "projectUnavailable":
+      return messages.imageUnavailableInProject;
   }
 }
 

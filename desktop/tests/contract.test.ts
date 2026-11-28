@@ -9,6 +9,16 @@ import {
   APPEARANCES,
   ERROR_CODES,
   FONT_SIZES,
+  type AddOutcome,
+  type ApiStatus,
+  type DragDropSignal,
+  type EnqueueDocumentOutcome,
+  type EnqueueProjectOutcome,
+  type OperationProgress,
+  type ProjectMarkdown,
+  type ProjectSummary,
+  type ProjectTree,
+  type SelectionInfo,
   type StartupState,
   type TreeEntry,
   type UserSettings,
@@ -92,10 +102,109 @@ describe.skipIf(!available)("contrato Rust x types.ts (gerado por cargo test)", 
   });
 });
 
+const sorted = (value: object): string[] => Object.keys(value).sort();
+
+describe.skipIf(!available)("contrato Rust x types.ts: desktop-projects (6.1.4)", () => {
+  const models = samples.projectModels as Record<string, any>;
+
+  it("ProjectSummary e ApiStatus", () => {
+    const project = models.projectSummary as ProjectSummary;
+    expect(sorted(project)).toEqual(["createdAt", "id", "name", "status", "updatedAt"]);
+    expect(Number.isInteger(project.id)).toBe(true);
+    const status = models.apiStatus as ApiStatus;
+    expect(sorted(status)).toEqual(["port", "reachable"]);
+  });
+
+  it("ProjectTree: fontes, pastas e documentos com os campos opcionais só onde existem", () => {
+    const tree = models.projectTree as ProjectTree;
+    expect(sorted(tree)).toEqual(["notProcessedCount", "projectId", "sources"]);
+    const source = tree.sources[0]!;
+    expect(sorted(source)).toEqual(["canRefresh", "children", "displayName", "kind", "mode", "sourceId"]);
+    const folder = source.children[0]!;
+    expect(sorted(folder)).toEqual(["children", "name", "relativePath", "type"]);
+    expect(folder.type).toBe("folder");
+    const document = folder.children![0]!;
+    expect(sorted(document)).toEqual(["documentId", "hasResult", "missingOnDisk", "name", "relativePath", "status", "type"]);
+    expect(document.type).toBe("document");
+    expect(document.relativePath).not.toMatch(/^\//);
+  });
+
+  it("SelectionInfo e sinais de arrastar e soltar (só tokens, nunca caminhos)", () => {
+    const selection = models.selectionInfo as SelectionInfo;
+    expect(sorted(selection)).toEqual(["ignored", "items", "selectionId"]);
+    for (const item of selection.items) {
+      expect(sorted(item)).toEqual(["displayName", "kind"]);
+      expect(["folder", "pdf"]).toContain(item.kind);
+      expect(item.displayName).not.toContain("/");
+    }
+    const enter = models.dragDropSignalEnter as DragDropSignal;
+    const drop = models.dragDropSignalDrop as DragDropSignal;
+    expect(sorted(enter)).toEqual(["selection", "type"]);
+    expect(enter.selection).toBeNull();
+    expect(drop.type).toBe("drop");
+    expect(sorted(drop.selection!)).toEqual(["ignored", "items", "selectionId"]);
+  });
+
+  it("AddOutcome, OperationProgress e resultados de Processar", () => {
+    const added = models.addOutcome as AddOutcome;
+    expect(sorted(added)).toEqual(["cancelled", "ignored", "sources"]);
+    expect(sorted(added.sources[0]!)).toEqual([
+      "cancelled",
+      "copiedUnregistered",
+      "copyFailures",
+      "created",
+      "displayName",
+      "error",
+      "existing",
+      "inaccessible",
+      "noPdf",
+      "nonUtf8Skipped",
+      "registered",
+      "rejected",
+      "symlinksIgnored",
+    ]);
+    expect(sorted(added.sources[0]!.rejected[0]!)).toEqual(["message", "relativePath"]);
+    const progress = models.operationProgress as OperationProgress;
+    expect(sorted(progress)).toEqual(["done", "phase", "total"]);
+    expect(["listing", "copying", "registering"]).toContain(progress.phase);
+    const project = models.enqueueProjectOutcome as EnqueueProjectOutcome;
+    expect(sorted(project)).toEqual(["enqueued", "failed", "skipped"]);
+    expect(sorted(project.skipped[0]!)).toEqual(["documentId", "message"]);
+    expect(sorted(project.failed[0]!)).toEqual(["documentId", "errorSummary"]);
+    const doc = models.enqueueDocumentOutcome as EnqueueDocumentOutcome;
+    expect(sorted(doc)).toEqual(["failedToQueue", "jobStatus"]);
+    const markdown = models.projectMarkdown as ProjectMarkdown;
+    expect(sorted(markdown)).toEqual(["content", "documentId", "isLarge", "sizeBytes"]);
+  });
+
+  it("projectErrors: códigos do catálogo; `api` só em apiError, com status, code e message", () => {
+    const errors = Object.entries(samples.projectErrors) as Array<[string, any]>;
+    expect(errors.length).toBeGreaterThan(0);
+    for (const [name, error] of errors) {
+      expect(error.code).toBe(name);
+      expect(ERROR_CODES as readonly string[]).toContain(error.code);
+      expect(error.detail).toBeNull();
+      if (name === "apiError") {
+        expect(sorted(error)).toEqual(["api", "code", "detail"]);
+        expect(sorted(error.api)).toEqual(["code", "message", "status"]);
+        expect(typeof error.api.status).toBe("number");
+      } else {
+        expect(sorted(error)).toEqual(["code", "detail"]);
+      }
+    }
+  });
+});
+
 describe("contrato: guardas de formato (sem depender do cargo test)", () => {
   it("os códigos de erro do contrato estão todos em types.ts", () => {
     expect([...ERROR_CODES].sort()).toEqual(
       [
+        "apiError",
+        "apiUnavailable",
+        "dataDirUnavailable",
+        "invalidName",
+        "projectArchived",
+        "selectionExpired",
         "folderUnavailable",
         "invalidSettings",
         "io",

@@ -10,6 +10,8 @@ export type ReadImage = (documentPath: string, src: string) => Promise<ArrayBuff
 export interface ImageLoaderOptions {
   documentPath: string;
   readImage: ReadImage;
+  /** Resultado de projeto: imagens locais nunca são pedidas (a API só entrega o texto, spec L-2). */
+  localUnavailable?: boolean;
   concurrency?: number;
   createObjectUrl?: (blob: Blob) => string;
   revokeObjectUrl?: (url: string) => void;
@@ -71,7 +73,9 @@ export class ImageLoader {
       if (kind === "outsideFolder") {
         this.showStatus(marker, "outsideFolder");
       } else if (kind === "local") {
-        if ((marker.dataset.src ?? "") === "") {
+        if (this.options.localUnavailable) {
+          this.showStatus(marker, "projectUnavailable");
+        } else if ((marker.dataset.src ?? "") === "") {
           this.showStatus(marker, "notFound");
         } else {
           this.showStatus(marker, "loading");

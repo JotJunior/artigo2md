@@ -1,7 +1,12 @@
 // Núcleo Rust do app desktop (plan.md). Todo acesso ao disco e todo confinamento de caminho
 // ficam aqui; a interface só recebe dados já validados.
 
+pub mod add_commands;
+pub mod api_client;
+pub mod api_types;
+pub mod cancel;
 pub mod commands;
+pub mod copy;
 pub mod document;
 pub mod error;
 pub mod fs_tree;
@@ -11,9 +16,17 @@ pub mod link;
 pub mod log;
 pub mod model;
 pub mod paths;
+pub mod pdf_scan;
+pub mod project_commands;
+pub mod project_config;
+pub mod project_model;
+pub mod project_tree;
+pub mod selection;
 pub mod settings;
 pub mod stack;
 pub mod state;
+#[cfg(test)]
+mod test_http;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -75,6 +88,25 @@ fn intercept_close(app: &tauri::AppHandle) -> bool {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .on_webview_event(|webview, event| {
+            if let tauri::WebviewEvent::DragDrop(drag) = event {
+                use project_model::DragDropSignalType as Signal;
+                let state = webview.state::<state::AppState>();
+                match drag {
+                    tauri::DragDropEvent::Enter { .. } => {
+                        selection::handle_drag_drop(&state, Signal::Enter, Vec::new())
+                    }
+                    tauri::DragDropEvent::Drop { paths, .. } => {
+                        selection::handle_drag_drop(&state, Signal::Drop, paths.clone())
+                    }
+                    tauri::DragDropEvent::Leave => {
+                        selection::handle_drag_drop(&state, Signal::Leave, Vec::new())
+                    }
+                    // `Over` só move o cursor: a interface não precisa dele.
+                    _ => {}
+                }
+            }
+        })
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             let log_dir = app.path().app_log_dir()?;
@@ -164,6 +196,22 @@ pub fn run() {
             commands::resolve_previous_pool,
             commands::prepare_images,
             commands::prepare_models,
+            project_commands::check_api,
+            project_commands::list_projects,
+            project_commands::create_project,
+            project_commands::rename_project,
+            project_commands::archive_project,
+            project_commands::unarchive_project,
+            project_commands::read_project_markdown,
+            project_commands::enqueue_project,
+            project_commands::enqueue_document,
+            selection::pick_source,
+            selection::discard_selection,
+            selection::watch_drag_drop,
+            add_commands::add_selection,
+            add_commands::refresh_source,
+            add_commands::cancel_operation,
+            project_tree::get_project_tree,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo");
