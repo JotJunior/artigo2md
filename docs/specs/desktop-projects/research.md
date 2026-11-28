@@ -193,8 +193,8 @@ atalhos de pasta internos com conjunto de `(dev, inode)` visitados (mais código
 
 **Decision**: módulo `copy.rs`.
 1. Pasta de dados: o valor lido de `project_config::load` (`dataDir` da configuração da infraestrutura, já canonizado
-   na escolha) é canonizado de novo no uso; inexistente ou que não é diretório → erro `dataDirUnavailable` antes de
-   copiar (FR-021). Não existe o estado "pasta não configurada" (a infraestrutura sempre propõe `~/artigo2md-dados`).
+   na escolha) é canonizado de novo no uso; inexistente, que não é diretório ou de caminho vazio → erro `dataDirUnavailable` antes de
+   copiar (FR-021; regra aceita pelo operador, dec-057, 2026-11-28; "vazio" é o valor do caminho, não a pasta sem arquivos). Não existe o estado "pasta não configurada" (a infraestrutura sempre propõe `~/artigo2md-dados`).
 2. Raiz da cópia: `<dataDir>/sources/<projectId>` (regra da API: `http-api.md`, "Regras de caminho";
    `src/artigo2md/api/paths.py`, `copied_sources_root`, `SOURCES_DIRNAME`). Criada com `create_dir_all`, depois
    canonizada e conferida, componente a componente, igual a `<dataDir canonizado>/sources/<projectId>` (nenhum atalho

@@ -93,7 +93,7 @@ sobrescrever; o registro usa só caminhos sob `<dataDir>/sources/<id>/`.
 
 **Error cases**: (a) arquivo sem permissão de leitura no meio → listado como falho, sem parcial no destino, os
 demais registrados; (b) servidor simulado responde 422 ao registro → "as cópias ficaram na pasta de dados sem
-registro"; (c) pasta de dados removida após configurada (ou que deixou de ser diretório) → `dataDirUnavailable`, "pasta configurada não está disponível", nada copiado;
+registro"; (c) pasta de dados removida após configurada, que deixou de ser diretório ou com caminho vazio → `dataDirUnavailable` (regra aceita pelo operador, dec-057), "pasta configurada não está disponível", nada copiado;
 (d) atalho simbólico plantado em `<dataDir>/sources/<id>` apontando para fora → cópia recusada (FR-014).
 
 ## Cenário 8: arrastar e soltar (US6)

@@ -250,7 +250,7 @@ mesma divisão "comando fino + função pura" de `commands.rs`.
 | FR-013 a FR-016 | `copy.rs` + `add_selection` |
 | FR-017 | `Channel<OperationProgress>`, `spawn_blocking` |
 | FR-018, FR-019 | `on_webview_event` (`lib.rs`), `watch_drag_drop`, `ProjectDetail` |
-| FR-021 | `project_config.rs` (`load`, `client_for`; reutiliza `stack::config::get_stack_settings`), `copy.rs` (`dataDirUnavailable`); escolha e validação da pasta e da porta são da `desktop-stack-control` |
+| FR-021 | `project_config.rs` (`load`, `client_for`; reutiliza `stack::config::get_stack_settings`), `copy.rs` (`dataDirUnavailable` para pasta inexistente, que não é diretório ou de caminho vazio; dec-057); escolha e validação da pasta e da porta são da `desktop-stack-control` |
 | FR-022 a FR-026 | `project_tree.rs`, `get_project_tree`, `ProjectTree*`, `project-status.ts`, `projects.svelte.ts` |
 | FR-027 a FR-029 | `read_project_markdown`, `Viewer` (`projectResult`) |
 | FR-030, FR-034, FR-035 | `enqueue_project`, `enqueue_document`, `ProjectDetail`, `OperationReport` |
