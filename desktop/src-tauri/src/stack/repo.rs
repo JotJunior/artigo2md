@@ -234,6 +234,7 @@ mod tests {
                 docker: None,
                 uv: Some(uv),
                 colima: None,
+                docker_rejected: None,
             },
             args_file,
         }

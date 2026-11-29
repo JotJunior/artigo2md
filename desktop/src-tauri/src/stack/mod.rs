@@ -722,6 +722,7 @@ exit 99
                 docker: Some(bin.join("docker")),
                 uv: Some(bin.join("uv")),
                 colima: None,
+                docker_rejected: None,
             };
             let ctx = StackContext::with_located(
                 root.join("config"),

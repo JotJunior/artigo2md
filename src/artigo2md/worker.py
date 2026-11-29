@@ -128,7 +128,8 @@ class ConversionWorker:
 
         `tick` (opcional) é chamado a cada `TICK_INTERVAL` s enquanto se espera o filho (mantém o heartbeat
         de quem usa esta chamada numa conexão AMQP). `timeout` > 0 limita a conversão: ao estourar, o filho
-        é encerrado e levanta `ConversionTimeout`. Sem `tick` e sem `timeout` o comportamento é o de sempre.
+        é encerrado e levanta `ConversionTimeout`. Se o filho morrer sem responder, levanta `WorkerCrashed`
+        em até `TICK_INTERVAL` s, mesmo que o cano continue aberto.
         """
         with self._lock:
             deadline = time.monotonic() + timeout if timeout and timeout > 0 else None
@@ -138,16 +139,20 @@ class ConversionWorker:
                     self._start()
                 self._conn.send((str(path), engine))
                 while True:
-                    wait = None
-                    if tick is not None or deadline is not None:
-                        wait = TICK_INTERVAL
-                        if deadline is not None:
-                            wait = max(0.0, min(wait, deadline - time.monotonic()))
+                    # A espera é sempre limitada: o fim do cano não basta para perceber a morte do filho
+                    # (outro processo pode ter herdado a ponta dele), então a cada volta confere-se o processo.
+                    wait = TICK_INTERVAL
+                    if deadline is not None:
+                        wait = max(0.0, min(wait, deadline - time.monotonic()))
                     try:
-                        ready = wait is None or self._conn.poll(wait)
+                        ready = self._conn.poll(wait)
+                        if not ready and not self._proc.is_alive():
+                            ready = self._conn.poll(0)  # resposta enviada logo antes de morrer ainda vale
+                            if not ready:
+                                raise EOFError
                         message = self._conn.recv() if ready else None
                     except (EOFError, OSError):
-                        self._stop()
+                        self._kill_and_stop()
                         raise WorkerCrashed(CRASH_MESSAGE) from None
                     if message is None:  # a espera terminou sem resposta do filho
                         if deadline is not None and time.monotonic() >= deadline:

@@ -191,6 +191,8 @@ button:disabled { opacity: .5; cursor: default; }
 /* Infraestrutura */
 .infra-view, .guide-view { padding: 16px 24px 32px; max-width: 52em; }
 .infra-view h1, .guide-view h1 { margin-top: 0; }
+/* O aviso acompanha a rolagem: o resultado de uma ação nunca fica fora da vista. */
+.infra-banner { position: sticky; top: 8px; z-index: 2; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 .infra-section { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 16px; padding: 8px 16px 12px; }
 .infra-section h2 { font-size: 1em; margin: 4px 0 8px; }
 .infra-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding: 4px 0; }

@@ -100,6 +100,24 @@ def test_crash_is_detected_with_tick_and_timeout_too(make_worker, monkeypatch):
         w.convert("/x/a.pdf", "auto", lambda _m: None, tick=lambda: None, timeout=30)
 
 
+@pytest.mark.parametrize("with_tick", [True, False])
+def test_dead_child_is_noticed_even_when_the_pipe_stays_open(make_worker, monkeypatch, with_tick):
+    """Sessão manual de 2026-11-28: um job ficou `running` sem fim com o filho de conversão morto."""
+    monkeypatch.setattr(worker_mod, "TICK_INTERVAL", 0.05)
+    w = make_worker(fake_child.die_leaving_the_pipe_open_main)
+    started = time.monotonic()
+    with pytest.raises(WorkerCrashed):
+        w.convert("/x/a.pdf", "auto", lambda _m: None, tick=(lambda: None) if with_tick else None)
+    assert time.monotonic() - started < 10  # o neto segura o cano por 20 s
+    assert not w.alive
+
+
+def test_answer_sent_just_before_the_child_dies_is_still_delivered(make_worker, monkeypatch):
+    monkeypatch.setattr(worker_mod, "TICK_INTERVAL", 0.05)
+    w = make_worker(fake_child.answer_and_die_main)
+    assert w.convert("/x/a.pdf", "auto", lambda _m: None, tick=lambda: None)["markdown"] == "# fim"
+
+
 def test_conversion_timeout_kills_the_child_and_is_a_distinct_error(make_worker, monkeypatch):
     monkeypatch.setattr(worker_mod, "TICK_INTERVAL", 0.05)
     w = make_worker(fake_child.hang_main)

@@ -558,9 +558,9 @@ Resposta do operador ao block-006 (2026-11-28): "nao-agora" para a sessão manua
 
 ### 11.6 Defeitos encontrados na sessão manual de 2026-11-28 `[A]`
 
-Ref: sessão manual de 2026-11-28 (itens 4.1.4, 7.2.6, 9.3.1, 11.5.1). Item aberto até a correção; nada foi corrigido neste registro.
+Ref: sessão manual de 2026-11-28 (itens 4.1.4, 7.2.6, 9.3.1, 11.5.1). O estado da correção está no próprio item.
 
-- [ ] 11.6.1 Arrastar e soltar não funciona na janela real (US6, FR-018, FR-019; `quickstart.md` Cenário 8): o operador arrastou uma pasta do Finder com o projeto aberto; o cursor do macOS mostrou o selo verde de "+" e, ao soltar, nada aconteceu: sem diálogo de modo, sem fonte registrada. Causa lida no código: `lib.rs` trata o `DragDrop` em `on_webview_event`, mas para a janela principal o `tauri-runtime-wry` 2.12.5 entrega o evento como evento de janela (`WindowEvent::DragDrop`), então o tratador nunca é chamado. Corrigir tratando o `DragDrop` como evento de janela e repetir o Cenário 8 na janela (pasta, PDF e arquivo ignorado; soltar sem projeto aberto)
+- [~] 11.6.1 Arrastar e soltar não funciona na janela real (US6, FR-018, FR-019; `quickstart.md` Cenário 8): o operador arrastou uma pasta do Finder com o projeto aberto; o cursor do macOS mostrou o selo verde de "+" e, ao soltar, nada aconteceu: sem diálogo de modo, sem fonte registrada. Causa lida no código: `lib.rs` trata o `DragDrop` em `on_webview_event`, mas para a janela principal o `tauri-runtime-wry` 2.12.5 entrega o evento como evento de janela (`WindowEvent::DragDrop`), então o tratador nunca é chamado. Corrigir tratando o `DragDrop` como evento de janela e repetir o Cenário 8 na janela (pasta, PDF e arquivo ignorado; soltar sem projeto aberto). PARCIAL (branch `fix/manual-session-defects`): `lib.rs` passou a tratar o `DragDrop` em `on_window_event` (`WindowEvent::DragDrop`), com a conversão do evento em sinal isolada em `drag_drop_signal`. Teste: `drag_and_drop_events_become_signals_and_only_drop_carries_paths`. ABERTO: repetir o Cenário 8 na janela real; 4.1.4 e 7.2.6 só fecham depois disso
 
 Observações de usabilidade da mesma sessão (não são falhas de requisito; ficam para decisão do operador):
 

@@ -724,6 +724,7 @@ mod tests {
             docker: None,
             uv: Some(bin.join("uv")),
             colima: None,
+            docker_rejected: None,
         };
         let gate = InstanceGate::new(instance_lock::acquire(&fx.root.join("appdata2")).unwrap());
         fx.ctx =

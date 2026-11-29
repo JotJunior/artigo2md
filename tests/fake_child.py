@@ -40,6 +40,25 @@ def die_main(conn) -> None:
     os._exit(9)
 
 
+def answer_and_die_main(conn) -> None:
+    """Responde e morre em seguida, ainda com um neto segurando o cano."""
+    conn.recv()
+    conn.send(("done", {"markdown": "# fim", "engine": "x", "report": {}}))
+    if os.fork() == 0:
+        time.sleep(5)
+        os._exit(0)
+    os._exit(0)
+
+
+def die_leaving_the_pipe_open_main(conn) -> None:
+    """Morre sem responder, mas deixa um neto vivo com a ponta do cano aberta: o pai não recebe fim de arquivo."""
+    conn.recv()
+    if os.fork() == 0:  # neto: herda `conn`, não responde e sai sozinho
+        time.sleep(20)
+        os._exit(0)
+    os._exit(9)
+
+
 def invalid_pdf_main(conn) -> None:
     conn.recv()
     conn.send(("invalid_pdf", "a.pdf não é um PDF válido."))
