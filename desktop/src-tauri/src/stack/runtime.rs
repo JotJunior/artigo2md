@@ -94,6 +94,10 @@ pub enum RuntimeOverall {
     Stopped,
     ComposeMissing,
     Ambiguous,
+    /// O `docker` existe neste Mac, mas a regra de confiança do executável o recusou (pertence a
+    /// outra conta ou aceita escrita de grupo/outros): não dá para saber se o Docker está em
+    /// execução, e dizer "parado" mandaria a pessoa abrir um Docker que já está aberto.
+    DockerUntrusted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -130,6 +134,8 @@ impl RuntimeReport {
 pub struct DetectEnv {
     pub docker: Option<PathBuf>,
     pub colima: Option<PathBuf>,
+    /// Um `docker` foi encontrado e recusado pela regra de confiança (e nenhum outro foi aceito).
+    pub docker_rejected: bool,
     pub home: PathBuf,
     pub applications_dir: PathBuf,
     /// Diretórios do `docker` e do `uv` para o `PATH` dos filhos.
@@ -141,6 +147,7 @@ impl DetectEnv {
         Self {
             docker: located.docker.clone(),
             colima: located.colima.clone(),
+            docker_rejected: located.docker.is_none() && located.docker_rejected.is_some(),
             home: home.to_path_buf(),
             applications_dir: PathBuf::from(APPLICATIONS_DIR),
             path_dirs: located.path_dirs(),
@@ -292,7 +299,9 @@ pub fn detect(env: &DetectEnv) -> RuntimeReport {
     let any_present = runtimes
         .iter()
         .any(|e| e.state != RuntimeState::NotInstalled);
-    let overall = if in_use.is_none() && running_kinds.len() > 1 {
+    let overall = if env.docker.is_none() && env.docker_rejected {
+        RuntimeOverall::DockerUntrusted
+    } else if in_use.is_none() && running_kinds.len() > 1 {
         RuntimeOverall::Ambiguous
     } else if running_kinds.is_empty() {
         if any_present {
@@ -434,6 +443,7 @@ exit 99
                 env: DetectEnv {
                     docker: Some(docker),
                     colima: None,
+                    docker_rejected: false,
                     home,
                     applications_dir: apps,
                     path_dirs: vec![bin],
@@ -512,6 +522,45 @@ exit 99
             RuntimeState::NotInstalled
         );
         assert_eq!(report.docker_context(), None);
+    }
+
+    #[test]
+    fn a_refused_docker_executable_is_its_own_diagnosis_not_stopped() {
+        // Sessão manual de 2026-11-28: Docker Desktop instalado por outra conta e em execução; o
+        // `docker` foi recusado pela regra de confiança e o painel dizia "instalado, parado".
+        let mut fx = Fx::new();
+        fx.install("Docker.app");
+        fx.env.docker = None;
+        fx.env.docker_rejected = true;
+        let report = detect(&fx.env);
+        assert_eq!(report.overall, RuntimeOverall::DockerUntrusted);
+        assert_eq!(report.docker_path, None);
+        assert_eq!(report.docker_context(), None);
+        assert!(!report.is_ready());
+        assert_eq!(
+            serde_json::to_value(&report).unwrap()["overall"],
+            "dockerUntrusted"
+        );
+
+        // Sem executável nenhum (nem recusado) o diagnóstico segue o de antes.
+        fx.env.docker_rejected = false;
+        assert_eq!(detect(&fx.env).overall, RuntimeOverall::Stopped);
+    }
+
+    #[test]
+    fn detect_env_marks_the_refused_docker_only_without_a_trusted_one() {
+        let home = Path::new("/Users/x");
+        let refused = Located {
+            docker_rejected: Some(PathBuf::from("/Applications/Docker.app/x/docker")),
+            ..Located::default()
+        };
+        assert!(DetectEnv::from_located(&refused, home).docker_rejected);
+        let trusted = Located {
+            docker: Some(PathBuf::from("/usr/local/bin/docker")),
+            ..Located::default()
+        };
+        assert!(!DetectEnv::from_located(&trusted, home).docker_rejected);
+        assert!(!DetectEnv::from_located(&Located::default(), home).docker_rejected);
     }
 
     #[test]
@@ -668,6 +717,7 @@ exit 99
             docker: fx.env.docker.clone(),
             uv: None,
             colima: None,
+            docker_rejected: None,
         };
         let repo = fx.env.home.join("repo com espaço");
         let denv = DockerEnv::from_report(&report, &located, &repo).unwrap();

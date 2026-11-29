@@ -354,6 +354,45 @@ describe("InfraPanel (10.2, FR-025 a FR-029)", () => {
     expect(button("Iniciar infraestrutura").disabled).toBe(true);
   });
 
+  it("docker recusado pela regra de confiança: explica o motivo e não diz que está parado", () => {
+    const refused = snap({
+      runtime: {
+        ...snap().runtime,
+        runtimes: [
+          { kind: "dockerDesktop", state: "stopped", context: null },
+          { kind: "orbstack", state: "notInstalled", context: null },
+          { kind: "colima", state: "notInstalled", context: null },
+        ],
+        inUse: null,
+        overall: "dockerUntrusted",
+      },
+    });
+    mountPanel(refused);
+    expect(text()).toContain("O Docker foi encontrado neste Mac, mas o artigo2md não pode usá-lo");
+    expect(text()).toContain("pertence a outra conta de usuário");
+    expect(text()).not.toContain("instalado, parado");
+    expect(text()).not.toContain("não está em execução");
+    expect(button("Iniciar infraestrutura").disabled).toBe(true);
+  });
+
+  it("erro de uma ação é trazido para a área visível (o aviso fica no alto e os botões embaixo)", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      api.startStack.mockRejectedValue({ code: "invalidParams", detail: null });
+      mountPanel(snap());
+      button("Iniciar infraestrutura").click();
+      await tick();
+      const banner = target.querySelector(".notice-error.infra-banner")!;
+      expect(banner.textContent).toContain("Os parâmetros da infraestrutura são inválidos. Revise as Configurações.");
+      expect(banner.getAttribute("role")).toBe("alert");
+      expect(scrolled).toHaveBeenCalled();
+      expect(scrolled.mock.contexts).toContain(banner);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("repositório inválido bloqueia as ações e orienta em português (US2-12)", () => {
     const { props } = mountPanel(snap({ repo: { status: "notSet", uvPath: null, missing: [] } }));
     expect(text()).toContain("Nenhuma pasta do repositório foi indicada. Indique-a em Configurações.");

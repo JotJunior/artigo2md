@@ -92,25 +92,31 @@ fn intercept_close(app: &tauri::AppHandle) -> bool {
     true
 }
 
+/// Sinal de arrastar e soltar repassado à interface. `Over` só move o cursor: a interface não
+/// precisa dele. Só o `Drop` leva caminhos.
+fn drag_drop_signal(
+    event: &tauri::DragDropEvent,
+) -> Option<(project_model::DragDropSignalType, Vec<std::path::PathBuf>)> {
+    use project_model::DragDropSignalType as Signal;
+    match event {
+        tauri::DragDropEvent::Enter { .. } => Some((Signal::Enter, Vec::new())),
+        tauri::DragDropEvent::Drop { paths, .. } => Some((Signal::Drop, paths.clone())),
+        tauri::DragDropEvent::Leave => Some((Signal::Leave, Vec::new())),
+        _ => None,
+    }
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .on_webview_event(|webview, event| {
-            if let tauri::WebviewEvent::DragDrop(drag) = event {
-                use project_model::DragDropSignalType as Signal;
-                let state = webview.state::<state::AppState>();
-                match drag {
-                    tauri::DragDropEvent::Enter { .. } => {
-                        selection::handle_drag_drop(&state, Signal::Enter, Vec::new())
-                    }
-                    tauri::DragDropEvent::Drop { paths, .. } => {
-                        selection::handle_drag_drop(&state, Signal::Drop, paths.clone())
-                    }
-                    tauri::DragDropEvent::Leave => {
-                        selection::handle_drag_drop(&state, Signal::Leave, Vec::new())
-                    }
-                    // `Over` só move o cursor: a interface não precisa dele.
-                    _ => {}
+        // A janela principal é uma `WebviewWindow`: o runtime entrega o arrastar e soltar dela como
+        // evento de JANELA (`WindowEvent::DragDrop`), não como evento de webview. Escutar só
+        // `on_webview_event` deixava o soltar sem efeito na janela real (sessão manual de 2026-11-28).
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(drag) = event {
+                if let Some((signal, paths)) = drag_drop_signal(drag) {
+                    let state = window.state::<state::AppState>();
+                    selection::handle_drag_drop(&state, signal, paths);
                 }
             }
         })
@@ -276,6 +282,35 @@ mod tests {
             false
         ));
         assert!(!is_allowed_navigation(&url("file:///etc/passwd"), false));
+    }
+
+    #[test]
+    fn drag_and_drop_events_become_signals_and_only_drop_carries_paths() {
+        use project_model::DragDropSignalType as Signal;
+        let position = tauri::PhysicalPosition::new(1.0, 2.0);
+        let paths = vec![std::path::PathBuf::from("/tmp/a.pdf")];
+        assert_eq!(
+            drag_drop_signal(&tauri::DragDropEvent::Enter {
+                paths: paths.clone(),
+                position
+            }),
+            Some((Signal::Enter, Vec::new()))
+        );
+        assert_eq!(
+            drag_drop_signal(&tauri::DragDropEvent::Drop {
+                paths: paths.clone(),
+                position
+            }),
+            Some((Signal::Drop, paths))
+        );
+        assert_eq!(
+            drag_drop_signal(&tauri::DragDropEvent::Leave),
+            Some((Signal::Leave, Vec::new()))
+        );
+        assert_eq!(
+            drag_drop_signal(&tauri::DragDropEvent::Over { position }),
+            None
+        );
     }
 
     #[test]

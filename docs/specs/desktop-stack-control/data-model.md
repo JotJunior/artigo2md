@@ -69,7 +69,7 @@ Permissão do arquivo criado: `0600`. Em memória, as credenciais ficam em `Secr
 |-------|------|-------------|
 | runtimes | RuntimeEntry[3] | um por runtime, sempre na ordem dockerDesktop, orbstack, colima |
 | inUse | RuntimeKind \| null | runtime do contexto corrente |
-| overall | `"ready"` \| `"noRuntime"` \| `"stopped"` \| `"composeMissing"` \| `"ambiguous"` | classificação de FR-002 |
+| overall | `"ready"` \| `"noRuntime"` \| `"stopped"` \| `"composeMissing"` \| `"ambiguous"` \| `"dockerUntrusted"` | classificação de FR-002; `dockerUntrusted` = o `docker` foi encontrado e recusado pela regra de confiança do executável (plan.md M6), então o estado dos runtimes não é conhecido |
 | dockerPath | string \| null | executável resolvido (research, Decision 3) |
 | checkedAt | string (ISO 8601) | horário da verificação |
 

@@ -321,6 +321,8 @@ pub enum EnsureOutcome {
     Created,
     /// Já existia: nunca é recriado nem tem credencial tocada.
     Existing,
+    /// Já existia sem `ARTIGO2MD_DATA_DIR`: só essa chave foi acrescentada.
+    Completed,
 }
 
 /// O texto de um valor escrito pelo app precisa sobreviver ao parser do `up.sh` sem mudar.
@@ -386,10 +388,14 @@ fn publish_no_overwrite(temp: &Path, dest: &Path) -> io::Result<bool> {
 }
 
 /// Cria `stack/.env` quando ausente. Existente (de qualquer tipo) → `Existing`, sem tocar nele;
-/// a validação posterior recusa link ou arquivo estranho.
+/// a validação posterior recusa link ou arquivo estranho. Única exceção: um `.env` regular e
+/// legível em que `ARTIGO2MD_DATA_DIR` está ausente ou vazia recebe a pasta de dados das
+/// configurações (`Completed`). É o caso de apontar outra cópia do repositório depois de a pasta
+/// já ter sido escolhida: sem isso a subida falhava com `invalidParams` (sessão manual de
+/// 2026-11-28). Um valor já presente nunca é trocado aqui: o `.env` segue sendo a fonte.
 pub fn ensure(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
     if fs::symlink_metadata(env).is_ok() {
-        return Ok(EnsureOutcome::Existing);
+        return complete_data_dir(env, data_dir);
     }
     if !value_is_writable(data_dir) || !Path::new(data_dir).is_absolute() {
         return Err(AppError::new(
@@ -410,6 +416,28 @@ pub fn ensure(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
     } else {
         Ok(EnsureOutcome::Existing)
     }
+}
+
+/// Acrescenta `ARTIGO2MD_DATA_DIR` a um `.env` existente que não a tem. Arquivo ilegível, link,
+/// de outro dono ou com erro de sintaxe fica intocado (`Existing`): quem relata é a validação.
+fn complete_data_dir(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
+    let Ok(Some(parsed)) = load(env) else {
+        return Ok(EnsureOutcome::Existing);
+    };
+    if parsed.data_dir().is_some()
+        || !value_is_writable(data_dir)
+        || !Path::new(data_dir).is_absolute()
+    {
+        return Ok(EnsureOutcome::Existing);
+    }
+    edit(
+        env,
+        &EnvEdits {
+            data_dir: Some(data_dir.to_string()),
+            ..EnvEdits::default()
+        },
+    )?;
+    Ok(EnsureOutcome::Completed)
 }
 
 // ── Edição parcial ───────────────────────────────────────────────────────────────
@@ -766,6 +794,62 @@ mod tests {
             .map(|d| d.unwrap().file_name())
             .collect();
         assert_eq!(names, vec![std::ffi::OsString::from(".env")]);
+    }
+
+    #[test]
+    fn ensure_completes_a_missing_or_empty_data_dir_and_touches_nothing_else() {
+        // Chave ausente: entra no fim; o resto do arquivo fica byte a byte igual.
+        let e = env_fixture();
+        let data = e.data.to_str().unwrap();
+        let without = valid_text(&e.data).replace(&format!("ARTIGO2MD_DATA_DIR={data}\n"), "");
+        assert!(!without.contains("ARTIGO2MD_DATA_DIR"));
+        write_env(&e, &without, 0o600);
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Completed);
+        let after = fs::read_to_string(&e.env).unwrap();
+        assert_eq!(after, format!("{without}ARTIGO2MD_DATA_DIR={data}\n"));
+        let parsed = load(&e.env).unwrap().unwrap();
+        assert_eq!(parsed.data_dir(), Some(data));
+        assert!(parsed.validate().is_ok());
+        // Segunda chamada: nada a completar.
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Existing);
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), after);
+
+        // Chave vazia: a linha é preenchida no lugar.
+        let e2 = env_fixture();
+        let data2 = e2.data.to_str().unwrap();
+        let empty = valid_text(&e2.data).replace(
+            &format!("ARTIGO2MD_DATA_DIR={data2}\n"),
+            "ARTIGO2MD_DATA_DIR=\n",
+        );
+        write_env(&e2, &empty, 0o600);
+        assert_eq!(ensure(&e2.env, data2).unwrap(), EnsureOutcome::Completed);
+        assert_eq!(fs::read_to_string(&e2.env).unwrap(), valid_text(&e2.data));
+    }
+
+    #[test]
+    fn ensure_keeps_a_data_dir_already_written_in_the_env() {
+        let e = env_fixture();
+        let other = e.stack.parent().unwrap().join("outra");
+        fs::create_dir(&other).unwrap();
+        let original = valid_text(&other);
+        write_env(&e, &original, 0o600);
+        assert_eq!(
+            ensure(&e.env, e.data.to_str().unwrap()).unwrap(),
+            EnsureOutcome::Existing
+        );
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), original);
+    }
+
+    #[test]
+    fn ensure_leaves_an_env_with_a_syntax_problem_for_the_validation() {
+        let e = env_fixture();
+        let broken = "POSTGRES_USER=a\nPOSTGRES_USER=b\n";
+        write_env(&e, broken, 0o600);
+        assert_eq!(
+            ensure(&e.env, e.data.to_str().unwrap()).unwrap(),
+            EnsureOutcome::Existing
+        );
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), broken);
     }
 
     #[test]

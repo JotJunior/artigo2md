@@ -315,7 +315,7 @@ export type RuntimeKind = (typeof RUNTIME_KINDS)[number];
 export const RUNTIME_STATES = ["notInstalled", "stopped", "running"] as const;
 export type RuntimeState = (typeof RUNTIME_STATES)[number];
 
-export const RUNTIME_OVERALLS = ["ready", "noRuntime", "stopped", "composeMissing", "ambiguous"] as const;
+export const RUNTIME_OVERALLS = ["ready", "noRuntime", "stopped", "composeMissing", "ambiguous", "dockerUntrusted"] as const;
 export type RuntimeOverall = (typeof RUNTIME_OVERALLS)[number];
 
 export interface RuntimeEntry {

@@ -48,6 +48,16 @@
   let api = $derived(snap?.services.find((service) => service.service === "api") ?? null);
   let hasOperationInfo = $derived((snap?.operations.length ?? 0) > 0 || store.notice?.kind === "error");
 
+  // O aviso fica no alto da tela e os botões de ação ficam embaixo: com a tela rolada, um erro ao
+  // iniciar aparecia fora da vista ("nada acontece", sessão manual de 2026-11-28). Cada aviso novo
+  // é trazido para a área visível.
+  let bannerElement = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (store.notice !== null && bannerElement !== null) {
+      bannerElement.scrollIntoView?.({ block: "nearest" });
+    }
+  });
+
   function toggleLog(): void {
     if (store.technicalLog === null) void store.loadTechnicalLog();
     else store.hideTechnicalLog();
@@ -65,7 +75,11 @@
   {/if}
 
   {#if store.notice}
-    <div class={`notice ${store.notice.kind === "error" ? "notice-error" : "notice-info"} banner`} role={store.notice.kind === "error" ? "alert" : "status"}>
+    <div
+      bind:this={bannerElement}
+      class={`notice ${store.notice.kind === "error" ? "notice-error" : "notice-info"} banner infra-banner`}
+      role={store.notice.kind === "error" ? "alert" : "status"}
+    >
       <span>{store.notice.text}</span>
       <button type="button" class="button button-small" onclick={() => store.dismissNotice()}>
         {messages.dismissNotice}
@@ -88,6 +102,8 @@
     <section class="infra-section" aria-labelledby="sec-docker">
       <h2 id="sec-docker">{messages.sectionDocker}</h2>
       <p role="status" class="runtime-message">{runtimeMessage(snap.runtime)}</p>
+      <!-- Com o `docker` recusado não há como saber o estado de cada runtime: a lista diria "parado". -->
+      {#if snap.runtime.overall !== "dockerUntrusted"}
       <ul class="plain-list">
         {#each snap.runtime.runtimes as entry (entry.kind)}
           <li class="infra-row" aria-label={`${runtimeNames[entry.kind]}: ${runtimeStateLabels[entry.state]}`}>
@@ -98,6 +114,7 @@
           </li>
         {/each}
       </ul>
+      {/if}
       {#if snap.runtime.overall === "noRuntime" || snap.runtime.overall === "composeMissing"}
         <div class="infra-actions">
           <button type="button" class="button" onclick={() => onOpenGuide(null)}>{messages.openGuide}</button>

@@ -95,14 +95,33 @@ fn last_stdout_line(lines: &[exec::ExecLine]) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Executável que existe e o usuário consegue executar, mas que a regra de dono e permissão
+/// recusa (M6): pertence a outra conta ou aceita escrita de grupo/outros.
+fn is_untrusted_executable(path: &Path, uid: u32) -> bool {
+    path.is_absolute()
+        && !path.components().any(|c| c == Component::ParentDir)
+        && std::fs::metadata(path).is_ok_and(|m| m.is_file())
+        && is_executable_by_current_user(path)
+        && !is_trusted_executable(path, uid)
+}
+
+/// Resultado da procura por um executável: o caminho aceito ou, sem nenhum aceito, o primeiro
+/// encontrado e recusado pela regra de confiança (para o diagnóstico explicar o motivo).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Resolution {
+    pub trusted: Option<PathBuf>,
+    pub rejected: Option<PathBuf>,
+}
+
 /// Núcleo da resolução, com todos os insumos explícitos (testável com shell e candidatos falsos).
-pub fn resolve_tool(
+pub fn resolve_tool_detailed(
     shell: &Path,
     tool: Tool,
     candidates: &[PathBuf],
     uid: u32,
     timeout: Duration,
-) -> Option<PathBuf> {
+) -> Resolution {
+    let mut rejected: Option<PathBuf> = None;
     let spec = ExecSpec::new(shell, timeout)
         .arg("-l")
         .arg("-c")
@@ -111,15 +130,43 @@ pub fn resolve_tool(
         if outcome.success() {
             if let Some(found) = last_stdout_line(&lines) {
                 if is_trusted_executable(&found, uid) {
-                    return Some(found);
+                    return Resolution {
+                        trusted: Some(found),
+                        rejected: None,
+                    };
+                }
+                if is_untrusted_executable(&found, uid) {
+                    rejected = Some(found);
                 }
             }
         }
     }
-    candidates
-        .iter()
-        .find(|c| is_trusted_executable(c, uid))
-        .cloned()
+    for candidate in candidates {
+        if is_trusted_executable(candidate, uid) {
+            return Resolution {
+                trusted: Some(candidate.clone()),
+                rejected: None,
+            };
+        }
+        if rejected.is_none() && is_untrusted_executable(candidate, uid) {
+            rejected = Some(candidate.clone());
+        }
+    }
+    Resolution {
+        trusted: None,
+        rejected,
+    }
+}
+
+/// Só o caminho aceito (`None` se não houver executável confiável).
+pub fn resolve_tool(
+    shell: &Path,
+    tool: Tool,
+    candidates: &[PathBuf],
+    uid: u32,
+    timeout: Duration,
+) -> Option<PathBuf> {
+    resolve_tool_detailed(shell, tool, candidates, uid, timeout).trusted
 }
 
 /// Caminhos absolutos resolvidos; `None` onde o executável não foi encontrado ou não é confiável.
@@ -128,6 +175,8 @@ pub struct Located {
     pub docker: Option<PathBuf>,
     pub uv: Option<PathBuf>,
     pub colima: Option<PathBuf>,
+    /// `docker` encontrado e recusado pela regra de confiança; só preenchido com `docker: None`.
+    pub docker_rejected: Option<PathBuf>,
 }
 
 impl Located {
@@ -151,7 +200,7 @@ pub fn locate_all(home: &Path) -> Located {
     let uid = current_uid();
     let shell = Path::new(LOGIN_SHELL);
     let find = |tool: Tool| {
-        resolve_tool(
+        resolve_tool_detailed(
             shell,
             tool,
             &candidate_paths(tool, home),
@@ -159,10 +208,12 @@ pub fn locate_all(home: &Path) -> Located {
             SHELL_TIMEOUT,
         )
     };
+    let docker = find(Tool::Docker);
     Located {
-        docker: find(Tool::Docker),
-        uv: find(Tool::Uv),
-        colima: find(Tool::Colima),
+        docker: docker.trusted,
+        uv: find(Tool::Uv).trusted,
+        colima: find(Tool::Colima).trusted,
+        docker_rejected: docker.rejected,
     }
 }
 
@@ -329,6 +380,49 @@ mod tests {
     }
 
     #[test]
+    fn a_found_but_refused_executable_is_reported_only_when_nothing_is_trusted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bad = write_exec(tmp.path(), "docker", "exit 0", 0o777); // gravável por outros
+        let shell = write_exec(
+            tmp.path(),
+            "shell.sh",
+            &format!("echo {}", bad.display()),
+            0o755,
+        );
+        // Só o recusado existe: o diagnóstico precisa saber que há um `docker` e por que não serve.
+        assert_eq!(
+            resolve_tool_detailed(&shell, Tool::Docker, &[], uid(), T),
+            Resolution {
+                trusted: None,
+                rejected: Some(bad.clone())
+            }
+        );
+        // O recusado também pode vir da lista fixa.
+        let failing = write_exec(tmp.path(), "falha.sh", "exit 1", 0o755);
+        let candidates = [tmp.path().join("ausente"), bad.clone()];
+        assert_eq!(
+            resolve_tool_detailed(&failing, Tool::Docker, &candidates, uid(), T).rejected,
+            Some(bad.clone())
+        );
+        // Havendo um confiável adiante, ele vence e nada é relatado como recusado.
+        let good = write_exec(tmp.path(), "bom", "exit 0", 0o755);
+        assert_eq!(
+            resolve_tool_detailed(&shell, Tool::Docker, std::slice::from_ref(&good), uid(), T),
+            Resolution {
+                trusted: Some(good),
+                rejected: None
+            }
+        );
+        // Ausente, pasta e arquivo sem permissão de execução não são "encontrado e recusado".
+        let plain = write_exec(tmp.path(), "sem-x", "exit 0", 0o644);
+        let candidates = [tmp.path().join("ausente"), tmp.path().to_path_buf(), plain];
+        assert_eq!(
+            resolve_tool_detailed(&failing, Tool::Docker, &candidates, uid(), T),
+            Resolution::default()
+        );
+    }
+
+    #[test]
     fn falls_back_to_the_fixed_list_when_the_shell_fails_or_times_out() {
         let tmp = tempfile::tempdir().unwrap();
         let first = write_exec(tmp.path(), "primeiro", "exit 0", 0o777); // não confiável
@@ -394,6 +488,7 @@ mod tests {
             docker: Some(PathBuf::from("/Users/x/.docker/bin/docker")),
             uv: Some(PathBuf::from("/opt/homebrew/bin/uv")),
             colima: Some(PathBuf::from("/opt/homebrew/bin/colima")),
+            docker_rejected: None,
         };
         assert_eq!(
             located.path_dirs(),
@@ -410,6 +505,7 @@ mod tests {
             docker: Some(PathBuf::from("/opt/homebrew/bin/docker")),
             uv: Some(PathBuf::from("/opt/homebrew/bin/uv")),
             colima: None,
+            docker_rejected: None,
         };
         assert_eq!(same.path_dirs(), [PathBuf::from("/opt/homebrew/bin")]);
         assert!(Located::default().path_dirs().is_empty());

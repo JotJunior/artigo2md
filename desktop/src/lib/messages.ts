@@ -667,6 +667,8 @@ export function runtimeMessage(report: RuntimeReport): string {
       return "O Docker está em execução, mas falta o Docker Compose. Sem ele, não é possível iniciar a infraestrutura.";
     case "ambiguous":
       return "Mais de um runtime Docker está em execução e não foi possível saber qual está em uso. Feche os que não for usar e verifique de novo.";
+    case "dockerUntrusted":
+      return "O Docker foi encontrado neste Mac, mas o artigo2md não pode usá-lo: o programa do Docker pertence a outra conta de usuário ou pode ser alterado por outras contas. Por segurança, o app só executa programas da sua conta ou do sistema. Peça a quem administra este Mac para reinstalar o Docker pela sua conta e depois clique em “Verificar novamente”.";
   }
 }
 
