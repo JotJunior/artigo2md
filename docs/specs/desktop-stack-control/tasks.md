@@ -655,7 +655,7 @@ Ref: plan.md "Riscos" (bytes no `--progress json`); research.md Decision 8; cont
 
 Ref: plan.md "Riscos" (Compose para colima); research.md Decision 15. Dep: 10.4
 
-- [ ] 11.2.1 Verificar em máquina com colima se `docker compose version` funciona após a instalação descrita no guia (NÃO VERIFICADO: sem colima nesta máquina; pendência manual)
+- [ ] 11.2.1 Verificar em máquina com colima se `docker compose version` funciona após a instalação descrita no guia (NÃO VERIFICADO: sem colima nesta máquina; pendência manual) — NÃO EXECUTADO na sessão manual de 2026-11-28: a máquina usa Docker Desktop, sem colima. Item mantido aberto
 - [x] 11.2.2 Se exigir passo extra, ajustar o texto do guia com fonte; se não houver ambiente disponível, registrar como não verificado no relatório (sem presumir) (ramo "sem ambiente disponível": colima ausente nesta máquina; registrado como NÃO VERIFICADO em plan.md, "Resultado de 11.2")
 - [x] 11.2.3 Confirmar que "Docker Compose ausente" cobre a falha (teste de 7.1) (coberto por `RuntimeOverall::ComposeMissing` em `runtime.rs`)
 
@@ -704,11 +704,27 @@ Ref: quickstart.md cenário 8; spec.md FR-028. Dep: 7.5, 7.6
 
 Ref: spec.md SC-001 a SC-008; quickstart.md cenário 9. Dep: 10.6, 11.6
 
-- [ ] 11.8.1 Observar as conexões do processo do app numa sessão completa com `nettop -p <pid>` ou `lsof -a -i -p <pid>` e confirmar só `127.0.0.1` (SC-004) (PENDÊNCIA MANUAL do operador: exige sessão real do app; ver relatório da onda 015)
-- [ ] 11.8.2 Procurar as senhas geradas na tela, nas mensagens, no registro do app e na lista de processos (`ps -axo command`) durante uma sessão completa (SC-007) (PENDÊNCIA MANUAL do operador: exige sessão real do app; ver relatório da onda 015)
+- [x] 11.8.1 Observar as conexões do processo do app numa sessão completa com `nettop -p <pid>` ou `lsof -a -i -p <pid>` e confirmar só `127.0.0.1` (SC-004) (PENDÊNCIA MANUAL do operador: exige sessão real do app; ver relatório da onda 015) — EXECUTADO na sessão manual de 2026-11-28 (operador na janela do app, `npm run tauri dev` a partir do `main` em `24ea2a3`; a coordenadora conferiu cada passo pela API local, pelo disco e por observação do processo do app). Cobriu da abertura do app até depois de "Parar workers" e "Parar infraestrutura", com dois observadores só de leitura. (a) `lsof -nP -i -a -p <pid>` do app e dos processos filhos a cada ~1 s: 6711 amostras em 7490 s, 0 conexões para fora do loopback e 0 escutas fora do loopback; app → `127.0.0.1:8778` (14 conexões distintas), filhos (workers Python) → `127.0.0.1:5672` (4 conexões). (b) `nettop -x -L 0 -s 1 -p <pid>` do app: 14933 linhas; destinos só `localhost` e `127.0.0.1`, nas portas 8778 (825 linhas de fluxo), 5672 (6) e 5432 (6). Limites: o `lsof` por amostragem não enxerga conexões de menos de 1 s (por isso o `nettop`); o `nettop` cobriu o processo do app, não os filhos; as duas aberturas anteriores do app no mesmo dia não chegaram a subir a stack e não contam como sessão completa. SC-004 confirmado nesta sessão
+- [x] 11.8.2 Procurar as senhas geradas na tela, nas mensagens, no registro do app e na lista de processos (`ps -axo command`) durante uma sessão completa (SC-007) (PENDÊNCIA MANUAL do operador: exige sessão real do app; ver relatório da onda 015) — EXECUTADO na sessão manual de 2026-11-28. (a) Lista de processos e registro: o observador da 11.8.1 leu os dois valores de senha do `stack/.env` (`POSTGRES_PASSWORD` e `RABBITMQ_DEFAULT_PASS`) e só contou ocorrências, sem imprimir nem gravar os valores: 0 em `ps -axo command` (amostra a cada ~5 s, por 7490 s) e 0 no registro do app (`~/Library/Logs/br.com.artigo2md.desktop/artigo2md.log`). (b) Tela e mensagens: o operador percorreu diagnóstico, subida, workers, painel e parada e relatou "nenhuma senha na tela". SC-007 confirmado nesta sessão. Limite: a conferência da tela é visual, feita pelo operador
 - [x] 11.8.3 Revisar todas as telas, mensagens e passos do guia: texto visível 100% em português (SC-006) (revisão por leitura de `messages.ts`, `guide.ts` e componentes sem texto literal; strings em inglês só em fixtures de teste, comandos copiáveis e URLs)
-- [ ] 11.8.4 Medir SC-001 (3 min), SC-003 (10 s) e SC-005 (60 s) e registrar os valores observados (PENDÊNCIA MANUAL do operador: exige sessão real do app; ver relatório da onda 015)
+- [~] 11.8.4 Medir SC-001 (3 min), SC-003 (10 s) e SC-005 (60 s) e registrar os valores observados (PENDÊNCIA MANUAL do operador: exige sessão real do app; ver relatório da onda 015) — PARCIAL na sessão manual de 2026-11-28, sem valores cronometrados. SC-001: o operador relatou a stack no ar "em menos de 3 minutos" depois de "Iniciar infraestrutura" (sem valor exato); "Iniciar workers" NÃO entrou nessa medida, porque o pool parou na primeira tentativa por falta do extra `queue` no ambiente Python do repositório e só ligou depois de `uv sync --frozen --extra dev --extra queue --extra pymupdf`; SC-001 completo (stack e pool saudáveis em até 3 min) fica NÃO MEDIDO. SC-003 (10 s): NÃO MEDIDO. SC-005 (60 s): o operador relatou que "Parar workers" e "Parar infraestrutura" terminaram "em menos de 60s" (sem valor exato); conferido em seguida: nenhum container do projeto, nenhum processo de worker, portas 5432, 5672 e 8778 livres e volumes `artigo2md_pgdata` e `artigo2md_rabbitmqdata` preservados. Item mantido aberto: o texto pede valores observados e eles não foram cronometrados
 - [x] 11.8.5 Rodar `uv run artigo2md convert`, `doctor` e `serve` sem Docker e conferir comportamento idêntico (FR-039) (2026-11-27: `doctor` com saída idêntica com e sem `docker` no PATH; `convert -e markitdown` gerou arquivos idênticos; `serve` respondeu 200 em `/`)
+
+---
+
+### 11.9 Defeitos encontrados na sessão manual de 2026-11-28 `[A]`
+
+Ref: sessão manual de 2026-11-28 (itens 11.8.1, 11.8.2 e 11.8.4). Itens abertos até a correção; nenhum foi corrigido neste registro.
+
+- [ ] 11.9.1 Docker legítimo recusado pela regra de confiança do executável e relatado com a mensagem errada. Na máquina da sessão o Docker Desktop tinha sido instalado por outra conta: o `docker` não pertencia ao usuário atual nem ao root, `stack::locate::is_trusted_executable` recusou o executável e, como `/Applications/Docker.app` existe, o painel mostrou "Docker Desktop está instalado, mas não está em execução. Abra-o para continuar." com o Docker em execução. Contorno usado: trocar o dono do `Docker.app` com `sudo chown`, fora do app. Corrigir a mensagem (dizer que o executável foi encontrado e não foi aceito, e por quê) e definir como aceitar um Docker Desktop legítimo de outro dono; a segunda parte muda a regra de confiança do plan (M6) e exige decisão do operador. A mesma regra vale para o `uv`
+- [ ] 11.9.2 Erro invisível ao iniciar. Com `ARTIGO2MD_DATA_DIR` ausente do `stack/.env`, "Preparar imagens" e "Iniciar infraestrutura" falharam (registro do app: `invalidParams ARTIGO2MD_DATA_DIR: vazia ou ausente`) e o operador não viu mensagem nenhuma ("Nada acontece"). A mensagem `infraError_invalidParams` existe e não chegou à tela
+- [ ] 11.9.3 A Pasta de dados já escolhida não acompanha a troca de repositório. Só `pick_data_dir` grava `ARTIGO2MD_DATA_DIR` no `stack/.env`; ao apontar outra cópia do repositório, o `.env` dela fica sem a variável e a subida falha como em 11.9.2. Contorno usado: escolher a pasta de novo
+
+Observações de usabilidade da mesma sessão (não são falhas de requisito; ficam para decisão do operador, parte delas na `desktop-release`):
+
+- O app não empacota o repositório: a pessoa precisa apontar um checkout. Na sessão, o campo do repositório levou à criação de uma pasta vazia antes de o checkout certo ser apontado.
+- O ambiente Python do repositório precisa do extra `queue`; sem ele o pool para e o painel orienta `uv sync --extra queue`. A mensagem apareceu e está correta, mas o passo é de terminal.
+- A orientação "Atualize esse ambiente fora do app" não é acionável para a pessoa não técnica.
 
 ---
 
