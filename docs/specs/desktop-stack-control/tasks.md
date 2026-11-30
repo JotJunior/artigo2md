@@ -1020,3 +1020,47 @@ As afirmações em si conferem com o código; só o ponteiro de linha está erra
 - [x] 14.1.1 Corrigir cada citação `stack/up.sh:N` listada acima para a linha atual (conferindo com `grep -n` no `stack/up.sh` do momento da correção, não copiando os números desta tarefa) e varrer `docs/specs/desktop-stack-control/` por outras citações `up.sh:` ainda defasadas; só documentação, sem alterar texto de mensagem nem código
 
 <!-- converge-key: f5641171027b -->
+
+
+## FASE 15 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código, execução avulsa de 2026-11-30). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009). Os três achados são de documentação que ficou para trás do código depois das
+> correções da 11.9 e de mudanças de outras features em arquivos compartilhados; nenhum pede mudança de
+> comportamento. Os itens abertos das seções 11.2, 11.8, 11.9 e 12.2 não foram tocados.
+
+### 15.1 Diagnóstico `dockerUntrusted` fora da spec e do research `[A]`
+
+Ref: task 11.9.1 (spec.md FR-001, FR-002; research.md Decisions 2, 3 e 10) · tipo: `partial` · severidade: `MEDIUM`
+
+A correção registrada na 11.9.1 criou uma sexta classificação do runtime, `dockerUntrusted`: `desktop/src-tauri/src/stack/runtime.rs:97-100,302-303` a emite quando o `docker` foi encontrado e recusado pela regra de confiança (`desktop/src-tauri/src/stack/locate.rs:100-107,179`), `desktop/src/lib/messages.ts:670-671` traz a mensagem própria e `desktop/src/components/InfraPanel.svelte:105-117` deixa de mostrar a lista por runtime nesse caso. Dos artefatos de desenho, só `docs/specs/desktop-stack-control/data-model.md:72` foi atualizado. `docs/specs/desktop-stack-control/spec.md:201` (FR-002) ainda lista quatro classificações mais a ambiguidade, `spec.md:200` (FR-001) ainda pede a situação de cada runtime na tela sem exceção, e `research.md` Decision 2 (`:31-66`), Decision 3 (`:73-87`, que só fala do caminho aceito) e o mapeamento de estados da Decision 10 (`:330-332`) não citam o caso.
+
+- [ ] 15.1.1 Levar o diagnóstico `dockerUntrusted` a `spec.md` (FR-001, FR-002 e cenários da US1) e a `research.md` (Decisions 2, 3 e 10) por `/reconcile-docs` ou `/clarify`, descrevendo o que o código faz hoje (classificação, mensagem, lista por runtime oculta, ações de subir bloqueadas); não alterar a regra de confiança M6 nem decidir os pontos abertos da 11.9.1, que seguem com o operador
+
+<!-- converge-key: 2642e8d5765e -->
+
+### 15.2 `ensure` completa `ARTIGO2MD_DATA_DIR` num `.env` existente e o desenho não diz `[A]`
+
+Ref: task 11.9.3 (spec.md FR-010, US2-7; research.md Decision 5) · tipo: `partial` · severidade: `MEDIUM`
+
+`desktop/src-tauri/src/stack/env_file.rs:390-399,421-441` (`ensure` chama `complete_data_dir`; resultado `EnsureOutcome::Completed`, `:324-325`) grava a Pasta de dados das configurações num `stack/.env` existente em que `ARTIGO2MD_DATA_DIR` está ausente ou vazia, nos três pontos que chamam `ensure` (`desktop/src-tauri/src/stack/mod.rs:396`, `lifecycle.rs:248`, `images.rs:337`). Os artefatos ainda descrevem a regra anterior: `docs/specs/desktop-stack-control/research.md:128-136` (Decision 5: depois de o `.env` existir, `StackSettings.dataDir` "é só um espelho de leitura"), `data-model.md:20` (mesma regra) e `contracts/tauri-commands.md:31` ("garante o `.env` (cria se ausente…)"; `:54-55` para `prepare_images`). `spec.md:215` (FR-010) e `spec.md:58` (US2-7) dizem que o arquivo existente não é sobrescrito, sem a exceção. O comentário de `desktop/src-tauri/src/stack/lifecycle.rs:239` ("usada só para criar o `.env` quando ausente") também ficou para trás. As credenciais e as demais linhas do arquivo seguem intocadas (testes `ensure_completes_a_missing_or_empty_data_dir_and_touches_nothing_else` e `ensure_keeps_a_data_dir_already_written_in_the_env`).
+
+- [ ] 15.2.1 Registrar a exceção em `research.md` Decision 5 (nota datada, sem reescrever a decisão), em `data-model.md` (`StackSettings.dataDir` e `StackParams`) e em `contracts/tauri-commands.md` (`start_stack` e `prepare_images`), e ajustar o comentário de `lifecycle.rs:239`; a redação de FR-010 e de US2-7 na `spec.md` passa por `/reconcile-docs` ou `/clarify` (não decidir o texto da spec sozinho)
+
+<!-- converge-key: 894c6290f2c7 -->
+
+### 15.3 Citações de linha defasadas em `contracts/tauri-commands.md` e `plan.md` `[A]`
+
+Ref: task 9.1 (contracts/tauri-commands.md; mesma classe do achado 14.1) · tipo: `contradicts` · severidade: `MEDIUM`
+
+Conferidas em 2026-11-30 contra os arquivos atuais. `docs/specs/desktop-stack-control/contracts/tauri-commands.md:7` cita `desktop/src-tauri/src/error.rs:1-2,148-156` como `impl Serialize for AppError`, mas `error.rs:148-156` hoje é a função `loggable_code` e o `impl Serialize for AppError` está em `error.rs:208-221`. `contracts/tauri-commands.md:8` e `plan.md:162` citam `desktop/src/lib/api.ts:41-47` como `call<T>`, mas essas linhas hoje são importações e `call<T>` está em `api.ts:84-90`. As afirmações conferem com o código; só o ponteiro de linha está errado (os dois arquivos cresceram com as outras features do app). As demais citações de linha para `desktop/` nos artefatos desta feature foram conferidas e contêm o que o texto afirma: `error.rs:15-47`, `types.ts:4-35`, `commands.rs:96-104,106-197,112,277`, `socket_owner.rs:127`, `security-config.test.ts:80-93,86-93`, `tauri.conf.json:25,29-40`, `Cargo.toml:5-6,13-24`, `settings.rs:48-73,129-141` e `model.rs:38-46`. A tabela de impacto de `plan.md:350-364` declara os próprios números de linha como os da época do plano e não entra neste achado.
+
+- [ ] 15.3.1 Corrigir as três citações para a linha atual (conferindo com `grep -n` no momento da correção, não copiando os números desta tarefa); só documentação, sem alterar código nem texto de mensagem
+
+<!-- converge-key: c90c54a6f499 -->
