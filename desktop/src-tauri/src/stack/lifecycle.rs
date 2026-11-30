@@ -478,9 +478,20 @@ exit "$code"
         }
 
         fn write_env_with(&self, postgres_port: u16, password: &str) {
+            self.write_env_with_ports(postgres_port, 5672, 8778, password);
+        }
+
+        /// `.env` com as três portas que `busy_port` sonda escolhidas pelo teste.
+        fn write_env_with_ports(
+            &self,
+            postgres_port: u16,
+            rabbitmq_port: u16,
+            api_port: u16,
+            password: &str,
+        ) {
             let text = format!(
-                "ARTIGO2MD_DATA_DIR={}\nARTIGO2MD_POSTGRES_PORT={postgres_port}\nARTIGO2MD_RABBITMQ_PORT=5672\n\
-                 ARTIGO2MD_RABBITMQ_MANAGEMENT_PORT=15672\nARTIGO2MD_API_PORT=8778\nPOSTGRES_USER=artigo2md\n\
+                "ARTIGO2MD_DATA_DIR={}\nARTIGO2MD_POSTGRES_PORT={postgres_port}\nARTIGO2MD_RABBITMQ_PORT={rabbitmq_port}\n\
+                 ARTIGO2MD_RABBITMQ_MANAGEMENT_PORT=15672\nARTIGO2MD_API_PORT={api_port}\nPOSTGRES_USER=artigo2md\n\
                  POSTGRES_PASSWORD={password}\nPOSTGRES_DB=artigo2md\nRABBITMQ_DEFAULT_USER=artigo2md\n\
                  RABBITMQ_DEFAULT_PASS=mq-Segredo-Muito-Longo-456\n",
                 self.data.display()
@@ -701,12 +712,26 @@ exit "$code"
         }
     }
 
+    /// Duas portas de loopback distintas em que ninguém escuta: o sistema escolhe, e os dois
+    /// `TcpListener` só são fechados depois de lidas as duas.
+    fn free_ports() -> (u16, u16) {
+        let first = TcpListener::bind("127.0.0.1:0").unwrap();
+        let second = TcpListener::bind("127.0.0.1:0").unwrap();
+        (
+            first.local_addr().unwrap().port(),
+            second.local_addr().unwrap().port(),
+        )
+    }
+
     #[test]
     fn up_exit_4_finds_the_busy_port_by_its_own_probe() {
         let fx = Fx::new();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        fx.write_env_with(port, PG_PASSWORD);
+        // As outras duas portas sondadas ficam livres: com 5672 e 8778, o resultado dependeria de
+        // a stack do operador estar no ar na máquina que roda o teste.
+        let (rabbitmq_port, api_port) = free_ports();
+        fx.write_env_with_ports(port, rabbitmq_port, api_port, PG_PASSWORD);
         let err = up_with_code(&fx, 4);
         assert_eq!(err.error.code, ErrorCode::PortInUse);
         assert_eq!(err.service.as_deref(), Some("postgres"));
