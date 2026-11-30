@@ -12,6 +12,7 @@
   } from "../lib/api";
   import { describeError, isProjectGone } from "../lib/api-errors";
   import { addProgressText, messages } from "../lib/messages";
+  import { statusDisplay } from "../lib/project-status";
   import { projectsState } from "../lib/projects.svelte";
     import type {
     AddMode,
@@ -40,8 +41,8 @@
     onGone?: () => void;
   }
 
-  /** Mais que isto em `skipped`/`failed`: só os primeiros são listados e o resto vira contagem (FR-034) [PROPOSTA]. */
-  const LIST_LIMIT = 5;
+  /** Mais que isto em `skipped`/`failed`: só os primeiros são listados e o resto vira "e mais N" (FR-042). */
+  const LIST_LIMIT = 20;
 
   let { onBack, onOpenSettings, onGone, port }: Props = $props();
 
@@ -239,7 +240,7 @@
       if (projectsState.openProject?.id === projectId) {
         documentNotice = outcome.failedToQueue
           ? messages.processDocumentFailedToQueue
-          : `${messages.processDocumentJob}: ${outcome.jobStatus}`;
+          : `${messages.processDocumentJob}: ${statusDisplay(outcome.jobStatus).label}`;
       }
     } catch (error) {
       if (projectsState.openProject?.id === projectId) documentNotice = handleError(error, "enqueue-document");

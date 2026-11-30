@@ -158,6 +158,8 @@ export const messages = {
     "Operação cancelada. O que já estava registrado antes do pedido continua no projeto; o item em andamento e os seguintes não foram registrados.",
   reportCancelledItem: "Cancelada: nada deste item foi registrado.",
   reportCopiedUnregistered: "As cópias feitas ficaram na pasta de dados sem registro.",
+  reportRejectedCopiesUnregistered:
+    "As cópias dos documentos recusados ficaram na pasta de dados sem registro; confira a pasta de dados em Configurações.",
   copyReasonPermissionDenied: "sem permissão",
   copyReasonNoSpace: "sem espaço em disco",
   copyReasonNotFound: "arquivo não encontrado",
@@ -201,6 +203,7 @@ export const messages = {
   apiOriginNotAllowed: "O aplicativo não foi aceito pela API.",
   apiNoResult: "Ainda não há resultado.",
   apiPathNotAllowed: "Arquivo não encontrado.",
+  apiDataDirUnavailableHint: "Confira a pasta de dados na configuração da infraestrutura, em Configurações.",
 
   addOperationInProgress: "Já há uma operação de adicionar em andamento; aguarde a conclusão.",
   dataDirGone: "A pasta de dados não existe ou não está acessível; confira a pasta de dados na configuração da infraestrutura em Configurações.",

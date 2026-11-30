@@ -143,6 +143,11 @@ async fn register(
                     source_id = new_id;
                 }
                 added.registered = true;
+                // Documento recusado num lote aceito: a cópia dele também fica na pasta de dados
+                // sem registro (FR-016).
+                if mode == MODE_COPIED && !docs.rejected.is_empty() {
+                    added.copied_unregistered = true;
+                }
                 absorb(added, docs, source_path);
                 done += count(batch.len());
                 report(progress, OperationPhase::Registering, done, Some(total));
@@ -762,6 +767,8 @@ mod tests {
         assert_eq!((s.registered, s.created, s.rejected.len()), (true, 2, 1));
         assert_eq!(s.rejected[0].relative_path, "sub/b.pdf");
         assert_eq!(s.rejected[0].message, "caminho recusado");
+        // Fonte indicada: nada foi copiado, então não há cópia sem registro.
+        assert!(!s.copied_unregistered);
     }
 
     #[test]
@@ -943,6 +950,30 @@ mod tests {
             assert!(data.join("sources/7/arquivos/a.pdf").exists());
             assert_eq!(fs::read(dir.join("a.pdf")).unwrap(), b"%PDF-a");
         }
+    }
+
+    #[test]
+    fn rejected_documents_of_a_copied_source_are_reported_as_unregistered_copies() {
+        let (_t, base) = base();
+        let dir = folder_with_three(&base);
+        let data = base.join("dados");
+        fs::create_dir(&data).unwrap();
+        let (server, _f) = start(Fake {
+            reject_containing: Some("b.pdf".into()),
+            ..Fake::default()
+        });
+        let (out, _) = add(
+            &server,
+            Some(&data),
+            pending(vec![dir.clone()]),
+            MODE_COPIED,
+        );
+        let s = &out.unwrap().sources[0];
+        assert_eq!((s.registered, s.created, s.rejected.len()), (true, 2, 1));
+        assert!(s.error.is_none() && s.copied_unregistered);
+        // A cópia do documento recusado continua na pasta de dados; as aceitas também.
+        assert!(data.join("sources/7/arquivos/sub/b.pdf").exists());
+        assert!(data.join("sources/7/arquivos/a.pdf").exists());
     }
 
     fn source_value(path: &str, kind: &str, mode: &str) -> Value {

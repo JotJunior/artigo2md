@@ -70,7 +70,14 @@
           {/each}
         </ul>
       {/if}
-      {#if source.copiedUnregistered}<p class="notice notice-warning">{messages.reportCopiedUnregistered}</p>{/if}
+      {#if source.copiedUnregistered}
+        <!-- Fonte registrada sem erro: só as cópias dos recusados ficaram sem registro (FR-016). -->
+        <p class="notice notice-warning">
+          {source.registered && !source.error && source.rejected.length > 0
+            ? messages.reportRejectedCopiesUnregistered
+            : messages.reportCopiedUnregistered}
+        </p>
+      {/if}
     </div>
   {/each}
 

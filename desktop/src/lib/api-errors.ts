@@ -57,6 +57,8 @@ export function describeError(error: AppError, options: DescribeOptions = {}): s
       return context === "project" ? `${messages.projectGone} ${api.message}` : api.message;
     case "no_result":
       return context === "markdown" ? `${messages.apiNoResult} ${api.message}` : api.message;
+    case "data_dir_unavailable":
+      return context === "markdown" ? `${api.message} ${messages.apiDataDirUnavailableHint}` : api.message;
     case "validation_failed":
       return context === "register-copy" ? `${messages.registerCopyFailedHint} ${api.message}` : api.message;
     case "broker_unavailable":
