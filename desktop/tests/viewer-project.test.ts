@@ -133,7 +133,7 @@ describe("Viewer projectResult (FR-027 a FR-029)", () => {
 
   it.each([
     [403, "path_not_allowed", "Fora da pasta de dados.", "Arquivo não encontrado"],
-    [503, "data_dir_unavailable", "Pasta de dados indisponível.", "Pasta de dados indisponível."],
+    [503, "data_dir_unavailable", "Pasta de dados indisponível.", "em Configurações"],
     [404, "no_result", "Sem resultado.", "Ainda não há resultado"],
     [404, "not_found", "Documento não encontrado.", "Documento não encontrado."],
   ])("falha %i %s mostra mensagem em português sem encerrar o app", async (status, code, message, expected) => {

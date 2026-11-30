@@ -171,7 +171,10 @@ describe("ProjectDetail (US2, FR-008, FR-018, FR-019)", () => {
     expect(report).toContain("1 já estavam no projeto");
     expect(report).toContain("x.pdf: Arquivo recusado.");
     expect(report).toContain("y.pdf: sem espaço em disco");
-    expect(report).toContain("ficaram na pasta de dados sem registro");
+    // Fonte registrada com documento recusado: o aviso fala só das cópias dos recusados (FR-016).
+    expect(report).toContain("As cópias dos documentos recusados ficaram na pasta de dados sem registro");
+    expect(report).toContain("Configurações");
+    expect(report).not.toContain("As cópias feitas ficaram");
     expect(report).toContain("1 ignorados");
     expect(api.getProjectTree).toHaveBeenCalledTimes(2); // reconsulta após a operação (FR-024)
     expect(h.button("Adicionar pasta…")!.disabled).toBe(false);
@@ -345,8 +348,8 @@ describe("ProjectDetail: Processar (US7, FR-030, FR-034, FR-035, SC-010)", () =>
     api.getProjectTree.mockResolvedValue(treeWith());
     api.enqueueProject.mockResolvedValue({
       enqueued: 2,
-      skipped: Array.from({ length: 7 }, (_, i) => ({ documentId: i + 1, message: `pulado ${i + 1}` })),
-      failed: [{ documentId: 3, errorSummary: "fila indisponível" }],
+      skipped: Array.from({ length: 22 }, (_, i) => ({ documentId: i + 1, message: `pulado ${i + 1};` })),
+      failed: Array.from({ length: 21 }, (_, i) => ({ documentId: i + 101, errorSummary: `falha ${i + 1};` })),
     });
     h.render(ProjectDetail, props());
     await tick();
@@ -356,11 +359,15 @@ describe("ProjectDetail: Processar (US7, FR-030, FR-034, FR-035, SC-010)", () =>
     await tick();
     expect(api.enqueueProject).toHaveBeenCalledWith(1);
     const text = h.target.textContent!.replace(/\s+/g, " ");
-    expect(text).toContain("2 enfileirados; 7 ignorados pela API; 1 com falha");
-    expect(text).toContain("pulado 1");
-    expect(text).not.toContain("pulado 6"); // regra de "muitos": só os 5 primeiros [PROPOSTA]
-    expect(text).toContain("e mais 2");
-    expect(text).toContain("fila indisponível");
+    expect(text).toContain("2 enfileirados; 22 ignorados pela API; 21 com falha");
+    // FR-042: as 20 primeiras mensagens de cada lista e "e mais N" para o resto.
+    expect(text).toContain("pulado 1;");
+    expect(text).toContain("pulado 20;");
+    expect(text).not.toContain("pulado 21;");
+    expect(text).toContain("e mais 2.");
+    expect(text).toContain("falha 20;");
+    expect(text).not.toContain("falha 21;");
+    expect(text).toContain("e mais 1.");
     expect(api.getProjectTree).toHaveBeenCalledTimes(2);
   });
 
@@ -407,7 +414,9 @@ describe("ProjectDetail: Processar (US7, FR-030, FR-034, FR-035, SC-010)", () =>
     h.target.querySelector<HTMLButtonElement>('.file-tree [role="group"] button')!.click();
     await tick();
     expect(api.enqueueDocument).toHaveBeenCalledWith(9);
-    expect(h.target.textContent).toContain("Status do job: pending");
+    // FR-034: o status do job aparece com o rótulo em português, nunca com o valor cru da API.
+    expect(h.target.textContent).toContain("Status do job: Na fila");
+    expect(h.target.textContent).not.toContain("pending");
     api.enqueueDocument.mockRejectedValueOnce(apiError(503, "broker_unavailable", "Fila indisponível."));
     h.target.querySelector<HTMLButtonElement>('.file-tree [role="group"] button')!.click();
     await tick();

@@ -44,6 +44,11 @@ describe("describeError (SC-005)", () => {
     expect(describeError(apiError(404, "not_found"), { context: "project" })).toContain("O projeto não existe mais");
     expect(describeError(apiError(404, "no_result"), { context: "markdown" })).toContain("Ainda não há resultado");
     expect(describeError(apiError(403, "path_not_allowed"), { context: "markdown" })).toContain("Arquivo não encontrado");
+    // FR-028: 503 ao ler o Markdown = mensagem da API + orientação de conferir a pasta de dados.
+    expect(describeError(apiError(503, "data_dir_unavailable", "Pasta de dados indisponível."), { context: "markdown" })).toBe(
+      "Pasta de dados indisponível. Confira a pasta de dados na configuração da infraestrutura, em Configurações.",
+    );
+    expect(describeError(apiError(503, "data_dir_unavailable", "Pasta de dados indisponível."))).toBe("Pasta de dados indisponível.");
     expect(describeError(apiError(422, "validation_failed"), { context: "register-copy" })).toContain("ficaram na pasta de dados sem registro");
     expect(describeError(apiError(503, "broker_unavailable"), { context: "enqueue-document" })).toContain("pode ser enfileirado de novo");
     expect(describeError(apiError(403, "origin_not_allowed"))).toContain("O aplicativo não foi aceito pela API.");
