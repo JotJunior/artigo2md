@@ -649,3 +649,54 @@ Notas de ordem: dentro da FASE 2, as tarefas 2.1 e 2.2 (licença e `Channel`) s�
 | Mudanças na `project-api`, no CLI, na interface web e nos testes Python | Qualquer alteração em `src/artigo2md/` e `stack/` | Feature só consome contratos publicados |
 | Outras plataformas além de macOS Apple Silicon | Windows, Linux, Intel | Briefing: app só para macOS |
 | Respostas aos 7 itens `{humano}` | Decidir cancelar operação, persistência de estado, acessibilidade, acabamento, recuperação de pasta, aceite de risco e política de log | Decisão do dono do produto; ficam na FASE 10 até resposta |
+
+## FASE 12 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009).
+
+### 12.1 Status do job exibido em inglês depois de "Processar" num documento `[C]`
+
+Ref: FR-034 / task 7.3 · tipo: `contradicts` · severidade: `CRITICAL`
+
+FR-034 (`spec.md`, linha 293) manda apresentar em português o resultado de "Processar", inclusive, no documento, o status do job devolvido; FR-031 (linha 318) e o Princípio III de `docs/constitution.md` ("Mensagens ao Usuário em Português") pedem o texto visível em português. Em `desktop/src/components/ProjectDetail.svelte:240-242` o aviso é montado como `${messages.processDocumentJob}: ${outcome.jobStatus}`, com o valor cru de `Job.status` da API, e o teste `desktop/tests/project-detail.test.ts:410` fixa o texto "Status do job: pending". O rótulo em português já existe em `desktop/src/lib/project-status.ts:16-34` (`statusDisplay`) e é usado na árvore e no visualizador, mas não neste aviso. A severidade `CRITICAL` vem da regra de escalada por princípio MUST (Princípio III); o efeito observável é uma palavra em inglês dentro do aviso.
+
+- [ ] 12.1.1 Corrigir `desktop/src/components/ProjectDetail.svelte` conforme FR-034: mostrar o rótulo em português do status do job (por `statusDisplay`) e ajustar a asserção de `desktop/tests/project-detail.test.ts:410`
+
+<!-- converge-key: e4c797178ced -->
+
+### 12.2 Limite de itens de `skipped` e `failed` é 5 no código e 20 em FR-042 `[A]`
+
+Ref: FR-042 / task 7.3 · tipo: `contradicts` · severidade: `MEDIUM`
+
+FR-042 (`spec.md`, linha 304) manda mostrar a contagem total e as 20 primeiras mensagens, seguidas de "e mais N", quando `skipped` ou `failed` têm mais de 20 itens; `plan.md` (linha 261) e a tarefa 3.3.2 repetem o limite de 20. O código usa `LIST_LIMIT = 5` em `desktop/src/components/ProjectDetail.svelte:44` (aplicado nas linhas 306-309 e 314-319) e o teste `desktop/tests/project-detail.test.ts:361-362` fixa o corte em 5 ("e mais 2" com 7 itens). A evidência da tarefa 7.3.3 registra "limite de 5 itens [PROPOSTA]", mas a spec continua com 20. O `plan.md` situa a regra no `OperationReport`; no código ela está em `ProjectDetail`.
+
+- [ ] 12.2.1 Corrigir `desktop/src/components/ProjectDetail.svelte` conforme FR-042 (limite de 20) e o teste correspondente; se o operador preferir manter 5, a mudança é na spec (skill `reconcile-docs`), não nesta tarefa
+
+<!-- converge-key: f96dfb6512c7 -->
+
+### 12.3 503 `data_dir_unavailable` ao abrir o Markdown sem a orientação de conferir "Configurações" `[A]`
+
+Ref: FR-028 / task 8.2 · tipo: `partial` · severidade: `MEDIUM`
+
+FR-028 (`spec.md`, linha 287) e o cenário US4-8 (linha 155) mandam apresentar o 503 `data_dir_unavailable` com a mensagem da API mais a orientação de conferir a pasta de dados em "Configurações". `describeError`, em `desktop/src/lib/api-errors.ts:51-68`, não tem caso para `data_dir_unavailable`: o código cai no `default` e devolve só a `message` da API. O `Viewer` mostra esse texto (`desktop/src/components/Viewer.svelte:86-89`) e o teste `desktop/tests/viewer-project.test.ts:136` espera só a mensagem. O 403 `path_not_allowed` da mesma regra está implementado (`api-errors.ts:54-55`); falta só o acréscimo do 503.
+
+- [ ] 12.3.1 Implementar em `desktop/src/lib/api-errors.ts`, conforme FR-028, o acréscimo da orientação de conferir a pasta de dados em "Configurações" para `data_dir_unavailable` no contexto `markdown` (texto em `desktop/src/lib/messages.ts`), com teste vitest
+
+<!-- converge-key: 1034d6e74417 -->
+
+### 12.4 Documento `rejected` numa fonte copiada não gera o aviso de cópia sem registro `[A]`
+
+Ref: FR-016 / task 4.4 · tipo: `partial` · severidade: `MEDIUM`
+
+FR-016 (`spec.md`, linha 270) manda informar que as cópias ficaram na pasta de dados sem registro quando a API recusa o registro, e o edge case "Pasta de dados configurada diferente da usada pela stack" (linha 227) inclui o documento `rejected` entre esses casos. Em `desktop/src-tauri/src/add_commands.rs`, `copied_unregistered` só é ligado no erro de um lote (linha 153) e no cancelamento (linhas 233 e 252); quando o lote é aceito com documentos em `rejected`, `absorb` (linhas 79-88) só preenche a lista e o ramo `Ok` (linhas 141-149) não liga a marca. Como `desktop/src/components/OperationReport.svelte:73` mostra o aviso só com `copiedUnregistered`, a cópia de um documento recusado fica na pasta de dados sem o aviso; a lista "recusados pela API", com a mensagem recebida, aparece (linhas 51-58 do mesmo componente).
+
+- [ ] 12.4.1 Implementar em `desktop/src-tauri/src/add_commands.rs`, conforme FR-016: no modo `copied`, ligar `copied_unregistered` quando a resposta traz documentos em `rejected`, com teste Rust
+
+<!-- converge-key: 1634ae1ee395 -->
