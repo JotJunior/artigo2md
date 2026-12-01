@@ -97,7 +97,7 @@ fica em `migrator.py`. Os arquivos `.sql` entram no wheel (hatch empacota `src/a
 | Tabelas, colunas, índices, gatilhos (PostgreSQL) | snake_case, inglês | `CHECK`, FKs, índices únicos, gatilhos | `src/artigo2md/store/migrations/*.sql` |
 | Valores enumerados (status, kind, mode, event_type) | snake_case, inglês | `CHECK (... IN (...))` + validação prévia na camada | `0001_initial.sql` e constantes em `store/models.py` (teste confere igualdade) |
 | Registros Python (dataclasses) | snake_case | tipos + validação de faixa antes do SQL | `src/artigo2md/store/models.py` |
-| Métricas de qualidade | mesmos 6 nomes de `router.Quality` | teste de igualdade de campos | `src/artigo2md/router.py:22-29` |
+| Métricas de qualidade | mesmos 6 nomes de `router.Quality` | teste de igualdade de campos | `src/artigo2md/router.py:23-30` |
 | Variáveis de ambiente | UPPER_SNAKE | `DbSettings.from_env` | `stack/.env.example` + `ARTIGO2MD_POSTGRES_HOST` (nova) |
 
 **Mapper layer (DB ↔ registro)**: `store/repository.py`, funções privadas `_row_to_<entity>`; sem ORM (asyncpg

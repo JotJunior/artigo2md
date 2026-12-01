@@ -282,6 +282,28 @@ def test_error_classification(exc, code):
     assert classify_error(exc)[0] == code
 
 
+def test_empty_markdown_failure_ends_as_a_failed_job_without_writing_a_file(tmp_path):
+    """Markdown vazio de todos os motores chega do conversor como `ConversionError` (ver `tests/test_worker.py`)."""
+    reason = "Nenhum motor conseguiu converter artigo.pdf. docling+ocr+cpu: não devolveu nenhum texto"
+    rig = Rig(tmp_path, converter=FakeConverter([ConversionError(reason, "error")] * 2), max_attempts=2,
+              retry_delay=1.0)
+    body = rig.submit()
+    rig.ready()
+    rig.drain()
+    rig.clock.advance(1.0)
+    rig.drain()
+    errors = [e for e in events(rig.broker) if e["type"] == "error"]
+    assert [(e["code"], e["attempt"], e["retryable"]) for e in errors] == [
+        ("conversion_failed", 1, True), ("conversion_failed", 2, False)]
+    assert all(e["reason"] == reason for e in errors)
+    assert not any(e["type"] == "result" for e in events(rig.broker))
+    dead = rig.broker.peek(topology.QUEUE_DEAD)
+    assert len(dead) == 1 and dead[0].properties.headers["x-artigo2md-code"] == "conversion_failed"
+    assert json.loads(dead[0].body) == {**json.loads(body), "attempt": 2}
+    assert rig._unacked() == 0 and rig.broker.depth(topology.QUEUE_JOBS) == 0  # nada preso nem reentregue
+    assert list(rig.settings.data_dir.rglob("*.md")) == []
+
+
 def test_conversion_timeout_reason_names_the_job_and_the_limit(tmp_path):
     rig = Rig(tmp_path, converter=FakeConverter([ConversionTimeout(7)]), conversion_timeout=7.0)
     rig.submit()

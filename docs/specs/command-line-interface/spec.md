@@ -61,7 +61,7 @@ Pelo comando artigo2md, a pessoa converte arquivos ou pastas de PDFs em Markdown
 - **FR-004**: O convert grava um arquivo Markdown por PDF na pasta de saída, que por padrão é a pasta markdown do diretório atual. (fonte: `src/artigo2md/cli.py:145`)
 - **FR-005**: O convert pula o PDF cujo Markdown já existe, salvo com a opção --overwrite; pular não é erro, e o convert termina com código 0 mesmo quando todos são pulados (informado pelo operador). (fonte: `src/artigo2md/cli.py:68`)
 - **FR-006**: A opção --engine escolhe entre auto, docling, pymupdf, mineru e markitdown, com auto como padrão. (fonte: `src/artigo2md/cli.py:146`)
-- **FR-007**: A opção --report grava também um relatório JSON por arquivo convertido, com a origem, o motor usado, a análise do PDF e as tentativas, sem o Markdown. (fonte: `src/artigo2md/cli.py:80`) (fonte: `src/artigo2md/router.py:48`)
+- **FR-007**: A opção --report grava também um relatório JSON por arquivo convertido, com a origem, o motor usado, a análise do PDF e as tentativas, sem o Markdown. (fonte: `src/artigo2md/cli.py:80`) (fonte: `src/artigo2md/router.py:49`)
 - **FR-008**: A falha em um PDF não interrompe os demais; ao final o convert mostra a contagem de sucessos e erros e termina com código 1 se houve falha. (fonte: `src/artigo2md/cli.py:74`)
 - **FR-009**: O subcomando serve sobe a interface web, por padrão no host 127.0.0.1 e na porta 8777. (fonte: `src/artigo2md/cli.py:152`)
 - **FR-010**: Se a porta já está em uso, o serve avisa, sugere outra porta e termina com código 1. (fonte: `src/artigo2md/cli.py:99`)

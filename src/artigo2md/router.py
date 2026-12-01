@@ -13,6 +13,7 @@ from .pdfscan import Analysis, analyze
 ENGINES = ("auto", "docling", "pymupdf", "mineru", "markitdown")
 ACCEPT_SCORE = 65.0
 FORMULA_HEAVY = 12
+EMPTY_OUTPUT = "O motor não devolveu nenhum texto."
 
 # Linha separadora de tabela Markdown: tem "|", tem "---" e só contém | - : e espaços.
 # Exigir o "|" evita contar uma linha horizontal "---" como tabela.
@@ -59,6 +60,11 @@ def count_markdown_tables(md: str) -> int:
     return len(TABLE_SEPARATOR.findall(md)) + len(HTML_TABLE.findall(md))
 
 
+def is_empty(markdown: str) -> bool:
+    """Markdown vazio ou só com espaços em branco: o motor não extraiu nada."""
+    return not markdown.strip()
+
+
 def evaluate(analysis: Analysis, out: engines.EngineOutput) -> Quality:
     tables = out.tables if out.tables is not None else count_markdown_tables(out.markdown)
     expected = analysis.table_hints
@@ -75,6 +81,11 @@ def evaluate(analysis: Analysis, out: engines.EngineOutput) -> Quality:
         score -= 20
         issues.append("Saída tem menos da metade do texto nativo do PDF.")
     score = max(0.0, min(100.0, score))
+    if is_empty(out.markdown):
+        # Saída sem texto é falha, qualquer que seja a nota das outras regras: sem isso, um PDF
+        # escaneado sem indício de tabela ficaria com 65 e seria aceito com Markdown de 0 bytes.
+        score = 0.0
+        issues.insert(0, EMPTY_OUTPUT)
     return Quality(
         score=score,
         accepted=score >= ACCEPT_SCORE,
@@ -139,14 +150,18 @@ def convert(
             continue
         quality = evaluate(analysis, out)
         attempts.append(Attempt(out.engine, round(time.monotonic() - start, 1), quality))
-        if best is None or quality.score > best[0]:
+        # Saída vazia nunca é a melhor, nem quando empata em nota com uma saída que tem texto.
+        if not is_empty(out.markdown) and (best is None or quality.score > best[0]):
             best = (quality.score, out)
         if quality.accepted:
             break
         say(f"{name} não passou na avaliação ({quality.score:.0f}/100); tentando outro motor")
 
     if best is None:
-        errors = "; ".join(f"{a.engine}: {a.error}" for a in attempts)
+        # Aqui, tentativa com nota (sem erro) só pode ser a de um motor que devolveu Markdown vazio.
+        errors = "; ".join(
+            f"{a.engine}: {a.error if a.quality is None else 'não devolveu nenhum texto'}" for a in attempts
+        )
         raise RuntimeError(f"Nenhum motor conseguiu converter {path.name}. {errors}")
     return ConversionResult(
         source=str(path),

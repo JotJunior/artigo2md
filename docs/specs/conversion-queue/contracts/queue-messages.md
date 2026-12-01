@@ -110,7 +110,7 @@ para o log.
 | `pdf_not_found` | definitiva | `pdf_path` relativo, inexistente ou não é arquivo regular |
 | `invalid_pdf` | definitiva | `InvalidPdfError` (senha, formato, ilegível) |
 | `worker_crashed` | passageira | processo de conversão morreu (possível falta de memória) |
-| `conversion_failed` | passageira | todos os motores falharam (`RuntimeError` do roteador) ou outra exceção |
+| `conversion_failed` | passageira | todos os motores falharam ou nenhum devolveu texto (`RuntimeError` do roteador), ou outra exceção |
 | `write_failed` | passageira | erro de E/S temporário ao gravar (disco cheio, permissão) |
 | `conversion_timeout` | passageira | a conversão excedeu `--conversion-timeout` (o filho foi encerrado; mesmo tratamento de retry) |
 

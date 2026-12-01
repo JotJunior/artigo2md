@@ -31,6 +31,12 @@ Cenários que validam a implementação do plano. Todos rodam com `uv run pytest
 2. Converter a fixture de artigo.
 3. **Expected**: a conversão falha com uma mensagem que reúne o erro de cada tentativa.
 
+## Scenario 5b: Markdown vazio é falha (FR-018, error case)
+
+1. Fazer um motor devolver Markdown vazio e o seguinte devolver texto; depois, fazer todos devolverem Markdown vazio.
+2. Converter a fixture nos dois casos.
+3. **Expected**: no primeiro caso o resultado é o do motor que devolveu texto; no segundo a conversão falha com a mensagem que lista cada motor como "não devolveu nenhum texto".
+
 ## Scenario 6: OCR ligado e avisos de progresso (FR-014, FR-015)
 
 1. Com o adaptador do Docling simulado, converter a fixture de página em branco e a fixture de artigo, passando uma função de aviso.

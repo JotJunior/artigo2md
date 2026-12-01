@@ -174,7 +174,7 @@ ver Decision 8). Motores de tentativas e resultados são texto livre (FR-005).
 
 ## Decision 7: Representação de `Quality`
 
-**Decision** [PROPOSTA]: seis colunas tipadas, espelho de `router.Quality` (`src/artigo2md/router.py:22-29`):
+**Decision** [PROPOSTA]: seis colunas tipadas, espelho de `router.Quality` (`src/artigo2md/router.py:23-30`):
 `score double precision`, `accepted boolean`, `tables_found integer`, `tables_expected integer`,
 `chars_per_page double precision`, `issues text[]`. Tipos Python devolvidos: `float`, `bool`, `int`, `list`
 (S06: `double precision` → `float`, `bool` → `bool`, `integer` → `int`, `anyarray` → `list`). Arrays preservam a

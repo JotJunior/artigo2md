@@ -192,3 +192,125 @@ def test_convert_reports_rejected_result_before_trying_the_next_engine(fake_docl
         "Convertendo com markitdown",
     ]
     assert [attempt.engine for attempt in result.attempts] == ["docling", "markitdown"]
+
+
+# ── Markdown vazio é falha (sessão manual de 2026-11-30) ─────────────────────
+# Um PDF escaneado terminou "convertido" com nota 65 e um Markdown de 0 bytes.
+EMPTY_DETAIL = "não devolveu nenhum texto"
+
+
+@pytest.fixture
+def scripted_engines(monkeypatch):
+    """Troca os motores por saídas fixas: {motor: Markdown devolvido, ou exceção a levantar}."""
+    calls: list[str] = []
+
+    def _script(outputs: dict, mineru: bool = False) -> list[str]:
+        def _run(name, _path, _analysis):
+            calls.append(name)
+            output = outputs[name]
+            if isinstance(output, Exception):
+                raise output
+            return engines.EngineOutput(name, output, tables=0)
+
+        monkeypatch.setattr(engines, "mineru_available", lambda: mineru)
+        monkeypatch.setattr(engines, "pymupdf_available", lambda: False)
+        monkeypatch.setattr(router, "_run", _run)
+        return calls
+
+    return _script
+
+
+@pytest.mark.parametrize("markdown", ["", " \n\t\n  "])
+def test_evaluate_rejects_empty_or_whitespace_only_markdown(markdown):
+    scanned = Analysis(pages=1, scanned_pages=1)  # sem texto nativo nem indício de tabela: só a regra da densidade
+    quality = router.evaluate(scanned, engines.EngineOutput("docling+ocr+cpu", markdown, tables=0))
+
+    assert not quality.accepted
+    assert quality.score == 0.0
+    assert quality.issues == [
+        "O motor não devolveu nenhum texto.",
+        "Markdown muito curto para a quantidade de páginas.",
+    ]
+
+
+def test_evaluate_still_accepts_short_markdown_that_has_text():
+    scanned = Analysis(pages=1, scanned_pages=1)
+    quality = router.evaluate(scanned, engines.EngineOutput("docling+ocr+cpu", "a", tables=0))
+
+    assert quality.score == 65.0 and quality.accepted  # igual a antes: curto, mas com texto
+    assert quality.issues == ["Markdown muito curto para a quantidade de páginas."]
+
+
+def test_convert_still_returns_short_markdown_that_has_text(scripted_engines, blank_pdf):
+    calls = scripted_engines({"docling": "Resumo."})
+
+    result = router.convert(blank_pdf)
+
+    assert result.markdown == "Resumo." and result.engine == "docling"
+    assert calls == ["docling"]
+    assert result.attempts[0].quality.score == 65.0 and result.attempts[0].quality.accepted
+
+
+@pytest.mark.parametrize("markdown", ["", "\n \n"])
+def test_convert_tries_the_next_engine_after_an_empty_output(scripted_engines, blank_pdf, markdown):
+    # PDF escaneado com o MinerU disponível: o plano é Docling e depois MinerU.
+    calls = scripted_engines({"docling": markdown, "mineru": "texto " * 400}, mineru=True)
+    messages: list[str] = []
+
+    result = router.convert(blank_pdf, progress=messages.append)
+
+    assert calls == ["docling", "mineru"]
+    assert result.engine == "mineru" and result.markdown == "texto " * 400
+    empty = result.attempts[0]
+    assert empty.engine == "docling" and empty.error is None
+    assert empty.quality.score == 0.0 and not empty.quality.accepted
+    assert "docling não passou na avaliação (0/100); tentando outro motor" in messages
+
+
+@pytest.mark.parametrize("order", ["empty_first", "empty_last"])
+def test_empty_output_never_beats_one_with_text_even_at_the_same_score(scripted_engines, article_pdf, order):
+    # No artigo, um texto curto e sem tabela perde 45 + 35 + 20 e fica com 0, a mesma nota da saída vazia.
+    weak = "a" * 50
+    empty_engine, weak_engine = ("docling", "markitdown") if order == "empty_first" else ("markitdown", "docling")
+    calls = scripted_engines({empty_engine: "", weak_engine: weak})
+
+    result = router.convert(article_pdf)
+
+    assert calls == ["docling", "markitdown"]
+    assert [attempt.quality.score for attempt in result.attempts] == [0.0, 0.0]
+    assert result.engine == weak_engine and result.markdown == weak
+
+
+def test_convert_fails_when_every_engine_returns_empty_markdown(scripted_engines, article_pdf):
+    calls = scripted_engines({"docling": "", "markitdown": "  \n"})
+
+    with pytest.raises(RuntimeError) as info:
+        router.convert(article_pdf)
+
+    assert calls == ["docling", "markitdown"]
+    assert str(info.value) == (
+        "Nenhum motor conseguiu converter artigo.pdf. "
+        f"docling: {EMPTY_DETAIL}; markitdown: {EMPTY_DETAIL}"
+    )
+
+
+def test_convert_failure_lists_engine_errors_next_to_empty_outputs(scripted_engines, article_pdf):
+    scripted_engines({"docling": RuntimeError("docling quebrou"), "markitdown": ""})
+
+    with pytest.raises(RuntimeError) as info:
+        router.convert(article_pdf)
+
+    assert str(info.value) == (
+        f"Nenhum motor conseguiu converter artigo.pdf. docling: docling quebrou; markitdown: {EMPTY_DETAIL}"
+    )
+
+
+def test_scanned_pdf_with_empty_ocr_output_fails_instead_of_succeeding(monkeypatch, blank_pdf):
+    """O caso da sessão manual: Docling com OCR devolveu 0 bytes num PDF escaneado e a nota foi 65."""
+    monkeypatch.setattr(engines, "mineru_available", lambda: False)
+    monkeypatch.setattr(engines, "run_docling", lambda _path, ocr=False: engines.EngineOutput("docling+ocr+cpu", ""))
+
+    with pytest.raises(RuntimeError) as info:
+        router.convert(blank_pdf)
+
+    assert str(info.value) == f"Nenhum motor conseguiu converter branco.pdf. docling+ocr+cpu: {EMPTY_DETAIL}"
