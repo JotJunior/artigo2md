@@ -1,4 +1,5 @@
 <script lang="ts">
+  import logoUrl from "../assets/logo.png";
   import { messages, summaryAriaLabel, summaryText } from "../lib/messages";
   import { sidebarKeyWidth } from "../lib/tree-nav";
   import { SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, type Summary, type View } from "../lib/types";
@@ -62,16 +63,23 @@
   aria-label={messages.sidebarLabel}
   style:width={collapsed ? undefined : `${shownWidth}px`}
 >
-  <button
-    type="button"
-    class="sidebar-toggle"
-    aria-label={collapsed ? messages.expandSidebar : messages.collapseSidebar}
-    aria-expanded={!collapsed}
-    title={collapsed ? messages.expandSidebar : messages.collapseSidebar}
-    onclick={onToggle}
-  >
-    <span aria-hidden="true">{collapsed ? "»" : "«"}</span>
-  </button>
+  <div class="sidebar-top">
+    <!-- Com o nome ao lado a logo é decorativa; recolhida, ela é a única marca e leva o nome no `alt`. -->
+    <span class="sidebar-brand">
+      <img class="sidebar-logo" src={logoUrl} alt={collapsed ? messages.appName : ""} width="28" height="28" />
+      {#if !collapsed}<span class="sidebar-brand-name">{messages.appName}</span>{/if}
+    </span>
+    <button
+      type="button"
+      class="sidebar-toggle"
+      aria-label={collapsed ? messages.expandSidebar : messages.collapseSidebar}
+      aria-expanded={!collapsed}
+      title={collapsed ? messages.expandSidebar : messages.collapseSidebar}
+      onclick={onToggle}
+    >
+      <span aria-hidden="true">{collapsed ? "»" : "«"}</span>
+    </button>
+  </div>
 
   {#if collapsed}
     <!-- Recolhida, o indicador continua visível e operável (FR-025: visível em qualquer tela). -->
