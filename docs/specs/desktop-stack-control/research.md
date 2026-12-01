@@ -60,6 +60,19 @@ passa `--context <em uso>` explicitamente, para que o diagnóstico e as operaç�
 "Docker Compose disponível" = `docker --context <em uso> compose version` com saída 0 (observado:
 "Docker Compose version v5.6.1"; o `up.sh` usa a mesma verificação, `stack/up.sh:161`, `docker compose version`).
 
+**Nota de 2026-11-30 (resultado do converge, tarefa 15.1.1; o texto acima não foi reescrito)**: o diagnóstico tem uma
+sexta classificação geral, `dockerUntrusted` (`desktop/src-tauri/src/stack/runtime.rs:97-100`), avaliada antes das
+outras: vale quando nenhum `docker` foi aceito pela regra de confiança do executável e ao menos um foi encontrado e
+recusado por ela (`runtime.rs:150,302-303`; Decision 3). Sem `docker` aceito o app não lista contextos nem consulta
+daemon algum (`runtime.rs:234-237,252-269`), então os sinais 2 e 3 não existem: cada runtime sai só como "instalado,
+parado" ou "não instalado" pelo sinal 1, e `inUse` e `dockerPath` ficam nulos (`runtime.rs:293-297,335-338`). Dizer
+"parado" mandaria a pessoa abrir um Docker que pode já estar aberto (`runtime.rs:97-99`); por isso a interface mostra
+uma mensagem própria (`desktop/src/lib/messages.ts:680-681`) e, nesse diagnóstico, não mostra a lista por runtime nem
+os botões do guia (`desktop/src/components/InfraPanel.svelte:105-128`). Texto da mensagem: "O Docker foi encontrado neste Mac, mas o artigo2md não pode usá-lo: o programa do Docker pertence a outra conta de usuário ou pode ser alterado por outras contas. Por segurança, o app só executa programas da sua conta ou do sistema. Peça a quem administra este Mac para reinstalar o Docker pela sua conta e depois clique em “Verificar novamente”."
+As ações de subir e de parar a infraestrutura ficam bloqueadas, como em todo diagnóstico diferente de `ready`: os
+botões ficam desabilitados (`InfraPanel.svelte:37,42-43`) e o núcleo recusa com `dockerNotReady`
+(`desktop/src-tauri/src/stack/lifecycle.rs:110-133`).
+
 **Rationale**: só usa comportamento observado ou documentado. `docker desktop status`, `orb status` e
 `colima status` não têm códigos de saída documentados (não encontrados nas páginas consultadas),
 por isso não são a fonte do estado; o estado "instalado e parado" é inferido de "instalado" e
@@ -85,6 +98,37 @@ stdin nulo, tempo máximo de 5 s e só a última linha da saída, validada como 
 `docker` e do `uv` resolvidos, para que utilitários do sistema usados pelo `up.sh` (`nc` em
 `/usr/bin/nc`, observado: `which nc`; `stack/up.sh:217,232`, `nc -z` e `command -v nc`) não sejam substituídos por versões de
 diretórios graváveis pelo usuário (gate de segurança, `plan.md` M6).
+
+**Nota de 2026-11-30 (resultado do converge, tarefa 15.1.1; o texto acima não foi reescrito)**: a resolução também
+guarda o executável encontrado e recusado. Para cada executável, `resolve_tool_detailed` devolve o caminho aceito ou,
+sem nenhum aceito, o primeiro encontrado e recusado pela regra M6 (`desktop/src-tauri/src/stack/locate.rs:118-169`):
+arquivo regular que a conta consegue executar, mas que não pertence ao uid corrente nem a root ou que aceita escrita de
+grupo ou de outros (`locate.rs:84-95,108-116`). A recusa do `docker` e a do `uv` seguem adiante, em
+`Located.docker_rejected` e `Located.uv_rejected`, preenchidos apenas quando nenhum executável daquele programa foi
+aceito (`locate.rs:189-191,233-243`). O `docker` recusado vira o diagnóstico `dockerUntrusted` (Decision 2); o `uv`
+recusado vira o estado `uvUntrusted` da pasta do repositório (`desktop/src-tauri/src/stack/repo.rs:161-166`), com
+mensagem própria na seção "Pasta do repositório" do painel (`desktop/src/lib/messages.ts:638`;
+`desktop/src/components/InfraPanel.svelte:133`) e com "Iniciar infraestrutura" e "Iniciar workers" desabilitados
+(`InfraPanel.svelte:38`). Texto da mensagem: "O programa uv foi encontrado neste Mac, mas o artigo2md não pode usá-lo: ele pertence a outra conta de usuário ou pode ser alterado por outras contas. Por segurança, o app só executa programas da sua conta ou do sistema. Peça a quem administra este Mac para reinstalar o uv pela sua conta e depois clique em “Verificar novamente”." O caminho recusado não
+entra no retrato do estado nem no `PATH` dos filhos (`locate.rs:196-207`;
+`desktop/src-tauri/src/stack/runtime.rs:335-338`). A recusa do `colima` não é guardada.
+
+**Nota de 2026-11-30 (nova procura sem reiniciar o app; o texto acima não foi reescrito)**: os executáveis deixaram de
+ser resolvidos uma única vez por execução do app. `Locator` (`locate.rs:281`) guarda o resultado e refaz a procura só
+do que ficou sem executável aceito (`locate.rs:390`); o que já foi aceito nunca é procurado de novo. A nova procura
+acontece em "Verificar novamente", para `docker` e `uv`, antes do `Mutex` de verificação
+(`desktop/src-tauri/src/stack/mod.rs:625`), e, com o guia de instalação aberto, a cada diagnóstico do runtime, só para o
+`docker` e numa thread própria (`mod.rs:434`; `locate.rs:350`). Com o guia fechado não há procura periódica. Uma operação
+em andamento guarda os executáveis do início ao fim (`desktop/src-tauri/src/stack/ops.rs:146`). A regra de confiança
+aplicada na nova procura é a mesma. Isso atende ao cenário 6 da US1 e ao FR-003 da `spec.md`; antes, um `docker` ou
+`uv` ausente ou recusado na abertura do app só era reconhecido depois de reabri-lo.
+
+**Decisão de 2026-11-30 (dono do produto, sobre a regra de confiança M6; registrada também em `plan.md`, seção
+Segurança)**: a regra fica como está. Um `docker` ou um `uv` que pertence a outra conta do macOS continua recusado, o
+app explica o motivo na tela e o contorno fica fora do app (trocar o dono da instalação). Aceitar um Docker com
+assinatura válida foi considerado e rejeitado: o app confere só dono e permissão do executável (`locate.rs:84-95`) e
+nenhuma conferência de assinatura existe no app. Estado do código nesta data: a explicação na tela existe para o
+`docker` (mensagem de `dockerUntrusted`, Decision 2) e para o `uv` (mensagem de `uvUntrusted`, acima).
 
 **Rationale**: o PATH de um app aberto pelo Finder não inclui o PATH do shell do usuário; o `up.sh`
 precisa de `docker` e `nc` no PATH (`stack/up.sh:158,232`, `command -v docker` e `command -v nc`). O shell de login resolve o caso comum, e a
@@ -135,6 +179,23 @@ dados: até o `.env` existir, `StackSettings.dataDir` é a proposta usada para c
 espelho de leitura de `ARTIGO2MD_DATA_DIR`, atualizado a partir do `.env` a cada verificação, e
 `pick_data_dir` grava primeiro no `.env` e depois no espelho. Portas não têm cópia. Validação de porta antes de gravar: inteiro de 1 a 65535 (mesma regra de `stack/up.sh:130-138`, `PORT_VARS`).
 O endereço de publicação não é configurável (`stack/.env.example:17`).
+
+**Nota de 2026-11-30 (resultado do converge, tarefa 15.2.1; o texto acima não foi reescrito)**: a regra do arquivo
+existente ganhou uma exceção. `ensure` (`desktop/src-tauri/src/stack/env_file.rs:390-419`) completa a chave
+`ARTIGO2MD_DATA_DIR` num `stack/.env` existente em que ela está ausente ou vazia, com a pasta de dados das
+configurações (`StackSettings.dataDir`), e devolve `EnsureOutcome::Completed` (`env_file.rs:324-325,421-441`). A chave
+ausente entra no fim do arquivo e a chave vazia é preenchida na própria linha; as demais linhas, inclusive comentários
+e credenciais, ficam byte a byte iguais (`env_file.rs:493-536`; teste
+`ensure_completes_a_missing_or_empty_data_dir_and_touches_nothing_else`). Um valor já presente nunca é trocado por
+`ensure` (teste `ensure_keeps_a_data_dir_already_written_in_the_env`), e um `.env` ilegível, que é link, de outro dono
+ou com erro de sintaxe fica intocado e é relatado depois pela validação (`env_file.rs:421-426`). `ensure` é chamada em
+três pontos: na conferência da etapa "imagens da infraestrutura" (`desktop/src-tauri/src/stack/mod.rs:398`), em
+`start_stack` (`desktop/src-tauri/src/stack/lifecycle.rs:248`) e em `prepare_images`
+(`desktop/src-tauri/src/stack/images.rs:337`). Motivo anotado no código: ao apontar outra cópia do repositório depois
+de a pasta de dados já ter sido escolhida, a subida falhava com `invalidParams` (sessão manual de 2026-11-28,
+`env_file.rs:393-395`). A regra única da pasta de dados ganha este complemento: depois de o `.env` existir,
+`StackSettings.dataDir` é espelho de leitura enquanto a chave tem valor e é a origem do valor quando a chave está
+ausente ou vazia.
 
 Leitura do `.env` pelo app segue as regras do parser do `up.sh` (`stack/up.sh:52-92`: sem `eval`,
 remove `export `, aspas externas, ignora chaves fora de `[A-Za-z0-9_]`). As credenciais lidas ficam
@@ -330,6 +391,14 @@ nenhum = "parado", `composeMissing`/`ambiguous` = "com problema"; pool — `runn
 `starting`/`stopping` = "iniciando", `stopped` = "parado", `crashed` = "com problema". Indicador
 resumido (FR-025): "saudável" quando runtime, os três serviços e o pool estão saudáveis; "parada" quando
 os três serviços estão parados; "parcial" em qualquer outro caso.
+
+**Nota de 2026-11-30 (resultado do converge, tarefa 15.1.1; o texto acima não foi reescrito)**: o mapeamento acima não
+cita o diagnóstico `dockerUntrusted` (Decision 2). Com ele o runtime não está `ready`, não há ambiente Docker para a
+rodada (`desktop/src-tauri/src/stack/runtime.rs:124-129,356-365`) e Postgres, RabbitMQ e API aparecem "parado" sem
+sondagem (`desktop/src-tauri/src/stack/health.rs:300-328`), como nos outros casos de Docker indisponível; com os três
+parados, o indicador resumido fica "parada" (`desktop/src-tauri/src/stack/mod.rs:78-85`). Na seção do Docker do
+painel, o problema aparece pela mensagem do diagnóstico, sem a lista por runtime
+(`desktop/src/components/InfraPanel.svelte:104-117`).
 
 **Rationale**: mesmo critério do `doctor` (FR-026) sem importar Python; as conexões saem do processo
 Rust, então a CSP da webview não muda.

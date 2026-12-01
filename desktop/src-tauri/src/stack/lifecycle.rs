@@ -236,7 +236,7 @@ fn describe(outcome: &ExecOutcome, script: &str) -> String {
 }
 
 /// `start_stack`: garante o `.env`, valida o `.env`, confere imagens e só então chama o `up.sh`.
-/// `data_dir` é a pasta de dados de `StackSettings`, usada só para criar o `.env` quando ausente.
+/// `data_dir` (de `StackSettings`) cria o `.env` ou completa `ARTIGO2MD_DATA_DIR` ausente ou vazia.
 pub fn start_stack(
     env: &DockerEnv,
     data_dir: &str,

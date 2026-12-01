@@ -4,8 +4,8 @@
 do desktop-shell (`docs/specs/desktop-shell/contracts/commands.md`; `docs/specs/desktop-shell/plan.md:127-139`):
 nome do comando em snake_case, payload em camelCase via serde, `async` com trabalho bloqueante em
 `spawn_blocking`, erro serializado como `{code, detail: null}` com o detalhe só no registro do app
-(`desktop/src-tauri/src/error.rs:1-2,148-156`, `impl Serialize for AppError`). A interface chama tudo por `desktop/src/lib/api.ts`,
-o único ponto de `invoke()` (`desktop/src/lib/api.ts:1-5,41-47`, `call<T>`). Tipos em `data-model.md`.
+(`desktop/src-tauri/src/error.rs:1-2,208-221`, `impl Serialize for AppError`). A interface chama tudo por `desktop/src/lib/api.ts`,
+o único ponto de `invoke()` (`desktop/src/lib/api.ts:1-5,84-90`, `call<T>`). Tipos em `data-model.md`.
 
 Nenhum comando recebe nem devolve credencial. Nenhum comando abre conexão para fora de `127.0.0.1`.
 
@@ -28,9 +28,12 @@ já estava no ar (start) ou parada (stop) (FR-009). A operação roda em segundo
 aparece em `InfraSnapshot.operation`; o comando retorna ao terminar.
 
 `start_stack` só executa com `runtime.overall == "ready"`, `repo.status == "ok"` e
-`dataDir.status == "ok"`. Ordem: garante o `.env` (cria se ausente, research Decisions 5 e 8) → valida
+`dataDir.status == "ok"`. Ordem: garante o `.env` (cria se ausente; se existe com `ARTIGO2MD_DATA_DIR` ausente ou
+vazia, completa só essa chave com `StackSettings.dataDir`, sem trocar um valor já presente nem tocar nas demais
+linhas; research Decisions 5 e 8) → valida
 o `.env` com as regras do `up.sh` (`invalidParams` com o nome da variável) → confere imagens (sem as
 três, `imagesMissing`, sem chamar o `up.sh`) → `up.sh`.
+[reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/stack/lifecycle.rs:248]
 
 ## start_workers / stop_workers
 
@@ -52,7 +55,8 @@ o comando recusa com `operationInProgress`. Só a instância com o `lifecycle.lo
 **Request**: `{ "confirmed": boolean }`, desserializado como `serde_json::Value` e conferido à mão:
 campo ausente, não booleano ou `false` → `confirmationRequired` (FR-031). O controle real é o diálogo
 nativo do Rust (`plan.md` M16); `confirmed` é só UX. `prepare_images` garante o `.env` antes do
-Compose. **Response (ok)**: `FirstRunStep` final. Antes do primeiro byte, checa espaço em disco
+Compose, com a mesma regra de `start_stack` (cria se ausente; completa `ARTIGO2MD_DATA_DIR` ausente ou vazia)
+[reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/stack/images.rs:337]. **Response (ok)**: `FirstRunStep` final. Antes do primeiro byte, checa espaço em disco
 (FR-033). Progresso em `InfraSnapshot.firstRun`. Saídas de `artigo2md models download`
 (`contracts/models-cli.md`) → `FirstRunStep.failure`: 1 → `reason` do evento `result`; 7 →
 `insufficientDisk`; 2 e 6 → `other`; término sem `result` → `interrupted`.

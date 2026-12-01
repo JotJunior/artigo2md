@@ -17,7 +17,7 @@ Configurações desta feature, em `app_config_dir` ao lado do `settings.json` do
 | repoPath | string \| null | yes | caminho absoluto; `null` = não indicado |
 | workers | integer | yes | ≥ 1; padrão 4 (`src/artigo2md/jobqueue/settings.py:28-34`) |
 | minFreeMemoryMb | integer | yes | ≥ 0; padrão 4822 (mesma fonte) |
-| dataDir | string | yes | caminho absoluto canônico; padrão `~/artigo2md-dados` expandido (research, Decision 6). Proposta até o `.env` existir; depois, espelho de leitura de `ARTIGO2MD_DATA_DIR` (research, Decision 5). Só muda por `pick_data_dir` |
+| dataDir | string | yes | caminho absoluto canônico; padrão `~/artigo2md-dados` expandido (research, Decision 6). Proposta até o `.env` existir; depois, espelho de leitura de `ARTIGO2MD_DATA_DIR` (research, Decision 5). Só muda por `pick_data_dir`. Exceção: num `.env` existente em que `ARTIGO2MD_DATA_DIR` está ausente ou vazia, este valor é gravado nessa chave antes de o arquivo ser usado (research, Decision 5, nota de 2026-11-30) [reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/stack/env_file.rs:396] |
 | guide | GuideProgress \| null | yes | `null` = guia nunca aberto |
 
 Arquivo ausente → padrões sem aviso; inválido → padrões e aviso `reset` (mesmo comportamento de
@@ -48,7 +48,11 @@ todo passo tem `sourceUrl`.
 
 Chaves e padrões de `stack/.env.example:22-39`; regras de `stack/up.sh:49-154` (passos 1 a 3b). O app lê todas as
 chaves, mas só escreve as quatro marcadas como editáveis, e só cria o arquivo quando ele não existe
-(research, Decision 5).
+(research, Decision 5). Num arquivo existente em que `ARTIGO2MD_DATA_DIR` está ausente ou vazia, o app completa só
+essa chave com `StackSettings.dataDir` (acrescenta a linha no fim ou preenche a linha vazia) ao conferir as imagens,
+em `start_stack` e em `prepare_images`; um valor já presente não é trocado e as demais linhas, inclusive as
+credenciais, não mudam (research, Decision 5, nota de 2026-11-30)
+[reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/stack/env_file.rs:423].
 
 | Key | Editável pelo app | Default ao criar | Regra |
 |-----|-------------------|------------------|-------|
@@ -84,7 +88,7 @@ contexto corrente é `default` e há mais de um `running`; ações de stack só 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| status | `"ok"` \| `"notSet"` \| `"missingFolder"` \| `"missingStackFiles"` \| `"missingProjectFiles"` \| `"uvNotFound"` \| `"uvEnvBroken"` \| `"modelsUnsupported"` | primeiro problema encontrado (research, Decision 4). `modelsUnsupported` (FR-016A): `artigo2md models status --json` saiu com 2 (subcomando ausente ou uso inválido), ou o evento não traz `schema_version` ou a versão é desconhecida (`contracts/models-cli.md`); é detectado na verificação dos modelos, não na inspeção de arquivos. A ausência de `--management-panel` no `up.sh` não gera estado: o app nunca usa essa opção |
+| status | `"ok"` \| `"notSet"` \| `"missingFolder"` \| `"missingStackFiles"` \| `"missingProjectFiles"` \| `"uvNotFound"` \| `"uvUntrusted"` \| `"uvEnvBroken"` \| `"modelsUnsupported"` | primeiro problema encontrado (research, Decision 4). `uvUntrusted`: há um `uv` no Mac e a regra de confiança do executável o recusou (research, Decision 3, nota de 2026-11-30); `uvPath` fica `null`. `modelsUnsupported` (FR-016A): `artigo2md models status --json` saiu com 2 (subcomando ausente ou uso inválido), ou o evento não traz `schema_version` ou a versão é desconhecida (`contracts/models-cli.md`); é detectado na verificação dos modelos, não na inspeção de arquivos. A ausência de `--management-panel` no `up.sh` não gera estado: o app nunca usa essa opção |
 | uvPath | string \| null | executável resolvido |
 | missing | string[] | arquivos ausentes (caminhos relativos ao repositório) |
 

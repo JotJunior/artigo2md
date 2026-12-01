@@ -159,7 +159,7 @@ Python, como pede FR-036, num módulo separado que não importa `docling`.
 
 **Mapper layer**: serde no Rust (sem ORM). Tipos de entrada de processos externos (`ModelsEvent`,
 `ComposeProgressLine`, `ApiStatus`) ficam separados dos tipos do IPC, e a conversão é explícita em
-`stack/`. Sem Zod: a interface confia no tipo do comando, como no desktop-shell (`desktop/src/lib/api.ts:41-47`, `call<T>` com `invoke<T>`).
+`stack/`. Sem Zod: a interface confia no tipo do comando, como no desktop-shell (`desktop/src/lib/api.ts:84-90`, `call<T>` com `invoke<T>`).
 
 ## Segurança (gate owasp-security, 2026-11-26)
 
@@ -189,6 +189,15 @@ prevalecem sobre qualquer detalhe divergente de `research.md`.
 | M19 | Baixo — ambiente visível ao mesmo uid | Aceito: as credenciais ficam no ambiente do processo `uv` (visível ao mesmo usuário e a root); FR-011 exige o ambiente; `Secret` zerado ao descartar |
 | M20 | Baixo — travamento da interface | Todo comando externo com tempo máximo e encerramento do grupo; uma verificação por vez; leitura do retrato nunca pega o Mutex de operação; linhas limitadas a 4 KiB |
 | M21 | Baixo — fechar o app travado | Teto de 60 s (SC-005) para o encerramento ao fechar; depois o app sai e registra os PIDs remanescentes; só a instância com o lock resolve órfão |
+
+**Decisão de 2026-11-30 sobre M6 (dono do produto; a linha M6 acima não foi reescrita)**: a regra de confiança do
+executável fica como está. Um `docker` ou um `uv` que pertence a outra conta do macOS continua recusado, o app explica
+o motivo na tela e o contorno fica fora do app (trocar o dono da instalação). Aceitar um Docker com assinatura válida
+foi considerado e rejeitado: o app confere só dono e permissão do executável
+(`desktop/src-tauri/src/stack/locate.rs:84-95`) e nenhuma conferência de assinatura existe no app. O que o código faz
+hoje com o executável recusado está em `research.md`, Decisions 2 e 3 (notas de 2026-11-30): o `docker` recusado vira
+o diagnóstico `dockerUntrusted` e o `uv` recusado vira o estado `uvUntrusted` da pasta do repositório, cada um com
+mensagem própria na tela.
 
 ### Contrato de falha fechada de M8 e resultado aceitável de M2 (security CHK013)
 
