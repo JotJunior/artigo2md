@@ -224,6 +224,16 @@ describe("mensagens em português (9.1.4, FR-038, SC-006)", () => {
     expect(Object.values(serviceStateLabels)).toEqual(["parado", "iniciando", "saudável", "com problema"]);
   });
 
+  it("uv recusado tem mensagem própria, diferente da de uv ausente", () => {
+    const refused = repoMessage({ status: "uvUntrusted", uvPath: null, missing: [] });
+    expect(refused).toBe(
+      "O programa uv foi encontrado neste Mac, mas o artigo2md não pode usá-lo: ele pertence a outra conta de usuário ou pode ser alterado por outras contas. Por segurança, o app só executa programas da sua conta ou do sistema. Peça a quem administra este Mac para reinstalar o uv pela sua conta e depois clique em “Verificar novamente”.",
+    );
+    expect(repoMessage({ status: "uvNotFound", uvPath: null, missing: [] })).toBe(
+      "O programa uv não foi encontrado neste Mac. Instale-o fora do app e verifique de novo.",
+    );
+  });
+
   it("o resultado de uma operação cita serviço, porta, espaço e motivo quando o retrato os traz", () => {
     expect(operationResultMessage(failure("portInUse", { service: "postgres", port: 5432 }))).toContain("5432");
     expect(operationResultMessage(failure("portInUse", { service: "postgres", port: 5432 }))).toContain("Postgres");

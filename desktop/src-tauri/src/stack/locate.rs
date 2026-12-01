@@ -5,11 +5,19 @@
 //! última linha da saída); (2) lista fixa de candidatos. Um caminho só é aceito se for absoluto,
 //! arquivo regular executável, do uid corrente ou de root e sem escrita para grupo/outros.
 //! Nenhum valor do usuário entra nos comandos desta camada.
+//!
+//! O resultado fica guardado no `Locator`. O que já foi aceito nunca é procurado de novo; o que
+//! ficou sem executável aceito (ausente ou recusado) pode ser procurado de novo na mesma execução
+//! do app (spec US1 cenário 6, FR-003): em "Verificar novamente" e, só para o `docker`, a cada
+//! diagnóstico do runtime enquanto o guia de instalação está aberto.
 
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 
 use crate::stack::exec::{self, ExecSpec, Stream};
@@ -30,6 +38,8 @@ pub enum Tool {
 }
 
 impl Tool {
+    pub const ALL: [Tool; 3] = [Tool::Docker, Tool::Uv, Tool::Colima];
+
     pub fn name(self) -> &'static str {
         match self {
             Tool::Docker => "docker",
@@ -177,6 +187,8 @@ pub struct Located {
     pub colima: Option<PathBuf>,
     /// `docker` encontrado e recusado pela regra de confiança; só preenchido com `docker: None`.
     pub docker_rejected: Option<PathBuf>,
+    /// `uv` encontrado e recusado pela regra de confiança; só preenchido com `uv: None`.
+    pub uv_rejected: Option<PathBuf>,
 }
 
 impl Located {
@@ -193,27 +205,202 @@ impl Located {
         }
         dirs
     }
+
+    /// Há um executável aceito para `tool`?
+    pub fn is_resolved(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Docker => self.docker.is_some(),
+            Tool::Uv => self.uv.is_some(),
+            Tool::Colima => self.colima.is_some(),
+        }
+    }
+
+    /// O que está guardado para `tool`, no formato de uma procura (o `colima` recusado não é
+    /// guardado).
+    pub fn resolution_of(&self, tool: Tool) -> Resolution {
+        let (trusted, rejected) = match tool {
+            Tool::Docker => (&self.docker, &self.docker_rejected),
+            Tool::Uv => (&self.uv, &self.uv_rejected),
+            Tool::Colima => (&self.colima, &None),
+        };
+        Resolution {
+            trusted: trusted.clone(),
+            rejected: rejected.clone(),
+        }
+    }
+
+    /// Guarda o resultado de uma procura por `tool`.
+    fn store(&mut self, tool: Tool, found: Resolution) {
+        match tool {
+            Tool::Docker => {
+                self.docker = found.trusted;
+                self.docker_rejected = found.rejected;
+            }
+            Tool::Uv => {
+                self.uv = found.trusted;
+                self.uv_rejected = found.rejected;
+            }
+            Tool::Colima => self.colima = found.trusted,
+        }
+    }
 }
 
-/// Resolve os três executáveis do ambiente real (`/bin/zsh`, `HOME` e uid do processo).
-pub fn locate_all(home: &Path) -> Located {
-    let uid = current_uid();
-    let shell = Path::new(LOGIN_SHELL);
-    let find = |tool: Tool| {
-        resolve_tool_detailed(
-            shell,
-            tool,
-            &candidate_paths(tool, home),
-            uid,
-            SHELL_TIMEOUT,
-        )
-    };
-    let docker = find(Tool::Docker);
-    Located {
-        docker: docker.trusted,
-        uv: find(Tool::Uv).trusted,
-        colima: find(Tool::Colima).trusted,
-        docker_rejected: docker.rejected,
+/// O que uma nova tentativa procura. Só entra o que ainda não tem executável aceito; o `colima`
+/// sem executável vai junto, mas nunca provoca a tentativa sozinho (ele é opcional).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Retry {
+    /// Só o que o diagnóstico do runtime usa (`docker`): rodada periódica com o guia aberto.
+    Runtime,
+    /// `docker` e `uv`: "Verificar novamente".
+    Full,
+}
+
+impl Retry {
+    /// Falta algum executável que esta tentativa procura?
+    fn is_pending(self, located: &Located) -> bool {
+        match self {
+            Retry::Runtime => located.docker.is_none(),
+            Retry::Full => located.docker.is_none() || located.uv.is_none(),
+        }
+    }
+
+    fn covers(self, tool: Tool) -> bool {
+        self == Retry::Full || tool != Tool::Uv
+    }
+}
+
+/// Procura por um executável. A real chama o shell de login; os testes usam uma falsa.
+pub type Resolver = Box<dyn Fn(Tool) -> Resolution + Send + Sync>;
+
+/// Guarda os executáveis resolvidos e refaz a procura do que ficou sem executável aceito.
+///
+/// Quem lê recebe um `Arc<Located>` imutável: uma operação que o guardou no início continua com os
+/// mesmos caminhos até o fim, mesmo que uma nova tentativa troque o valor guardado. A leitura só
+/// pega o `Mutex` do valor, que nunca fica preso durante uma procura; as procuras (cada uma inicia
+/// um processo e pode levar até `SHELL_TIMEOUT` por executável) correm uma por vez em `resolving`.
+pub struct Locator {
+    resolver: Resolver,
+    current: Mutex<Option<Arc<Located>>>,
+    resolving: Mutex<()>,
+    background: AtomicBool,
+}
+
+impl Locator {
+    /// Ambiente real: `/bin/zsh`, a lista fixa de candidatos a partir de `home` e o uid do processo.
+    pub fn system(home: PathBuf) -> Self {
+        Self::with_resolver(Box::new(move |tool| {
+            resolve_tool_detailed(
+                Path::new(LOGIN_SHELL),
+                tool,
+                &candidate_paths(tool, &home),
+                current_uid(),
+                SHELL_TIMEOUT,
+            )
+        }))
+    }
+
+    pub fn with_resolver(resolver: Resolver) -> Self {
+        Self {
+            resolver,
+            current: Mutex::new(None),
+            resolving: Mutex::new(()),
+            background: AtomicBool::new(false),
+        }
+    }
+
+    /// Executáveis já resolvidos e fixos: uma nova tentativa encontra sempre o mesmo, sem iniciar
+    /// processo (testes com `docker` e `uv` falsos).
+    pub fn fixed(located: Located) -> Self {
+        let answers = located.clone();
+        let locator = Self::with_resolver(Box::new(move |tool| answers.resolution_of(tool)));
+        *locator.slot() = Some(Arc::new(located));
+        locator
+    }
+
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<Arc<Located>>> {
+        self.current.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn peek(&self) -> Option<Arc<Located>> {
+        self.slot().clone()
+    }
+
+    /// Valor guardado. Só a primeira chamada procura os três executáveis (e quem chegar durante
+    /// essa procura espera por ela); depois disso nunca inicia processo nem espera.
+    pub fn located(&self) -> Arc<Located> {
+        match self.peek() {
+            Some(located) => located,
+            None => self.resolve(None),
+        }
+    }
+
+    /// Procura de novo o que `retry` cobre e ainda não tem executável aceito, e devolve o valor
+    /// resultante. Com tudo resolvido devolve o valor guardado, sem iniciar processo. Bloqueia
+    /// durante a procura: chame fora da thread de interface.
+    pub fn retry(&self, retry: Retry) -> Arc<Located> {
+        match self.peek() {
+            Some(located) if !retry.is_pending(&located) => located,
+            _ => self.resolve(Some(retry)),
+        }
+    }
+
+    /// Como `retry`, numa thread própria: quem chama não espera. Devolve `false` sem fazer nada se
+    /// não há o que procurar, se a primeira procura ainda não aconteceu ou se uma tentativa em
+    /// segundo plano já está em curso (nunca há duas).
+    pub fn retry_in_background(self: &Arc<Self>, retry: Retry) -> bool {
+        if !self
+            .peek()
+            .is_some_and(|located| retry.is_pending(&located))
+        {
+            return false;
+        }
+        if self.background.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        let locator = Arc::clone(self);
+        thread::spawn(move || {
+            // A marca volta a `false` mesmo que a procura entre em pânico: sem isso, nenhuma
+            // tentativa em segundo plano aconteceria de novo até o app ser reaberto.
+            struct Release<'a>(&'a AtomicBool);
+            impl Drop for Release<'_> {
+                fn drop(&mut self) {
+                    self.0.store(false, Ordering::SeqCst);
+                }
+            }
+            let _release = Release(&locator.background);
+            locator.retry(retry);
+        });
+        true
+    }
+
+    /// `retry == None` é a primeira procura (os três executáveis).
+    fn resolve(&self, retry: Option<Retry>) -> Arc<Located> {
+        let _one_at_a_time = self.resolving.lock().unwrap_or_else(|p| p.into_inner());
+        // Outra thread pode ter terminado a procura enquanto esta esperava a vez.
+        let current = self.peek();
+        if let Some(located) = &current {
+            if !retry.is_some_and(|r| r.is_pending(located)) {
+                return Arc::clone(located);
+            }
+        }
+        let mut next = current.as_deref().cloned().unwrap_or_default();
+        for tool in Tool::ALL {
+            let wanted = match (&current, retry) {
+                (None, _) => true,
+                (Some(_), Some(retry)) => retry.covers(tool) && !next.is_resolved(tool),
+                (Some(_), None) => false,
+            };
+            if wanted {
+                next.store(tool, (self.resolver)(tool));
+            }
+        }
+        // Nada mudou: o mesmo `Arc` continua valendo (quem compara por ponteiro não refaz nada).
+        if let Some(located) = current.filter(|located| **located == next) {
+            return located;
+        }
+        let next = Arc::new(next);
+        *self.slot() = Some(Arc::clone(&next));
+        next
     }
 }
 
@@ -223,11 +410,49 @@ pub fn with_child_path(spec: ExecSpec, located: &Located) -> ExecSpec {
     spec.path_dirs(located.path_dirs())
 }
 
+/// Procura falsa para os testes: responde com o que está em `world`, sem iniciar processo, e
+/// anota cada executável procurado (para contar as procuras).
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub struct FakeTools {
+    world: Arc<Mutex<Located>>,
+    asked: Arc<Mutex<Vec<Tool>>>,
+}
+
+#[cfg(test)]
+impl FakeTools {
+    pub fn new(world: Located) -> Self {
+        let tools = Self::default();
+        tools.set(world);
+        tools
+    }
+
+    /// Troca o que "está instalado" (a pessoa corrigiu algo fora do app).
+    pub fn set(&self, world: Located) {
+        *self.world.lock().unwrap() = world;
+    }
+
+    /// Executáveis procurados desde a última chamada, na ordem.
+    pub fn take_asked(&self) -> Vec<Tool> {
+        std::mem::take(&mut *self.asked.lock().unwrap())
+    }
+
+    pub fn locator(&self) -> Locator {
+        let tools = self.clone();
+        Locator::with_resolver(Box::new(move |tool| {
+            tools.asked.lock().unwrap().push(tool);
+            tools.world.lock().unwrap().resolution_of(tool)
+        }))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc;
+    use std::time::Instant;
 
     const T: Duration = Duration::from_secs(10);
 
@@ -422,6 +647,213 @@ mod tests {
         );
     }
 
+    // ---- `Locator`: nova tentativa do que ficou sem executável aceito ----
+
+    fn path(text: &str) -> Option<PathBuf> {
+        Some(PathBuf::from(text))
+    }
+
+    fn wait_until(what: &str, done: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < deadline, "tempo esgotado: {what}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn a_complete_set_is_resolved_once_and_never_again() {
+        // `docker` e `uv` aceitos; o `colima` ausente é o normal e não provoca nova procura.
+        let tools = FakeTools::new(Located {
+            docker: path("/usr/local/bin/docker"),
+            uv: path("/opt/homebrew/bin/uv"),
+            ..Located::default()
+        });
+        let locator = Arc::new(tools.locator());
+        let first = locator.located();
+        assert_eq!(tools.take_asked(), Tool::ALL);
+
+        // Mesmo que algo mude lá fora, o que foi aceito continua valendo sem nova procura.
+        tools.set(Located {
+            docker: path("/outro/docker"),
+            uv: path("/outro/uv"),
+            colima: path("/outro/colima"),
+            ..Located::default()
+        });
+        for located in [
+            locator.located(),
+            locator.retry(Retry::Runtime),
+            locator.retry(Retry::Full),
+        ] {
+            assert!(Arc::ptr_eq(&first, &located));
+        }
+        assert!(!locator.retry_in_background(Retry::Full));
+        assert_eq!(tools.take_asked(), []);
+        assert_eq!(first.docker, path("/usr/local/bin/docker"));
+    }
+
+    #[test]
+    fn a_retry_looks_only_for_what_is_missing_and_keeps_what_was_accepted() {
+        let tools = FakeTools::new(Located {
+            uv: path("/opt/homebrew/bin/uv"),
+            docker_rejected: path("/Applications/Docker.app/x/docker"),
+            ..Located::default()
+        });
+        let locator = tools.locator();
+        let before = locator.located();
+        tools.take_asked();
+
+        // Nada mudou lá fora: a tentativa procura, não acha e o valor guardado é o mesmo `Arc`.
+        assert!(Arc::ptr_eq(&before, &locator.retry(Retry::Full)));
+        assert_eq!(tools.take_asked(), [Tool::Docker, Tool::Colima]);
+
+        // O `docker` foi corrigido; o `uv` "mudou de lugar", mas já estava aceito e não é procurado.
+        tools.set(Located {
+            docker: path("/usr/local/bin/docker"),
+            uv: path("/outro/uv"),
+            ..Located::default()
+        });
+        let after = locator.retry(Retry::Full);
+        assert_eq!(tools.take_asked(), [Tool::Docker, Tool::Colima]);
+        assert_eq!(after.docker, path("/usr/local/bin/docker"));
+        assert_eq!(after.docker_rejected, None);
+        assert_eq!(after.uv, path("/opt/homebrew/bin/uv"));
+        assert!(Arc::ptr_eq(&after, &locator.located()));
+        // Quem guardou o valor antigo (uma operação em andamento) continua com ele, intacto.
+        assert_eq!(before.docker, None);
+        assert_eq!(
+            before.docker_rejected,
+            path("/Applications/Docker.app/x/docker")
+        );
+    }
+
+    #[test]
+    fn the_runtime_retry_never_looks_for_uv() {
+        let tools = FakeTools::new(Located::default());
+        let locator = tools.locator();
+        locator.located();
+        tools.take_asked();
+        tools.set(Located {
+            docker: path("/usr/local/bin/docker"),
+            uv: path("/opt/homebrew/bin/uv"),
+            ..Located::default()
+        });
+
+        // Guia aberto: só o que o diagnóstico do runtime usa.
+        let runtime = locator.retry(Retry::Runtime);
+        assert_eq!(tools.take_asked(), [Tool::Docker, Tool::Colima]);
+        assert!(runtime.docker.is_some() && runtime.uv.is_none());
+        // Com o `docker` aceito, a tentativa do runtime não tem mais o que procurar.
+        assert!(Arc::ptr_eq(&runtime, &locator.retry(Retry::Runtime)));
+        assert_eq!(tools.take_asked(), []);
+
+        // "Verificar novamente" procura o `uv` que falta (e o `colima`, que vai junto).
+        let full = locator.retry(Retry::Full);
+        assert_eq!(tools.take_asked(), [Tool::Uv, Tool::Colima]);
+        assert!(full.docker.is_some() && full.uv.is_some());
+    }
+
+    #[test]
+    fn an_executable_fixed_outside_the_app_is_accepted_by_a_retry_with_the_real_rule() {
+        // Regra de confiança real e shell falso, como nos outros testes deste módulo: o `docker`
+        // começa gravável por outras contas (recusado) e o `uv` ainda não existe (ausente).
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        let docker = write_exec(&dir, "docker", "exit 0", 0o777);
+        let uv = dir.join("uv");
+        let shell = write_exec(
+            &dir,
+            "shell.sh",
+            &format!(
+                "case \"$3\" in\n  *docker) echo '{}';;\n  *uv) echo '{}';;\nesac",
+                docker.display(),
+                uv.display()
+            ),
+            0o755,
+        );
+        let locator = Locator::with_resolver(Box::new(move |tool| {
+            resolve_tool_detailed(&shell, tool, &[], uid(), T)
+        }));
+        let before = locator.located();
+        assert_eq!(
+            *before,
+            Located {
+                docker_rejected: Some(docker.clone()),
+                ..Located::default()
+            }
+        );
+
+        // A pessoa corrige os dois fora do app; a regra de confiança é a mesma de sempre.
+        fs::set_permissions(&docker, fs::Permissions::from_mode(0o755)).unwrap();
+        write_exec(&dir, "uv", "exit 0", 0o755);
+        let after = locator.retry(Retry::Full);
+        assert_eq!(
+            *after,
+            Located {
+                docker: Some(docker),
+                uv: Some(uv),
+                ..Located::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_background_retry_never_blocks_readers_and_never_runs_twice() {
+        // Procura que avisa quando começou e só termina quando o teste libera.
+        let world = Arc::new(Mutex::new(Located::default()));
+        let (entered_tx, entered_rx) = mpsc::channel::<()>();
+        let slow = Arc::new(AtomicBool::new(false));
+        let release = Arc::new(AtomicBool::new(false));
+        let locator = {
+            let (world, slow, release) =
+                (Arc::clone(&world), Arc::clone(&slow), Arc::clone(&release));
+            let entered_tx = Mutex::new(entered_tx);
+            Arc::new(Locator::with_resolver(Box::new(move |tool| {
+                if tool == Tool::Docker && slow.load(Ordering::SeqCst) {
+                    let _ = entered_tx.lock().unwrap().send(());
+                    while !release.load(Ordering::SeqCst) {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                }
+                world.lock().unwrap().resolution_of(tool)
+            })))
+        };
+
+        // Antes da primeira procura não há o que tentar de novo.
+        assert!(!locator.retry_in_background(Retry::Runtime));
+        let before = locator.located();
+        assert_eq!(before.docker, None);
+
+        world.lock().unwrap().docker = path("/usr/local/bin/docker");
+        slow.store(true, Ordering::SeqCst);
+        assert!(locator.retry_in_background(Retry::Runtime));
+        entered_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a procura em segundo plano começou");
+
+        // Com a procura parada no meio, a leitura responde na hora com o valor guardado.
+        let (read_tx, read_rx) = mpsc::channel();
+        let reader = {
+            let locator = Arc::clone(&locator);
+            thread::spawn(move || read_tx.send(locator.located()).unwrap())
+        };
+        let read = read_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a leitura não espera pela procura");
+        assert!(Arc::ptr_eq(&read, &before));
+        reader.join().unwrap();
+        // E não começa uma segunda tentativa enquanto a primeira corre.
+        assert!(!locator.retry_in_background(Retry::Runtime));
+
+        release.store(true, Ordering::SeqCst);
+        wait_until("o docker foi aceito", || locator.located().docker.is_some());
+        // Terminada a tentativa, não há mais o que procurar.
+        wait_until("a tentativa terminou", || {
+            !locator.background.load(Ordering::SeqCst)
+        });
+        assert!(!locator.retry_in_background(Retry::Runtime));
+    }
+
     #[test]
     fn falls_back_to_the_fixed_list_when_the_shell_fails_or_times_out() {
         let tmp = tempfile::tempdir().unwrap();
@@ -489,6 +921,7 @@ mod tests {
             uv: Some(PathBuf::from("/opt/homebrew/bin/uv")),
             colima: Some(PathBuf::from("/opt/homebrew/bin/colima")),
             docker_rejected: None,
+            uv_rejected: None,
         };
         assert_eq!(
             located.path_dirs(),
@@ -506,6 +939,7 @@ mod tests {
             uv: Some(PathBuf::from("/opt/homebrew/bin/uv")),
             colima: None,
             docker_rejected: None,
+            uv_rejected: None,
         };
         assert_eq!(same.path_dirs(), [PathBuf::from("/opt/homebrew/bin")]);
         assert!(Located::default().path_dirs().is_empty());

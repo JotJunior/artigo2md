@@ -37,7 +37,7 @@
       <h3>{source.displayName}</h3>
       {#if source.error}
         <p class="notice notice-error" role="alert">
-          {describeError(source.error, { context: source.copiedUnregistered ? "register-copy" : "generic" })}
+          {describeError(source.error, { context: source.copiedUnregistered ? "register-copy" : "source" })}
         </p>
       {/if}
       {#if source.cancelled}<p>{messages.reportCancelledItem}</p>{:else if !source.registered}<p>{messages.reportNotRegistered}</p>{/if}

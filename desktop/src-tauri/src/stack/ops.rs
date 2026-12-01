@@ -7,7 +7,7 @@
 //! processos que inicia (para fechar o app sem deixar nada rodando).
 
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,7 @@ use crate::stack::health;
 use crate::stack::images;
 use crate::stack::instance_lock::OperationKind;
 use crate::stack::lifecycle::{self, LifecycleError, LifecycleOutcome, OperationStage, Reporter};
+use crate::stack::locate::Located;
 use crate::stack::models::{self, ModelsCheck, ModelsEnv};
 use crate::stack::pool::{DetectOutcome, StartParams, WorkerPool};
 use crate::stack::repo::{self, RepoCheck};
@@ -51,8 +52,12 @@ pub fn require_confirmed(confirmed: Option<&Value>) -> AppResult<()> {
 }
 
 /// Falha de uma operação: o erro do IPC e o que o retrato mostra além do código.
+///
+/// O `AppError` fica numa `Box` só para a falha não ser um `Err` grande demais para o
+/// `clippy::result_large_err` (sem a `Box` o lint mede pelo menos 136 bytes). O erro entregue ao
+/// IPC continua sendo o mesmo `AppError`.
 struct OpFailure {
-    error: AppError,
+    error: Box<AppError>,
     service: Option<String>,
     port: Option<u16>,
     failure: Option<DownloadFailure>,
@@ -62,7 +67,7 @@ struct OpFailure {
 impl From<AppError> for OpFailure {
     fn from(error: AppError) -> Self {
         Self {
-            error,
+            error: Box::new(error),
             service: None,
             port: None,
             failure: None,
@@ -74,7 +79,7 @@ impl From<AppError> for OpFailure {
 impl From<LifecycleError> for OpFailure {
     fn from(e: LifecycleError) -> Self {
         Self {
-            error: e.error,
+            error: Box::new(e.error),
             service: e.service,
             port: e.port,
             failure: None,
@@ -86,7 +91,7 @@ impl From<LifecycleError> for OpFailure {
 impl From<PrepareError> for OpFailure {
     fn from(e: PrepareError) -> Self {
         Self {
-            error: e.error,
+            error: Box::new(e.error),
             service: None,
             port: None,
             failure: e.failure,
@@ -129,13 +134,16 @@ fn run_op<T>(
         }
         Err(failure) => {
             infra.finish_operation(kind, failure.result());
-            Err(failure.error)
+            Err(*failure.error)
         }
     }
 }
 
 /// Verificações frescas feitas dentro da operação (não confia no último retrato).
 struct Fresh {
+    /// Executáveis lidos uma vez no começo: a operação usa estes até o fim, mesmo que uma nova
+    /// procura (`StackContext::retry_located`) troque o valor guardado no meio do caminho.
+    located: Arc<Located>,
     settings: StackSettings,
     runtime: RuntimeReport,
     repo_check: RepoCheck,
@@ -150,14 +158,15 @@ fn fresh(ctx: &StackContext) -> Fresh {
         .unwrap_or_else(|_| ctx.settings.load().settings);
     let located = ctx.located();
     let repo_path = settings.repo_path.as_deref().map(Path::new);
-    let runtime = runtime::detect(&DetectEnv::from_located(located, &ctx.home));
-    let repo_check = repo::check(repo_path, located);
+    let runtime = runtime::detect(&DetectEnv::from_located(&located, &ctx.home));
+    let repo_check = repo::check(repo_path, &located);
     let data_dir = data_dir::check(Path::new(&settings.data_dir), &ctx.home, repo_path, false);
     let docker = match (repo_path, repo_check.is_ok()) {
-        (Some(repo), true) => DockerEnv::from_report(&runtime, located, repo),
+        (Some(repo), true) => DockerEnv::from_report(&runtime, &located, repo),
         _ => None,
     };
     Fresh {
+        located,
         settings,
         runtime,
         repo_check,
@@ -258,7 +267,7 @@ pub fn prepare_models(
             }
             let repo = f.settings.repo_path.as_deref().map(Path::new);
             let env = repo
-                .and_then(|r| ModelsEnv::from_located(ctx.located(), r))
+                .and_then(|r| ModelsEnv::from_located(&f.located, r))
                 .ok_or_else(|| {
                     AppError::new(ErrorCode::RepoInvalid, "uv ou repositório ausente")
                 })?;
@@ -393,7 +402,7 @@ pub fn start_workers(ctx: &StackContext, infra: &InfraState) -> AppResult<Lifecy
             let docker = f.docker.as_ref().ok_or_else(docker_not_ready)?;
             let in_use = f.runtime.in_use;
             let repo = docker.repo.clone();
-            let located = ctx.located();
+            let located = &f.located;
             let uv = located
                 .uv
                 .clone()
@@ -624,6 +633,7 @@ mod tests {
     use super::*;
     use crate::stack::first_run::{StepKind, StepState};
     use crate::stack::instance_lock::{self, InstanceGate, LockOutcome};
+    use crate::stack::locate::{FakeTools, Retry, Tool};
     use crate::stack::models::{ModelPresence, ModelsStatus};
     use crate::stack::pool::{PoolTimings, WorkerPoolState};
     use crate::stack::procinfo::SystemProc;
@@ -725,6 +735,7 @@ mod tests {
             uv: Some(bin.join("uv")),
             colima: None,
             docker_rejected: None,
+            uv_rejected: None,
         };
         let gate = InstanceGate::new(instance_lock::acquire(&fx.root.join("appdata2")).unwrap());
         fx.ctx =
@@ -752,6 +763,69 @@ mod tests {
         // O resultado da operação ficou no retrato.
         let ops = fx.infra.operation_active(OperationKind::PrepareModels);
         assert!(!ops, "a operação terminou");
+    }
+
+    /// Diálogo que, no meio da operação, simula a pessoa corrigindo o `docker` fora do app e uma
+    /// nova procura dos executáveis ("Verificar novamente" em outra thread).
+    struct RetryDuring<'a> {
+        ctx: &'a StackContext,
+        tools: &'a FakeTools,
+        world: Located,
+    }
+
+    impl Confirmer for RetryDuring<'_> {
+        fn confirm(&self, _title: &str, _message: &str) -> bool {
+            self.tools.set(self.world.clone());
+            self.ctx.retry_located(Retry::Full);
+            true
+        }
+    }
+
+    #[test]
+    fn a_running_operation_keeps_its_executables_when_a_retry_changes_the_stored_ones() {
+        let (mut fx, bin) = fx_with_models_repo(MODELS_MISSING);
+        let uv = bin.join("uv");
+        // Mesmo repositório de teste, com os executáveis vindos de uma procura falsa: `uv` aceito
+        // e `docker` ausente (a preparação dos modelos só precisa do `uv`).
+        let tools = FakeTools::new(Located {
+            uv: Some(uv.clone()),
+            ..Located::default()
+        });
+        let gate = InstanceGate::new(instance_lock::acquire(&fx.root.join("appdata3")).unwrap());
+        fx.ctx = StackContext::with_locator(
+            fx.root.join("config"),
+            fx.root.join("home"),
+            gate,
+            tools.locator(),
+        );
+        let at_start = fx.ctx.located();
+        tools.take_asked();
+
+        let during = RetryDuring {
+            ctx: &fx.ctx,
+            tools: &tools,
+            // Lá fora o `docker` apareceu e o `uv` "mudou de lugar".
+            world: Located {
+                docker: Some(PathBuf::from("/usr/local/bin/docker")),
+                uv: Some(PathBuf::from("/outro/uv")),
+                ..Located::default()
+            },
+        };
+        // O `uv` falso não baixa nada (sai com 99): a operação termina com erro, mas só depois de
+        // chamar o download com o `uv` do começo.
+        assert!(prepare_models(&fx.ctx, &fx.infra, &during).is_err());
+
+        // A nova procura só buscou o que faltava; o `uv` aceito não foi procurado nem trocado.
+        assert_eq!(tools.take_asked(), [Tool::Docker, Tool::Colima]);
+        let now = fx.ctx.located();
+        assert!(!Arc::ptr_eq(&at_start, &now));
+        assert_eq!(now.docker, Some(PathBuf::from("/usr/local/bin/docker")));
+        assert_eq!(now.uv, Some(uv));
+        assert_eq!(at_start.docker, None);
+        // A operação seguiu até o download, depois da troca, com o mesmo `uv`.
+        let calls = fs::read_to_string(bin.join("uv-calls.log")).unwrap();
+        assert!(calls.contains("models download"), "chamadas: {calls}");
+        assert!(!fx.infra.operation_active(OperationKind::PrepareModels));
     }
 
     #[test]

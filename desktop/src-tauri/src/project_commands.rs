@@ -1,8 +1,9 @@
 //! Comandos da project-api (contracts/commands.md, "API local", "Projetos", "Árvore e resultado" e
 //! "Processar"). Os comandos são finos: leem a porta das configurações, montam o `ApiClient` (sempre
 //! 127.0.0.1) e delegam às funções `*_with`, que os testes exercitam contra um servidor simulado.
-//! Nenhum comando repete pedido sozinho (FR-034) e não há comando de exclusão, cancelamento, nova
-//! tentativa, escolha de motor, histórico ou fluxo ao vivo (FR-020, FR-035).
+//! Nenhum comando repete pedido sozinho (FR-034) e este módulo não tem comando de exclusão,
+//! cancelamento, nova tentativa, escolha de motor, histórico ou fluxo ao vivo (FR-020, FR-035): os
+//! de processamento ficam em `processing_commands`, da feature `desktop-processing`.
 
 use tauri::State;
 

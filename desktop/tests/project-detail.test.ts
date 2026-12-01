@@ -319,6 +319,22 @@ describe("ProjectDetail (US2, FR-008, FR-018, FR-019)", () => {
   });
 });
 
+describe("ProjectDetail: 'Atualizar pasta' com a pasta removida do disco", () => {
+  it("o relatório fala da pasta da fonte, não da última pasta aberta na tela Arquivos", async () => {
+    api.getProjectTree.mockResolvedValue(treeWith());
+    api.refreshSource.mockResolvedValue(
+      added({ registered: false, created: 0, existing: 0, error: { code: "folderUnavailable", detail: null } }),
+    );
+    h.render(ProjectDetail, props());
+    await tick();
+    h.button("Atualizar pasta")!.click();
+    await tick();
+    const alert = h.target.querySelector('.operation-report [role="alert"]')!;
+    expect(alert.textContent!.trim()).toBe("Esta pasta não está mais disponível no disco.");
+    expect(h.target.textContent).not.toContain("A última pasta aberta");
+  });
+});
+
 describe("ProjectDetail: descarte de respostas (FR-022, 8.1.4)", () => {
   it("a árvore de um projeto anterior, que chega depois da troca de projeto, é descartada", async () => {
     let late!: (tree: ProjectTree) => void;

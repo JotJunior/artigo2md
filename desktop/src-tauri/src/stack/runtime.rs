@@ -718,6 +718,7 @@ exit 99
             uv: None,
             colima: None,
             docker_rejected: None,
+            uv_rejected: None,
         };
         let repo = fx.env.home.join("repo com espaço");
         let denv = DockerEnv::from_report(&report, &located, &repo).unwrap();
