@@ -107,7 +107,7 @@ stack, arquitetura (webview → núcleo Rust → API em loopback), ausência de 
   lista fixa `auto, docling, pymupdf, mineru, markitdown` (fonte: `store/models.py:21`, `REQUESTED_ENGINES`)
   **antes** de chamar. O pedido é `POST /v1/documents/{document_id}/jobs` com `{"engine": <valor>}` (fonte:
   `routes/jobs.py:54-57`, `JobBody`), tratado como o `enqueue_document_with` herdado: 503 `broker_unavailable`
-  com `job` no corpo não rejeita e devolve `failedToQueue: true` (fonte: `project_commands.rs:124-153`).
+  com `job` no corpo não rejeita e devolve `failedToQueue: true` (fonte: `project_commands.rs:125-154`).
 - **Rationale**: evita agir sobre estado velho da tela (FR-020, FR-022) e garante o FR-002 (motor só da lista).
 - **Alternatives considered**: o webview enviar o motor do último job (rejeitado: confia em estado da tela).
 
