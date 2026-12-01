@@ -12,6 +12,7 @@
   import ProjectsView from "./components/ProjectsView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
   import Sidebar from "./components/Sidebar.svelte";
+  import StatusBar from "./components/StatusBar.svelte";
 
   interface GuideState {
     saved: GuideProgress | null;
@@ -84,65 +85,85 @@
   });
 
   onDestroy(() => infra.stop());
+
+  /** Onde o usuário está, mostrado na barra de status. */
+  let context = $derived.by(() => {
+    switch (view) {
+      case "files":
+        return messages.navFiles;
+      case "projects":
+        return projectsState.openProject
+          ? `${messages.navProjects} › ${projectsState.openProject.name}`
+          : `${messages.navProjects} · ${messages.statusNoProject}`;
+      case "infra":
+        return messages.navInfra;
+      case "settings":
+        return messages.navSettings;
+    }
+  });
 </script>
 
 {#if ready}
   <div class="app">
-    <Sidebar
-      {view}
-      collapsed={settings.current.sidebarCollapsed}
-      width={settings.current.sidebarWidth}
-      summary={infra.summary}
-      onSelect={(next) => (view = next)}
-      onToggle={() => void settings.update({ sidebarCollapsed: !settings.current.sidebarCollapsed })}
-      onResize={(width) => void settings.update({ sidebarWidth: width })}
-    />
-    <main class="content">
-      {#if banner}
-        <div class="notice notice-warning banner" role="status">
-          <span>{banner}</span>
-          <button type="button" class="button button-small" onclick={() => (banner = null)}>
-            {messages.dismiss}
-          </button>
+    <div class="app-body">
+      <Sidebar
+        {view}
+        collapsed={settings.current.sidebarCollapsed}
+        canToggle={view === "files" || view === "projects"}
+        summary={infra.summary}
+        onSelect={(next) => (view = next)}
+        onToggle={() => void settings.update({ sidebarCollapsed: !settings.current.sidebarCollapsed })}
+      />
+      <main class="content">
+        {#if banner}
+          <div class="notice notice-warning banner" role="status">
+            <span>{banner}</span>
+            <button type="button" class="button button-small" onclick={() => (banner = null)}>
+              {messages.dismiss}
+            </button>
+          </div>
+        {/if}
+        {#if projectsState.dropNotice}
+          <div class="notice notice-warning banner" role="status">
+            <span>{projectsState.dropNotice}</span>
+            <button type="button" class="button button-small" onclick={() => (projectsState.dropNotice = null)}>
+              {messages.dismiss}
+            </button>
+          </div>
+        {/if}
+        <div class="view" hidden={view !== "files"}>
+          <FilesView {initialFolder} initialNotice={folderNotice} />
         </div>
-      {/if}
-      {#if projectsState.dropNotice}
-        <div class="notice notice-warning banner" role="status">
-          <span>{projectsState.dropNotice}</span>
-          <button type="button" class="button button-small" onclick={() => (projectsState.dropNotice = null)}>
-            {messages.dismiss}
-          </button>
-        </div>
-      {/if}
-      <div class="view" hidden={view !== "files"}>
-        <FilesView {initialFolder} initialNotice={folderNotice} />
-      </div>
-      {#if view === "projects"}
-        <div class="view">
-          <ProjectsView onOpenSettings={() => (view = "settings")} />
-        </div>
-      {/if}
-      {#if view === "infra"}
-        <div class="view">
-          {#if guide}
-            <InstallGuide
-              store={infra}
-              saved={guide.saved}
-              target={guide.target}
-              macosVersion={guide.macosVersion}
-              onDone={leaveGuide}
-            />
-          {:else}
-            <InfraPanel store={infra} onOpenGuide={(target) => void openGuide(target)} onOpenSettings={() => (view = "settings")} />
-          {/if}
-        </div>
-      {/if}
-      {#if view === "settings"}
-        <div class="view">
-          <SettingsView store={settings} />
-        </div>
-      {/if}
-    </main>
+        {#if view === "projects"}
+          <div class="view">
+            <ProjectsView onOpenSettings={() => (view = "settings")} />
+          </div>
+        {/if}
+        {#if view === "infra"}
+          <div class="view">
+            {#if guide}
+              <div class="view-scroll">
+                <InstallGuide
+                  store={infra}
+                  saved={guide.saved}
+                  target={guide.target}
+                  macosVersion={guide.macosVersion}
+                  onDone={leaveGuide}
+                />
+              </div>
+            {:else}
+              <InfraPanel store={infra} onOpenGuide={(target) => void openGuide(target)} onOpenSettings={() => (view = "settings")} />
+            {/if}
+          </div>
+        {/if}
+        {#if view === "settings"}
+          <div class="view">
+            <SettingsView store={settings} />
+          </div>
+        {/if}
+      </main>
+    </div>
+    <StatusBar {context} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} />
   </div>
   {#if infra.closing}
     <div class="closing-overlay" role="status" aria-live="polite">{messages.poolClosing}</div>

@@ -40,12 +40,12 @@ import {
   formatDateTime,
   formatScore,
   formatSeconds,
-  nextTab,
 } from "../src/lib/processing-messages";
 import { exportState, historyState, processingState } from "../src/lib/processing.svelte";
 import type { LiveBatch, LiveItem } from "../src/lib/processing-types";
 import { projectsState } from "../src/lib/projects.svelte";
 import { DEFAULT_SETTINGS, settings } from "../src/lib/settings.svelte";
+import { tabKeyTarget } from "../src/lib/tabs";
 import type { ProjectSummary, ProjectTree } from "../src/lib/types";
 import { FakeWorker, Harness, tick, until } from "./ui-helpers";
 
@@ -177,45 +177,65 @@ describe("formatos de exibição (research Decision 17)", () => {
   });
 });
 
-describe("abas do detalhe do projeto (5.1)", () => {
+describe("painel de processamento no detalhe do projeto (5.1)", () => {
   it("setas, Home e End trocam de aba; outra tecla não navega", () => {
-    expect(nextTab("files", "ArrowRight")).toBe("processing");
-    expect(nextTab("processing", "ArrowRight")).toBe("files");
-    expect(nextTab("files", "ArrowLeft")).toBe("processing");
-    expect(nextTab("processing", "Home")).toBe("files");
-    expect(nextTab("files", "End")).toBe("processing");
-    expect(nextTab("files", "a")).toBeNull();
+    const ids = ["queue", "history", "export"] as const;
+    expect(tabKeyTarget(ids, "queue", "ArrowRight")).toBe("history");
+    expect(tabKeyTarget(ids, "export", "ArrowRight")).toBe("queue");
+    expect(tabKeyTarget(ids, "queue", "ArrowLeft")).toBe("export");
+    expect(tabKeyTarget(ids, "export", "Home")).toBe("queue");
+    expect(tabKeyTarget(ids, "queue", "End")).toBe("export");
+    expect(tabKeyTarget(ids, "queue", "a")).toBeNull();
   });
 
-  it("troca de abas por teclado, com o foco na aba escolhida, e a aba Arquivos continua como estava", async () => {
+  it("o painel abre embaixo do documento, que continua à vista; fechado, o acompanhamento ao vivo não roda", async () => {
     h.render(ProjectDetail, detailProps());
     await tick();
-    const tabs = () => Array.from(h.target.querySelectorAll<HTMLElement>('[role="tab"]'));
-    expect(tabs().map((tab) => tab.textContent!.trim())).toEqual(["Arquivos", "Processamento"]);
+    const toggle = () => h.target.querySelector<HTMLElement>("#project-tab-processing")!;
+    expect(toggle().textContent!.trim()).toBe("Processamento");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(h.target.querySelector("#project-tabpanel-processing")).toBeNull();
+    expect(api.getProcessingSnapshot).not.toHaveBeenCalled();
+
+    toggle().click();
+    await tick();
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(h.target.querySelector("#project-tabpanel-processing")).not.toBeNull();
+    expect(api.getProcessingSnapshot).toHaveBeenCalledWith(1);
+    // O documento e a árvore não saem da tela quando o painel abre.
+    expect(h.target.querySelector("#project-tabpanel-files")).not.toBeNull();
+    expect(h.target.querySelector('[role="tree"]')).not.toBeNull();
+
+    const tabs = () => Array.from(h.target.querySelectorAll<HTMLElement>('.processing-panel [role="tab"]'));
+    const shown = () =>
+      Array.from(h.target.querySelectorAll<HTMLElement>('.processing-panel [role="tabpanel"]')).filter((p) => !p.hidden).map((p) => p.id);
+    expect(tabs().map((tab) => tab.textContent!.trim().replace(/\d+$/, ""))).toEqual(["Fila", "Histórico do documento", "Exportar"]);
     expect(tabs()[0].getAttribute("aria-selected")).toBe("true");
     expect(tabs()[0].tabIndex).toBe(0);
     expect(tabs()[1].tabIndex).toBe(-1);
-    expect(api.getProcessingSnapshot).not.toHaveBeenCalled();
+    expect(shown()).toEqual(["processing-panel-queue"]);
 
     tabs()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
     await tick();
     expect(tabs()[1].getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tabs()[1]);
-    expect(h.target.querySelector("#project-tabpanel-processing")).not.toBeNull();
-    expect(api.getProcessingSnapshot).toHaveBeenCalledWith(1);
-    expect(h.target.querySelector("#project-tabpanel-files")!.classList.contains("hidden")).toBe(true);
+    expect(shown()).toEqual(["processing-panel-history"]);
+    expect(h.target.textContent).toContain("Selecione um documento para ver o histórico dele.");
 
     tabs()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
     await tick();
     expect(tabs()[0].getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tabs()[0]);
+
+    toggle().click();
+    await tick();
     expect(h.target.querySelector("#project-tabpanel-processing")).toBeNull();
-    expect(h.target.querySelector("#project-tabpanel-files")!.classList.contains("hidden")).toBe(false);
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(api.closeProjectEvents).toHaveBeenCalled();
     expect(h.button("Adicionar pasta…")).toBeDefined();
   });
 
-  it("'Abrir Markdown' volta à aba Arquivos com o documento selecionado, no Viewer herdado", async () => {
+  it("'Abrir Markdown' abre o documento em uma aba, no Viewer herdado, sem fechar o painel", async () => {
     api.getProjectTree.mockResolvedValue(tree("succeeded"));
     api.getProcessingSnapshot.mockResolvedValue(snapshot([]));
     api.getDocumentResult.mockResolvedValue({
@@ -233,8 +253,49 @@ describe("abas do detalhe do projeto (5.1)", () => {
     await until(() => h.button("Abrir Markdown") !== undefined);
     h.button("Abrir Markdown")!.click();
     await tick();
-    expect(h.button("Arquivos")!.getAttribute("aria-selected")).toBe("true");
     expect(api.readProjectMarkdown).toHaveBeenCalledWith(9);
+    expect(h.target.querySelector(".doc-tab.active")!.getAttribute("data-document-id")).toBe("9");
+    expect(h.target.querySelector("#project-tabpanel-processing")).not.toBeNull();
+  });
+
+  it("documentos abertos ficam em abas: selecionar abre, a aba ativa segue a seleção e fechar passa à vizinha", async () => {
+    const two = tree("succeeded");
+    two.sources[0]!.children.push({
+      type: "document",
+      name: "b.pdf",
+      relativePath: "b.pdf",
+      documentId: 10,
+      status: "succeeded",
+      hasResult: true,
+      missingOnDisk: false,
+    });
+    api.getProjectTree.mockResolvedValue(two);
+    api.readProjectMarkdown.mockResolvedValue({ documentId: 9, content: "# Título", sizeBytes: 8, isLarge: false });
+    projectsState.expanded.add("s5");
+    h.render(ProjectDetail, detailProps());
+    await tick();
+    expect(h.target.querySelector(".doc-tabs")).toBeNull(); // nada aberto: sem faixa de abas
+    const rows = () => Array.from(h.target.querySelectorAll<HTMLElement>('[role="treeitem"][aria-level="2"] .tree-row'));
+    rows()[0]!.click();
+    await tick();
+    rows()[1]!.click();
+    await tick();
+    const open = () => Array.from(h.target.querySelectorAll<HTMLElement>(".doc-tab")).map((t) => t.dataset.documentId);
+    const activeTab = () => h.target.querySelector<HTMLElement>(".doc-tab.active")?.dataset.documentId;
+    expect(open()).toEqual(["9", "10"]);
+    expect(activeTab()).toBe("10");
+    rows()[0]!.click(); // já aberto: só ativa, não duplica
+    await tick();
+    expect(open()).toEqual(["9", "10"]);
+    expect(activeTab()).toBe("9");
+    h.target.querySelector<HTMLButtonElement>('.doc-tab[data-document-id="9"] .doc-tab-close')!.click();
+    await tick();
+    expect(open()).toEqual(["10"]);
+    expect(activeTab()).toBe("10");
+    h.target.querySelector<HTMLButtonElement>(".doc-tab-close")!.click();
+    await tick();
+    expect(h.target.querySelector(".doc-tabs")).toBeNull();
+    expect(h.target.textContent).toContain("Selecione um documento do projeto para ver o resultado.");
   });
 });
 
@@ -570,7 +631,9 @@ describe("tentar de novo e reprocessar (5.4, US4)", () => {
     projectsState.open(project);
     api.getProcessingSnapshot.mockResolvedValue(snapshot([]));
     h.render(ProcessingPanel, panelProps({ selectedDocumentId: 9, selectedNode: { type: "document", name: "a.pdf", relativePath: "a.pdf", documentId: 9, status, hasResult: false } }));
-    await until(() => text().includes("Histórico do documento"));
+    // As ações ficam na aba "Histórico do documento" do painel.
+    h.target.querySelector<HTMLElement>("#processing-tab-history")!.click();
+    await until(() => h.target.querySelector(".document-history") !== null);
   };
   const retry = () => exact("Tentar de novo");
   const reprocess = () => exact("Reprocessar com outro motor…");
@@ -697,7 +760,8 @@ describe("tentar de novo e reprocessar (5.4, US4)", () => {
 });
 
 describe("exportação (5.5, US5)", () => {
-  const exportButton = () => h.buttonStarting("Exportar") ?? h.buttonStarting("Exportando");
+  // O botão da exportação fica na aba "Exportar" do painel (a aba em si também começa com "Exportar").
+  const exportButton = () => h.target.querySelector<HTMLButtonElement>(".export-box button") ?? undefined;
 
   it("habilitada só com resultado vigente; sem ele aparece desabilitada com o motivo", async () => {
     api.getProcessingSnapshot.mockResolvedValue(snapshot([], false));
@@ -779,14 +843,18 @@ describe("texto puro, foco e marcas (5.6)", () => {
     expect(h.target.querySelector("img, b, i, u, a, script")).toBeNull();
   });
 
-  it("todo status tem marca textual além da cor (rótulo + glifo)", async () => {
+  it("todo status tem marca além da cor (rótulo + ícone de forma própria)", async () => {
     api.getProcessingSnapshot.mockResolvedValue(snapshot([doc(9, "running", 30), doc(10, "pending", 31)]));
     h.render(ProcessingPanel, panelProps());
     await until(() => h.target.querySelectorAll(".status-badge").length >= 2);
+    const shapes = new Set<string>();
     for (const badge of Array.from(h.target.querySelectorAll(".status-badge"))) {
-      expect(badge.querySelector("[aria-hidden='true']")!.textContent!.trim()).not.toBe("");
-      expect(badge.textContent!.replace(badge.querySelector("[aria-hidden='true']")!.textContent!, "").trim()).not.toBe("");
+      const icon = badge.querySelector("svg[aria-hidden='true'] path")!;
+      expect(icon.getAttribute("d")).not.toBe("");
+      shapes.add(icon.getAttribute("d")!);
+      expect(badge.textContent!.trim()).not.toBe("");
     }
+    expect(shapes.size).toBe(2); // "Processando" e "Na fila" não se distinguem só pela cor
   });
 
   it("navegação só por teclado: botões nativos alcançáveis, sem tabindex positivo; título do monitor focável por programa", async () => {

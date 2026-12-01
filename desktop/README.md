@@ -1,6 +1,7 @@
 # artigo2md desktop (esqueleto)
 
-App desktop macOS (Apple Silicon) do artigo2md: janela com barra lateral, área "Arquivos" (árvore somente leitura de
+App desktop macOS (Apple Silicon) do artigo2md: janela com faixa de ícones à esquerda (as áreas do app), painel
+lateral com a árvore, barra de status com o estado dos serviços, área "Arquivos" (árvore somente leitura de
 uma pasta escolhida e visualizador de Markdown com tabelas GFM, fórmulas LaTeX e imagens locais), tela
 "Infraestrutura", área "Projetos" e configurações. Feita com Tauri 2 (núcleo Rust) e Svelte 5 + TypeScript. Specs,
 planos e decisões: `docs/specs/desktop-shell/` (o app em si), `docs/specs/desktop-stack-control/` (a tela
@@ -24,7 +25,8 @@ A CLI, a interface web e a suíte Python (`src/artigo2md/`, `tests/`) não são 
 
 ## Infraestrutura (tela "Infraestrutura")
 
-A entrada "Infraestrutura" da barra lateral controla, sem terminal, a infraestrutura local do repositório
+A entrada "Infraestrutura" da faixa de ícones abre a tela organizada em abas (Visão geral, Docker, Serviços, Workers,
+Pastas, Primeira execução e Detalhes técnicos) e controla, sem terminal, a infraestrutura local do repositório
 (`stack/`: Postgres, RabbitMQ e API do app) e o pool de workers de conversão (`artigo2md worker`). Ela:
 
 - diagnostica o runtime Docker (Docker Desktop, OrbStack ou colima, com o Docker Compose) e, se faltar, mostra o

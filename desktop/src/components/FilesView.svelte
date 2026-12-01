@@ -4,7 +4,10 @@
   import { errorMessage, messages } from "../lib/messages";
   import { TreeModel } from "../lib/tree.svelte";
   import type { AppError, OpenFolderInfo, TreeEntry } from "../lib/types";
+  import { settings } from "../lib/settings.svelte";
   import FileTree from "./FileTree.svelte";
+  import Icon from "./Icon.svelte";
+  import SidePane from "./SidePane.svelte";
   import Viewer from "./Viewer.svelte";
 
   interface Props {
@@ -57,23 +60,33 @@
 </script>
 
 <div class="files-view">
-  <div class="files-tree-pane">
-    <div class="files-tree-header">
-      <button type="button" class="button" onclick={chooseFolder} disabled={opening}>
-        {messages.openFolder}
-      </button>
-      {#if folder}<span class="folder-name" title={folder.displayName}>{folder.displayName}</span>{/if}
+  <header class="view-toolbar">
+    <h2 class="view-title">{messages.navFiles}</h2>
+    {#if folder}<span class="folder-name" title={folder.displayName}>{folder.displayName}</span>{/if}
+  </header>
+  <div class="split">
+    <SidePane
+      label={messages.navFiles}
+      collapsed={settings.current.sidebarCollapsed}
+      width={settings.current.sidebarWidth}
+      onResize={(width) => void settings.update({ sidebarWidth: width })}
+    >
+      <div class="files-tree-pane">
+        <div class="files-tree-header">
+          <button type="button" class="button" onclick={chooseFolder} disabled={opening}><Icon name="folder" />{messages.openFolder}</button>
+        </div>
+        {#if notice}
+          <p class="notice notice-warning" role="status">{notice}</p>
+        {/if}
+        {#if folder && model}
+          <FileTree {model} {selectedPath} onSelect={selectEntry} />
+        {:else}
+          <p class="tree-empty">{messages.noFolderOpen}</p>
+        {/if}
+      </div>
+    </SidePane>
+    <div class="files-viewer-pane">
+      <Viewer path={selectedPath} onNavigate={(p) => (selectedPath = p)} />
     </div>
-    {#if notice}
-      <p class="notice notice-warning" role="status">{notice}</p>
-    {/if}
-    {#if folder && model}
-      <FileTree {model} {selectedPath} onSelect={selectEntry} />
-    {:else}
-      <p class="tree-empty">{messages.noFolderOpen}</p>
-    {/if}
-  </div>
-  <div class="files-viewer-pane">
-    <Viewer path={selectedPath} onNavigate={(p) => (selectedPath = p)} />
   </div>
 </div>

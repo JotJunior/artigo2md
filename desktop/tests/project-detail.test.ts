@@ -309,9 +309,12 @@ describe("ProjectDetail (US2, FR-008, FR-018, FR-019)", () => {
     api.refreshSource.mockResolvedValue(added());
     h.render(ProjectDetail, props());
     await tick();
-    const refreshButtons = Array.from(h.target.querySelectorAll<HTMLButtonElement>(".source-actions button"));
+    // A ação fica na própria linha da fonte, na árvore; a fonte copiada explica o motivo na dica.
+    const refreshButtons = Array.from(h.target.querySelectorAll<HTMLButtonElement>(".tree-refresh"));
     expect(refreshButtons).toHaveLength(1);
-    expect(h.target.querySelector(".source-actions")!.textContent).toContain("Pasta copiada: não é possível atualizar a partir do original.");
+    expect(refreshButtons[0]!.getAttribute("aria-label")).toBe("Atualizar pasta: pasta");
+    const notes = Array.from(h.target.querySelectorAll<HTMLElement>(".tree-note"));
+    expect(notes.map((n) => n.title)).toEqual(["", "Pasta copiada: não é possível atualizar a partir do original."]);
     refreshButtons[0]!.click();
     await tick();
     expect(api.refreshSource).toHaveBeenCalledWith(1, 5, expect.any(Function));

@@ -11,8 +11,11 @@
   let { store }: Props = $props();
 </script>
 
+<header class="view-toolbar">
+  <h1 id="settings-title" class="view-title">{messages.navSettings}</h1>
+</header>
+<div class="view-scroll">
 <section class="settings-view" aria-labelledby="settings-title">
-  <h1 id="settings-title">{messages.navSettings}</h1>
 
   {#if store.saveError}
     <p class="notice notice-error" role="alert">{store.saveError}</p>
@@ -56,3 +59,4 @@
 
   <StackSettings />
 </section>
+</div>

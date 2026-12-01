@@ -10,6 +10,7 @@
   import { asAppError, historyState as history, processingState } from "../lib/processing.svelte";
   import { statusDisplay } from "../lib/project-status";
   import type { AppError } from "../lib/types";
+  import Icon from "./Icon.svelte";
   import EngineDialog from "./EngineDialog.svelte";
   import JobAttempts from "./JobAttempts.svelte";
 
@@ -152,7 +153,7 @@
       {#if current.warnings.length > 0}
         <ul class="monitor-warnings" aria-label={t.warningsLabel}>
           {#each current.warnings as warning, index (index)}
-            <li><span aria-hidden="true">⚠</span> {warning}</li>
+            <li><Icon name="warning" />{warning}</li>
           {/each}
         </ul>
       {/if}
@@ -175,7 +176,7 @@
               {#if summary}
                 {@const display = statusDisplay(summary.status)}
                 <span class="status-badge status-{display.tone}" data-status={summary.status}>
-                  <span aria-hidden="true">{display.mark}</span> {display.label}
+                  <Icon name={display.icon} />{display.label}
                 </span>
               {/if}
               {#if current?.jobId === jobId}<span class="status-badge status-success">{t.currentResult}</span>{/if}

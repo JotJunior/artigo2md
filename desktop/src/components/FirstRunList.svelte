@@ -8,7 +8,9 @@
     stepNames,
     stepStateLabels,
   } from "../lib/messages";
+  import { TONE_ICONS, stepTone } from "../lib/infra-tones";
   import type { FirstRunStep, StepKind } from "../lib/types";
+  import Icon from "./Icon.svelte";
 
   interface Props {
     store: InfraStore;
@@ -56,7 +58,7 @@
       >
         <div class="infra-row">
           <strong>{stepNames[step.step]}</strong>
-          <span class="state-pill" data-state={step.state} role="status">{stepStateLabels[step.state]}</span>
+          <span class="state-pill" data-state={step.state} role="status"><Icon name={TONE_ICONS[stepTone(step.state)]} />{stepStateLabels[step.state]}</span>
         </div>
         <div class="infra-muted">
           {messages.approxSizeLabel}: {step.approxSize} · {messages.locationLabel}: {step.location}

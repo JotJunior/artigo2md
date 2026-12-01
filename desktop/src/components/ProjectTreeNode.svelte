@@ -3,6 +3,7 @@
   import { statusDisplay } from "../lib/project-status";
   import { treeItemId } from "../lib/tree-nav";
   import type { SourceNode, TreeNode as Node } from "../lib/types";
+  import Icon from "./Icon.svelte";
   import ProjectTreeNode from "./ProjectTreeNode.svelte";
 
   interface Props {
@@ -18,6 +19,9 @@
     canProcess: boolean;
     onActivate: (key: string) => void;
     onProcess: (documentId: number) => void;
+    /** "Atualizar pasta" de uma fonte indicada no lugar; ausente em projeto arquivado. */
+    onRefresh?: (sourceId: number) => void;
+    refreshDisabled?: boolean;
     /** Quantos filhos entram por quadro de animação (FR-026). */
     batchSize?: number;
   }
@@ -33,6 +37,8 @@
     canProcess,
     onActivate,
     onProcess,
+    onRefresh,
+    refreshDisabled = false,
     batchSize = 200,
   }: Props = $props();
 
@@ -56,6 +62,9 @@
   );
   let name = $derived(source ? source.displayName : (node?.name ?? ""));
   let selected = $derived(isDocument && node?.documentId === selectedDocumentId);
+  let isFileSource = $derived(source?.kind === "file");
+  let canRefresh = $derived(source?.kind === "folder" && source.canRefresh && source.mode === "in_place" && onRefresh !== undefined);
+  let copiedFolder = $derived(source?.kind === "folder" && source.mode === "copied");
 
   // Renderiza só os filhos das pastas expandidas, em lotes por quadro de animação (FR-026).
   // svelte-ignore state_referenced_locally
@@ -89,27 +98,52 @@
     onclick={() => onActivate(key)}
     role="presentation"
   >
-    <span class="tree-glyph" aria-hidden="true">{#if expandable}{isOpen ? "▾" : "▸"}{:else}•{/if}</span>
+    <span class="tree-glyph" aria-hidden="true">{#if expandable}<Icon small name={isOpen ? "chevronDown" : "chevronRight"} />{/if}</span>
+    {#if isDocument || isFileSource}
+      <Icon name="file" class="tree-icon" />
+    {:else}
+      <Icon name="folder" class="tree-icon tree-icon-folder" />
+    {/if}
     <span class="tree-name">{name}</span>
-    {#if source}<span class="tree-note">{kindLabel} · {modeLabel}</span>{/if}
-    {#if status}
-      <span class="status-badge status-{status.tone}" data-status={node?.status}>
-        <span aria-hidden="true">{status.mark}</span> {status.label}
-      </span>
+    {#if source}
+      <span class="tree-note" title={copiedFolder ? messages.copiedSourceNoRefresh : undefined}>{kindLabel} · {modeLabel}</span>
     {/if}
-    {#if isDocument && node?.missingOnDisk}<span class="tree-note tree-denied">{messages.fileMissingOnDisk}</span>{/if}
-    {#if isDocument && node?.status === "not_processed" && canProcess && node.documentId !== undefined}
-      <button
-        type="button"
-        class="button button-small"
-        onclick={(event) => {
-          event.stopPropagation();
-          onProcess(node.documentId!);
-        }}
-      >
-        {messages.process}
-      </button>
-    {/if}
+    <span class="tree-row-end">
+      {#if isDocument && node?.missingOnDisk}<span class="tree-note tree-denied">{messages.fileMissingOnDisk}</span>{/if}
+      {#if canRefresh && source}
+        <button
+          type="button"
+          class="icon-button icon-button-small tree-refresh"
+          aria-label={`${messages.refreshFolder}: ${source.displayName}`}
+          title={messages.refreshFolder}
+          disabled={refreshDisabled}
+          onclick={(event) => {
+            event.stopPropagation();
+            onRefresh?.(source.sourceId);
+          }}
+        >
+          <Icon name="refresh" /><span class="visually-hidden">{messages.refreshFolder}</span>
+        </button>
+      {/if}
+      {#if isDocument && node?.status === "not_processed" && canProcess && node.documentId !== undefined}
+        <button
+          type="button"
+          class="icon-button icon-button-small tree-process"
+          title={messages.process}
+          onclick={(event) => {
+            event.stopPropagation();
+            onProcess(node.documentId!);
+          }}
+        >
+          <Icon name="play" filled /><span class="visually-hidden">{messages.process}</span>
+        </button>
+      {/if}
+      {#if status}
+        <span class="status-badge status-{status.tone}" data-status={node?.status} title={status.label}>
+          <Icon name={status.icon} /><span class="visually-hidden">{status.label}</span>
+        </span>
+      {/if}
+    </span>
   </div>
 
   {#if isOpen}

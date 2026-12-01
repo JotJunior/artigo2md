@@ -15,10 +15,13 @@
     onToggle: (key: string) => void;
     onSelect: (node: Node, sourceId: number) => void;
     onProcess: (documentId: number) => void | Promise<void>;
+    /** "Atualizar pasta" de uma fonte; ausente quando o projeto não aceita mudanças. */
+    onRefresh?: (sourceId: number) => void;
+    refreshDisabled?: boolean;
     batchSize?: number;
   }
 
-  let { tree, loading, error, selectedDocumentId, canProcess, expanded, onToggle, onSelect, onProcess, batchSize }: Props =
+  let { tree, loading, error, selectedDocumentId, canProcess, expanded, onToggle, onSelect, onProcess, onRefresh, refreshDisabled, batchSize }: Props =
     $props();
 
   let activeKey = $state<string | null>(null);
@@ -125,6 +128,8 @@
         {canProcess}
         onActivate={activate}
         onProcess={process}
+        {onRefresh}
+        {refreshDisabled}
         {batchSize}
       />
     {/each}
