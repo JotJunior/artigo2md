@@ -1,6 +1,6 @@
-# artigo2md desktop (esqueleto)
+# artigo2md desktop
 
-App desktop macOS (Apple Silicon) do artigo2md: janela com faixa de ícones à esquerda (as áreas do app), painel
+App desktop macOS (Apple Silicon) do artigo2md, o caminho recomendado de uso do projeto (a interface web `artigo2md serve` é legado): janela com faixa de ícones à esquerda (as áreas do app), painel
 lateral com a árvore, barra de status com o estado dos serviços, área "Arquivos" (árvore somente leitura de
 uma pasta escolhida e visualizador de Markdown com tabelas GFM, fórmulas LaTeX e imagens locais), tela
 "Infraestrutura", área "Projetos" e configurações. Feita com Tauri 2 (núcleo Rust) e Svelte 5 + TypeScript. Specs,
@@ -62,6 +62,7 @@ exclusão, de escolha de motor, de cancelamento nem de acompanhamento de fila.
 | **Gerar o `.app` (comando único)** | `npm run tauri build -- --bundles app --target aarch64-apple-darwin` |
 | Gerar o `.app` e verificar a assinatura | `npm run build:app` (o mesmo build, seguido de `npm run verify:app`) |
 | Só verificar a assinatura do `.app` já gerado | `npm run verify:app` (`codesign --verify --deep --strict`; sai com erro se a assinatura estiver quebrada) |
+| **Gerar o `.dmg`** (e verificar) | `npm run build:dmg` (veja "Build do `.dmg`" abaixo) |
 
 Rode `cargo test` antes de `npm test`: ele grava `src-tauri/target/contract-samples.json`, que o
 `tests/contract.test.ts` compara com `src/lib/types.ts` (sem o arquivo, esse teste é pulado).
@@ -98,8 +99,7 @@ O build não exige conta de desenvolvedor da Apple: `bundle.macOS.signingIdentit
 desenvolvedor, sem notarização). Ela sela o bundle inteiro: `codesign -dv` mostra `Signature=adhoc`,
 `Info.plist entries=14` e `Sealed Resources version=2`, e `codesign --verify --deep --strict` passa. Sem isso
 (só a assinatura ad hoc do linker no executável, `Info.plist=not bound`, `Sealed Resources=none`) o macOS
-recusa o `.app` em quarentena como "danificado", sem a opção de abrir mesmo assim. Não há notarização nem `.dmg`
-nesta feature.
+recusa o `.app` em quarentena como "danificado", sem a opção de abrir mesmo assim. Não há notarização.
 
 `npm run build:app` gera o `.app` e roda `npm run verify:app` logo depois; se a assinatura sair quebrada, o
 comando termina com erro (contra um `.app` só com a assinatura do linker, a verificação falha com
@@ -145,6 +145,68 @@ find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256
 O build **não é reprodutível bit a bit entre pastas diferentes** (o mesmo código gerado em outra pasta ou sem
 `--target` produziu um executável com outro hash). Por isso o hash só vale para o artefato publicado junto
 com ele; quem gera o próprio `.app` calcula o próprio hash.
+
+## Build do `.dmg`
+
+`npm run build:dmg` (em `desktop/`, só em Mac Apple Silicon) gera o `.app` e o `.dmg` pelo bundler do Tauri, roda
+`verify:app`, monta o `.dmg` só para leitura, verifica a assinatura do app **de dentro** do `.dmg` e confere o
+conteúdo do volume. Termina com erro, em português, se faltar `npm`, `cargo`, `codesign`, `hdiutil`, `shasum` ou
+`git` no `PATH`, se o Mac não for arm64 ou se qualquer verificação falhar; se terminar bem, imprime o caminho, a
+SHA-256 e o commit de origem (`git rev-parse HEAD` no momento do build, com aviso se há mudança não commitada).
+
+Antes do primeiro uso: `npm ci` (em `desktop/`) e `~/.cargo/bin` no `PATH` (`. "$HOME/.cargo/env"`).
+
+Saída observada no primeiro build real (macOS arm64, 2026-12-01):
+
+```
+desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/artigo2md_<versão>_aarch64.dmg
+```
+
+O volume tem só `artigo2md.app`, o atalho `Applications` e a entrada oculta `.VolumeIcon.icns`. O script tolera
+só as entradas ocultas já observadas (`TOLERATED_HIDDEN` em `scripts/build-dmg.sh`): outra entrada oculta reprova
+o build, com mensagem que diz como conferi-la e registrá-la.
+
+**Passo do Finder.** O bundler arruma os ícones do volume por AppleScript, que controla o Finder e depende da
+permissão de automação do macOS. Numa sessão em que ninguém responde a esse pedido (observado na primeira
+execução), o passo expira com `Finder obteve um erro: Esgotou-se o tempo limite do AppleEvent. (-1712)` e o build
+reprova. Conceda a permissão de automação do Finder ao terminal que roda o comando (**Ajustes do Sistema >
+Privacidade e Segurança > Automação**; o texto exato do pedido e dos nomes de tela não foi observado) ou rode
+`CI=true npm run build:dmg`, que pula esse ajuste estético: o conteúdo do `.dmg` é o mesmo.
+
+### Instalar pelo `.dmg` e abrir (Gatekeeper)
+
+1. Confira a integridade (abaixo) **antes** de contornar qualquer aviso do macOS.
+2. Abra o `.dmg` e arraste o `artigo2md` para o atalho `Applications`.
+3. Na primeira abertura valem os passos da seção "Abrir um `.app` sem assinatura (Gatekeeper)" acima.
+
+**Pendente de observação (tarefa 9.3 de `docs/specs/desktop-release/`, segundo Mac Apple Silicon que nunca teve o
+app):** os nomes exatos de botões e a ordem das telas do macOS ao abrir o app copiado de um `.dmg` baixado. Esta
+documentação não os afirma. Observação já feita: ao copiar o app do volume montado de um `.dmg` marcado com
+`com.apple.quarantine`, a cópia ganha o atributo de quarentena (`0083;00000000;;`; teste com valor sintético). Não
+desabilite o Gatekeeper globalmente.
+
+### Integridade do `.dmg` e publicação
+
+A SHA-256 prova integridade (o arquivo não foi corrompido nem trocado), **não autoria**: a assinatura ad hoc não
+identifica o autor. Confira a soma e o commit de origem também pelo repositório do projeto, não só pela página de
+download:
+
+```sh
+shasum -a 256 <arquivo>.dmg
+```
+
+O build **não é reprodutível**: dois builds do mesmo código produziram `.dmg` com SHA-256 diferentes. A SHA-256 vale
+só para o arquivo publicado, e nenhuma SHA de build fica gravada no repositório: ela vai nas notas da release.
+
+A publicação é **manual**, feita pelo operador por uma release do GitHub (comandos conferidos contra `gh release
+create --help` e `gh release download --help`):
+
+1. `npm run build:dmg` no commit a publicar; anote o caminho, a SHA-256 e o commit impressos.
+2. Crie a release com o `.dmg` anexado e a SHA-256 e o commit de origem nas notas, apontando o commit de origem:
+   `gh release create <tag> <caminho-do-dmg> --title "<título>" --notes-file <arquivo-de-notas> --target <commit>`
+   (`--draft` cria como rascunho para conferir antes de publicar).
+3. Baixe o `.dmg` publicado (`gh release download <tag> --pattern '*.dmg' --dir <pasta>`) e confira
+   `shasum -a 256` contra as notas.
 
 ## Licenças das dependências (FR-037, Princípio II)
 

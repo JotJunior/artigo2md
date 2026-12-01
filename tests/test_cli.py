@@ -265,6 +265,12 @@ def port_is_free(monkeypatch):
     return probed
 
 
+SERVE_LEGACY_WARNING = (
+    "Atenção: o comando artigo2md serve (interface web) é legado. "
+    "O caminho recomendado é o app desktop do artigo2md; veja a seção \"App desktop\" do README.md."
+)
+
+
 def test_serve_defaults_to_local_host_and_default_port(run_cli, serve_env, port_is_free):
     code, out, _err = run_cli("serve")
 
@@ -556,7 +562,20 @@ def test_serve_does_not_warn_for_local_hosts(run_cli, serve_env, port_is_free, h
     code, _out, err = run_cli("serve", "--host", host)
 
     assert code == 0
-    assert err == ""
+    assert "não tem senha" not in err
+    assert "outras máquinas da rede" not in err
+    assert SERVE_LEGACY_WARNING in err
+
+
+@pytest.mark.parametrize("extra", [[], ["--open"], ["--port", "9001"], ["--host", "0.0.0.0"]])
+def test_serve_warns_that_it_is_legacy_on_stderr_only(run_cli, serve_env, port_is_free, extra):
+    code, out, err = run_cli("serve", *extra)
+
+    assert code == 0
+    assert SERVE_LEGACY_WARNING in err
+    assert "legado" not in out
+    assert "app desktop" not in out
+    assert "interface em http://" in out  # o endereço continua na saída padrão
 
 
 # ── worker: opções, extra ausente e códigos de saída (tarefas 5.3.1 a 5.3.4) ─────────────────────────

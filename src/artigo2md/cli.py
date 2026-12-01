@@ -107,6 +107,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
     app = create_app(Path(args.data_dir).expanduser(), idle_timeout=args.idle_timeout)
     url = f"http://{'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host}:{args.port}"
     print(f"artigo2md {__version__} — interface em {url}")
+    print('Atenção: o comando artigo2md serve (interface web) é legado. '
+          'O caminho recomendado é o app desktop do artigo2md; veja a seção "App desktop" do README.md.',
+          file=sys.stderr)
     if args.host not in LOCAL_HOSTS:
         print(f"Atenção: a interface não tem senha e fica acessível a outras máquinas da rede "
               f"em {args.host}:{args.port}. Não a exponha à internet aberta.", file=sys.stderr)

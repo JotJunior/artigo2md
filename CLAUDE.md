@@ -1,7 +1,16 @@
 # artigo2md — instruções para o Claude Code
 
 Conversor local de PDF → Markdown com escolha automática de motor (Docling, MarkItDown e,
-opcionalmente, MinerU). Código em `src/artigo2md/`:
+opcionalmente, MinerU). O produto principal é o **app desktop** (macOS, Apple Silicon) sobre uma infraestrutura
+local em containers; a CLI e a interface web (`serve`, legado) continuam disponíveis. Mapa do repositório:
+
+- `desktop/` — app desktop (Tauri 2: núcleo Rust em `desktop/src-tauri/`, interface Svelte 5 + TypeScript em
+  `desktop/src/`). `desktop/README.md` tem comandos, build do `.app`/`.dmg` e Gatekeeper.
+- `stack/` — infraestrutura local em containers (`compose.yaml`, `up.sh`, `down.sh`): Postgres, RabbitMQ e a API
+  do app, com portas só em `127.0.0.1`.
+- `docs/` — `briefing.md`, `constitution.md` (versão 1.2.0) e `specs/<feature>/` (spec, plano, tarefas).
+
+Código Python em `src/artigo2md/`:
 
 - `pdfscan.py` — inspeção do PDF com pypdfium2 (páginas escaneadas, tabelas, fórmulas).
 - `engines.py` — adaptadores e ficha (`ENGINE_INFO`) dos motores; pymupdf4llm é import opcional,
@@ -11,6 +20,9 @@ opcionalmente, MinerU). Código em `src/artigo2md/`:
 - `web.py` + `static/index.html` — interface web (FastAPI, uma conversão por vez).
 - `worker.py` — processo auxiliar de conversão que se encerra após `--idle-timeout` s ocioso
   (devolve a RAM dos modelos). Nunca importe docling/pymupdf4llm no processo principal.
+- `api/` — API HTTP local do app desktop (`project-api`: projetos, fontes, documentos, jobs, eventos ao vivo,
+  resultado e exportação), servida pela imagem da `stack/`.
+- `store/` — persistência em Postgres (`artigo2md.store`: migrações em `store/migrations/`, repositório e modelos).
 - `jobqueue/` — worker da fila de conversão (`artigo2md worker`, extra `queue`: pika + psutil), que consome
   jobs do RabbitMQ da `stack/` em `127.0.0.1`. Só é importado pelo ramo `worker` de `cli.py` (nunca por
   `convert`, `serve` nem `doctor`); o processo principal do worker não importa docling/pymupdf4llm — a
@@ -32,8 +44,12 @@ opcionalmente, MinerU). Código em `src/artigo2md/`:
    se instalado.
 4. `uv run pytest` — todos devem passar.
 5. Teste real (baixa ~1–2 GB de modelos na primeira vez): `ARTIGO2MD_SLOW=1 uv run pytest -k docling`.
-6. Mostre ao usuário como abrir a interface: `uv run artigo2md serve --open`
-   (porta padrão 8777; se ocupada, `--port`).
+6. Para o app desktop, siga o `desktop/README.md` (em `desktop/`: `npm ci`; testes com `cargo test --locked` em
+   `desktop/src-tauri` e depois `npm test`; app com `npm run tauri dev`; `.dmg` com `npm run build:dmg`). O app pede
+   o repositório clonado em **Configurações > Pasta do repositório**, `uv` e Docker com `docker compose`. Ele está
+   descrito na seção "App desktop" do `README.md`.
+7. A interface web (`uv run artigo2md serve --open`, porta padrão 8777; se ocupada, `--port`) é legado: só a
+   mostre se o usuário a pedir.
 
 Não instale o MinerU a menos que o usuário peça; é opcional e pesado. Se pedir, use exatamente
 `uv tool install "mineru[core]>=3.4,<4" --with six` — a 4.x não serve e sem o `six` a 3.4.5
@@ -41,8 +57,13 @@ quebra (README, seção "Motor opcional MinerU").
 
 ## Regras do projeto
 
-- Nada pode enviar documentos para serviços externos: a promessa do projeto é ser 100% local.
-- Dependências obrigatórias só com licença permissiva (MIT/Apache/BSD). Nada AGPL/GPL no
-  `pyproject.toml` — por isso a inspeção usa pypdfium2 e não PyMuPDF.
+- Nada pode enviar documentos para serviços externos: a promessa do projeto é ser 100% local (constitution,
+  princípio I). Serviços locais (containers e workers) escutam só em loopback (`127.0.0.1`), sem telemetria.
+- Dependências obrigatórias de código (pip, npm, cargo) só com licença permissiva (MIT, Apache, BSD, ISC, Zlib,
+  0BSD, Unicode-3.0 ou outra sem copyleft). Nada AGPL/GPL obrigatório — por isso a inspeção usa pypdfium2 e não
+  PyMuPDF. Detalhes e exceções (copyleft fraco transitivo) na constitution, princípio II.
 - Mensagens ao usuário em português.
-- Rode `uv run pytest` antes de qualquer commit.
+- Rode `uv run pytest` antes de qualquer commit. Se o commit toca o app desktop, rode também, em
+  `desktop/src-tauri`, `cargo test --locked` (com `~/.cargo/bin` no `PATH`) e depois, em `desktop/`, `npm test`
+  (constitution, princípio IV). Testes que exigem Docker (por exemplo `e2e_flow`) são opt-in com
+  `ARTIGO2MD_STACK=1`.

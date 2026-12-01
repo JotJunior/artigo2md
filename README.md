@@ -46,7 +46,7 @@ uv run artigo2md doctor
 
 ## Uso
 
-**Interface web** (recomendado):
+**Interface web** (legado; o caminho recomendado é o [app desktop](#app-desktop)):
 
 ```bash
 uv run artigo2md serve --open
@@ -81,6 +81,38 @@ uv run artigo2md convert livro.pdf -e docling --report  # força o motor e grava
 
 Motores: `auto` (padrão), `docling`, `pymupdf`, `mineru`, `markitdown`. Arquivos já
 convertidos são pulados (use `--overwrite` para refazer).
+
+## App desktop
+
+O **app desktop** é o caminho recomendado de uso: um aplicativo para macOS com Apple Silicon (Tauri 2) que
+organiza projetos de PDFs, controla a infraestrutura local e mostra o Markdown convertido. Tudo roda no seu
+computador. A interface web (`artigo2md serve`) continua funcionando, mas é legado.
+
+**Pré-requisitos** (os mesmos da tela "Infraestrutura" do app, detalhados em [`desktop/README.md`](desktop/README.md)):
+
+- este repositório clonado, com a pasta indicada em **Configurações > Pasta do repositório**;
+- [`uv`](https://docs.astral.sh/uv/) instalado;
+- Docker com o plugin `docker compose`;
+- os modelos de conversão preparados pelo passo "Preparar modelos" do app.
+
+**Instalação pelo `.dmg`.** Baixe o `.dmg` da release do projeto no GitHub, abra o arquivo e arraste o
+`artigo2md` para o atalho de Aplicativos. Antes de abrir o app, confira a integridade do arquivo com
+`shasum -a 256 <arquivo>.dmg` e compare com a SHA-256 das notas da release (e com o commit de origem, também
+pelo repositório do projeto). A SHA-256 prova integridade, não autoria: o app tem assinatura ad hoc, sem
+identidade de desenvolvedor da Apple e sem notarização.
+
+**Primeira abertura (Gatekeeper).** O macOS tende a recusar um app sem desenvolvedor identificado na primeira
+abertura. O caminho já observado para o `.app` (**Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo
+Assim**) está em [`desktop/README.md`](desktop/README.md). Os passos exatos para o `.dmg` baixado, no segundo
+Mac, estão **pendentes de observação** (tarefa 9.3 de `docs/specs/desktop-release/`) e não são afirmados aqui. Não
+desabilite o Gatekeeper globalmente.
+
+**Testes do desktop.** Em `desktop/`: `npm ci`; depois, em `desktop/src-tauri`, `cargo test --locked` e, em
+`desktop/`, `npm test`, nessa ordem. O teste ponta a ponta com a stack é opt-in e usa Docker:
+`ARTIGO2MD_STACK=1 cargo test --test e2e_flow -- --ignored` (em `desktop/src-tauri`).
+
+**Gerar o `.dmg`.** Em um Mac com Apple Silicon, em `desktop/`: `npm ci` e `npm run build:dmg`. O comando imprime
+o caminho, a SHA-256 e o commit de origem do `.dmg`. Detalhes em [`desktop/README.md`](desktop/README.md).
 
 ## Como o motor é escolhido (`-e auto`)
 
