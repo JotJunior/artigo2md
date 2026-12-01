@@ -28,3 +28,23 @@ jobs:
         run: uv sync --locked --extra dev --extra queue --extra pymupdf
       - name: Roda os testes
         run: uv run pytest
+
+  desktop:
+    # Testes do app desktop (Rust e front-end). Rust e Node vêm pré-instalados na imagem do runner,
+    # então não há action nova. Nada aqui usa Docker, a stack nem modelos de conversão: os testes
+    # opt-in (ARTIGO2MD_STACK) ficam ignorados.
+    name: desktop (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      # Fixado pelo SHA do commit da tag v7.0.1 (fonte do SHA: fornecido pelo operador, dec-045).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Instala as dependências do front-end
+        working-directory: desktop
+        run: npm ci
+      - name: Testes do Rust
+        working-directory: desktop/src-tauri
+        run: cargo test --locked
+      - name: Testes do front-end
+        working-directory: desktop
+        run: npm test

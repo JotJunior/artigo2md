@@ -4,6 +4,11 @@
 > **Origem**: spec reconstituida a partir do projeto existente por `cstk-init` em
 > 2026-11-20. Nao foi escrita antes da implementacao; descreve comportamento observado.
 
+> **Nota de obsolescência (2026-12-01)**: O subcomando `serve` descrito nesta spec passa a ser legado; o caminho recomendado é o app desktop (`convert` e `doctor` não mudam). A decisão é do operador (bloqueio block-002 da feature
+> `desktop-release`): o comando `artigo2md serve` continua funcionando, agora com aviso em português apontando o app
+> desktop, e é considerado legado. O texto histórico abaixo permanece como foi escrito. Ver
+> `docs/specs/desktop-release/spec.md` (US5, FR-022 a FR-027).
+
 **Feature**: `command-line-interface`
 **Created**: 2026-11-20
 **Status**: Draft

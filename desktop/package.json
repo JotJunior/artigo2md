@@ -9,7 +9,8 @@
     "test": "vitest run",
     "tauri": "tauri",
     "verify:app": "codesign --verify --deep --strict --verbose=2 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/artigo2md.app",
-    "build:app": "tauri build --bundles app --target aarch64-apple-darwin && npm run verify:app"
+    "build:app": "tauri build --bundles app --target aarch64-apple-darwin && npm run verify:app",
+    "build:dmg": "sh scripts/build-dmg.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.5",
