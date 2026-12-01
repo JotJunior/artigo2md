@@ -8,7 +8,7 @@
 //! `save_stack_settings` recusa qualquer valor diferente dos gravados (M1).
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,7 +19,7 @@ use crate::stack::env_file::{
     self, EnvEdits, EnvFile, EnvIssue, KEY_API_PORT, KEY_POSTGRES_PORT, KEY_RABBITMQ_PORT,
 };
 use crate::stack::instance_lock::InstanceGate;
-use crate::stack::locate::{locate_all, Located};
+use crate::stack::locate::{Located, Locator, Retry};
 use crate::stack::repo;
 use crate::stack::stack_settings::{GuideProgress, StackSettings, StackSettingsStore};
 
@@ -28,17 +28,13 @@ pub struct StackContext {
     pub settings: StackSettingsStore,
     pub gate: InstanceGate,
     pub home: PathBuf,
-    located: OnceLock<Located>,
+    locator: Arc<Locator>,
 }
 
 impl StackContext {
     pub fn new(config_dir: PathBuf, home: PathBuf, gate: InstanceGate) -> Self {
-        Self {
-            settings: StackSettingsStore::new(config_dir, home.clone()),
-            gate,
-            home,
-            located: OnceLock::new(),
-        }
+        let locator = Locator::system(home.clone());
+        Self::with_locator(config_dir, home, gate, locator)
     }
 
     /// Como `new`, com os executáveis já resolvidos (testes com `docker` e `uv` falsos).
@@ -48,15 +44,41 @@ impl StackContext {
         gate: InstanceGate,
         located: Located,
     ) -> Self {
-        let ctx = Self::new(config_dir, home, gate);
-        let _ = ctx.located.set(located);
-        ctx
+        Self::with_locator(config_dir, home, gate, Locator::fixed(located))
     }
 
-    /// `docker`, `uv` e `colima` resolvidos (uma vez por execução do app; resolver pode levar
-    /// até 5 s por executável, por isso só sob demanda e fora da thread de interface).
-    pub fn located(&self) -> &Located {
-        self.located.get_or_init(|| locate_all(&self.home))
+    /// Como `new`, com a procura dos executáveis informada (testes com uma procura falsa).
+    pub fn with_locator(
+        config_dir: PathBuf,
+        home: PathBuf,
+        gate: InstanceGate,
+        locator: Locator,
+    ) -> Self {
+        Self {
+            settings: StackSettingsStore::new(config_dir, home.clone()),
+            gate,
+            home,
+            locator: Arc::new(locator),
+        }
+    }
+
+    /// `docker`, `uv` e `colima` resolvidos. Só a primeira chamada procura (pode levar até 5 s por
+    /// executável, por isso só sob demanda e fora da thread de interface); as seguintes devolvem o
+    /// valor guardado. Quem precisa dos mesmos caminhos do começo ao fim (uma operação) guarda o
+    /// `Arc` devolvido em vez de chamar de novo.
+    pub fn located(&self) -> Arc<Located> {
+        self.locator.located()
+    }
+
+    /// Procura de novo o que ficou sem executável aceito (`Locator::retry`). Bloqueia durante a
+    /// procura: só fora da thread de interface e sem `Mutex` de verificação preso.
+    pub fn retry_located(&self, retry: Retry) -> Arc<Located> {
+        self.locator.retry(retry)
+    }
+
+    /// Como `retry_located`, sem esperar (`Locator::retry_in_background`).
+    pub fn retry_located_in_background(&self, retry: Retry) -> bool {
+        self.locator.retry_in_background(retry)
     }
 }
 

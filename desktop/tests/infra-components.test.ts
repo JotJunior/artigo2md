@@ -375,6 +375,20 @@ describe("InfraPanel (10.2, FR-025 a FR-029)", () => {
     expect(button("Iniciar infraestrutura").disabled).toBe(true);
   });
 
+  it("uv recusado pela regra de confiança: explica o motivo e não manda instalar", () => {
+    mountPanel(snap({ repo: { status: "uvUntrusted", uvPath: null, missing: [] } }));
+    const message = target.querySelector(".repo-message")!;
+    expect(message.textContent).toContain("O programa uv foi encontrado neste Mac, mas o artigo2md não pode usá-lo");
+    expect(message.textContent).toContain("pertence a outra conta de usuário");
+    expect(message.getAttribute("role")).toBe("status");
+    expect(text()).not.toContain("não foi encontrado");
+    expect(text()).not.toContain("Instale-o");
+    // O caminho do executável recusado não aparece na tela.
+    expect(text()).not.toContain("/uv");
+    expect(button("Iniciar infraestrutura").disabled).toBe(true);
+    expect(button("Iniciar workers").disabled).toBe(true);
+  });
+
   it("erro de uma ação é trazido para a área visível (o aviso fica no alto e os botões embaixo)", async () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;

@@ -24,7 +24,7 @@ export const KNOWN_API_CODES = [
 ] as const;
 
 /** Onde o erro ocorreu: muda o acréscimo da interface (project-api-usage.md). */
-export type ApiContext = "generic" | "project" | "markdown" | "register-copy" | "enqueue-document";
+export type ApiContext = "generic" | "project" | "markdown" | "register-copy" | "enqueue-document" | "source";
 
 export interface DescribeOptions {
   context?: ApiContext;
@@ -43,7 +43,8 @@ export function describeError(error: AppError, options: DescribeOptions = {}): s
   }
   // `operationInProgress` também é código da infraestrutura; na área "Projetos" é a operação de adicionar.
   if (error.code === "operationInProgress") return messages.addOperationInProgress;
-  if (error.code !== "apiError") return errorMessage(error.code, "document");
+  // `source`: o erro é de uma fonte do projeto, então `folderUnavailable` fala da pasta dela, não da tela "Arquivos".
+  if (error.code !== "apiError") return errorMessage(error.code, context === "source" ? "source" : "document");
   const api = error.api;
   if (api === undefined || !isKnownApiCode(api.code) || api.message.trim() === "") {
     return messages.apiGenericError;
@@ -52,7 +53,8 @@ export function describeError(error: AppError, options: DescribeOptions = {}): s
     case "origin_not_allowed":
       return `${messages.apiOriginNotAllowed} ${api.message}`;
     case "path_not_allowed":
-      return context === "markdown" ? `${messages.apiPathNotAllowed} ${api.message}` : api.message;
+      if (context === "markdown") return `${messages.apiPathNotAllowed} ${api.message}`;
+      return context === "register-copy" ? `${messages.registerCopyFailedHint} ${api.message}` : api.message;
     case "not_found":
       return context === "project" ? `${messages.projectGone} ${api.message}` : api.message;
     case "no_result":

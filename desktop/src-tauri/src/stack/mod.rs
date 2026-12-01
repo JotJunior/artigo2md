@@ -49,6 +49,7 @@ use crate::stack::first_run::{DownloadFailure, FirstRunStep, StepKind, StepState
 use crate::stack::health::{ServiceState, ServiceStatus};
 use crate::stack::instance_lock::OperationKind;
 use crate::stack::lifecycle::{OperationStage, Reporter};
+use crate::stack::locate::{Located, Retry};
 use crate::stack::models::{ModelsCheck, ModelsEnv};
 use crate::stack::pool::{PoolManager, WorkerPool, WorkerPoolState};
 use crate::stack::repo::{RepoCheck, RepoStatus};
@@ -174,7 +175,8 @@ pub enum Scope {
 }
 
 struct Cache {
-    runtime: Option<(Instant, RuntimeReport)>,
+    /// Com os executáveis usados no diagnóstico: se eles mudam, o diagnóstico é refeito.
+    runtime: Option<(Instant, Arc<Located>, RuntimeReport)>,
     repo: Option<(Option<String>, RepoCheck)>,
     first_run: [FirstRunStep; 2],
     first_run_checked: bool,
@@ -412,22 +414,31 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
     let full = scope == Scope::Full;
     let repo_path: Option<PathBuf> = settings.repo_path.as_deref().map(PathBuf::from);
 
-    // Runtime: a cada 10 s (5 s com o guia aberto) ou em "Verificar novamente".
+    // Runtime: a cada 10 s (5 s com o guia aberto), em "Verificar novamente" ou quando os
+    // executáveis resolvidos mudam.
     let cached_runtime = {
         let cache = infra.cache.lock().unwrap_or_else(|p| p.into_inner());
         cache
             .runtime
             .as_ref()
-            .filter(|(at, _)| !full && at.elapsed() < infra.runtime_interval())
-            .map(|(_, report)| report.clone())
+            .filter(|(at, used, _)| {
+                !full && Arc::ptr_eq(used, &located) && at.elapsed() < infra.runtime_interval()
+            })
+            .map(|(_, _, report)| report.clone())
     };
     let runtime = cached_runtime.unwrap_or_else(|| {
-        let report = runtime::detect(&DetectEnv::from_located(located, &ctx.home));
+        // Guia aberto (FR-003): o `docker` que ainda não foi aceito é procurado de novo a cada
+        // diagnóstico, em segundo plano. A rodada não espera: o resultado, se mudar, entra na
+        // rodada seguinte. Em "Verificar novamente" a procura já foi feita por `refresh_infra`.
+        if !full && infra.guide_open.load(Ordering::SeqCst) {
+            ctx.retry_located_in_background(Retry::Runtime);
+        }
+        let report = runtime::detect(&DetectEnv::from_located(&located, &ctx.home));
         infra
             .cache
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .runtime = Some((Instant::now(), report.clone()));
+            .runtime = Some((Instant::now(), Arc::clone(&located), report.clone()));
         report
     });
 
@@ -441,7 +452,7 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
             .map(|(_, check)| check.clone())
     };
     let mut repo_check = cached_repo.unwrap_or_else(|| {
-        let check = repo::check(repo_path.as_deref(), located);
+        let check = repo::check(repo_path.as_deref(), &located);
         infra.cache.lock().unwrap_or_else(|p| p.into_inner()).repo =
             Some((settings.repo_path.clone(), check.clone()));
         check
@@ -455,7 +466,7 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
     );
 
     let docker_env = match (&repo_path, repo_check.is_ok()) {
-        (Some(repo), true) => DockerEnv::from_report(&runtime, located, repo),
+        (Some(repo), true) => DockerEnv::from_report(&runtime, &located, repo),
         _ => None,
     };
 
@@ -481,7 +492,7 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
             let step = match repo_path
                 .as_deref()
                 .filter(|_| repo_check.is_ok())
-                .and_then(|repo| ModelsEnv::from_located(located, repo))
+                .and_then(|repo| ModelsEnv::from_located(&located, repo))
                 .map(|env| models::check_models(&env))
             {
                 Some(ModelsCheck::Checked(status)) => status.to_step(),
@@ -608,6 +619,10 @@ pub fn tick(ctx: &StackContext, infra: &InfraState) -> Option<InfraSnapshot> {
 
 /// `refresh_infra`: verificação completa; espera uma rodada em curso terminar.
 pub fn refresh_infra(ctx: &StackContext, infra: &InfraState) -> InfraSnapshot {
+    // O `docker` ou o `uv` que ficou sem executável aceito é procurado de novo (US1 cenário 6:
+    // "Verificar novamente" reflete a nova situação sem reiniciar o app). Fica ANTES do `Mutex` de
+    // verificação: a procura pode levar segundos e, enquanto isso, o temporizador segue sondando.
+    ctx.retry_located(Retry::Full);
     let _guard = infra.verify.lock().unwrap_or_else(|p| p.into_inner());
     let snapshot = run_collect(ctx, infra, Scope::Full);
     infra.store_snapshot(snapshot.clone());
@@ -633,7 +648,7 @@ mod infra_tests {
     use crate::stack::data_dir::DataDirStatus;
     use crate::stack::health::ServiceName;
     use crate::stack::instance_lock::{self, InstanceGate, LockOutcome};
-    use crate::stack::locate::Located;
+    use crate::stack::locate::{FakeTools, Tool};
     use crate::stack::pool::WorkerExitReason;
     use crate::stack::runtime::{RuntimeEntry, RuntimeKind, RuntimeState};
     use std::fs;
@@ -723,6 +738,7 @@ exit 99
                 uv: Some(bin.join("uv")),
                 colima: None,
                 docker_rejected: None,
+                uv_rejected: None,
             };
             let ctx = StackContext::with_located(
                 root.join("config"),
@@ -1093,6 +1109,192 @@ exit 99
             refresh_infra(&fx.ctx, &fx.infra).repo.status,
             RepoStatus::Ok
         );
+    }
+
+    #[test]
+    fn a_refused_uv_reaches_the_snapshot_as_its_own_repo_status() {
+        // `uv` encontrado e recusado pela regra de confiança: o retrato não diz "não encontrado".
+        let mut fx = Fx::new();
+        let root = fx.repo.parent().unwrap().to_path_buf();
+        let located = Located {
+            docker: Some(fx.bin.join("docker")),
+            uv: None,
+            colima: None,
+            docker_rejected: None,
+            uv_rejected: Some(fx.bin.join("uv")),
+        };
+        let gate = InstanceGate::new(instance_lock::acquire(&root.join("appdata2")).unwrap());
+        fx.ctx = StackContext::with_located(root.join("config"), root.join("home"), gate, located);
+        let snap = refresh_infra(&fx.ctx, &fx.infra);
+        assert_eq!(snap.repo.status, RepoStatus::UvUntrusted);
+        assert_eq!(snap.repo.uv_path, None);
+        let json = serde_json::to_value(&snap).unwrap();
+        assert_eq!(json["repo"]["status"], "uvUntrusted");
+        assert!(json["repo"]["uvPath"].is_null());
+        // Sem `uv` aceito, os modelos nem são conferidos.
+        assert_eq!(snap.first_run[1].state, StepState::Pending);
+    }
+
+    // ---- Nova procura dos executáveis sem reiniciar o app (US1 cenário 6, FR-003) ----
+
+    /// `Fx` cujos executáveis vêm de uma procura falsa (`tools`), em vez de já resolvidos.
+    fn fx_with_tools(tools: &FakeTools) -> Fx {
+        let mut fx = Fx::new();
+        let root = fx.repo.parent().unwrap().to_path_buf();
+        let gate = InstanceGate::new(instance_lock::acquire(&root.join("appdata-tools")).unwrap());
+        fx.ctx = StackContext::with_locator(
+            root.join("config"),
+            root.join("home"),
+            gate,
+            tools.locator(),
+        );
+        fx
+    }
+
+    fn wait_until(what: &str, done: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < deadline, "tempo esgotado: {what}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Faz o diagnóstico do runtime vencer já, sem esperar o intervalo.
+    fn expire_runtime(fx: &Fx) {
+        fx.infra.cache.lock().unwrap().runtime = None;
+    }
+
+    #[test]
+    fn a_docker_fixed_outside_the_app_is_picked_up_by_a_full_recheck_without_restart() {
+        // Dois pontos de partida: `docker` recusado pela regra de confiança e `docker` ausente.
+        for refused in [true, false] {
+            let tools = FakeTools::default();
+            let fx = fx_with_tools(&tools);
+            let (docker, uv) = (fx.bin.join("docker"), fx.bin.join("uv"));
+            tools.set(Located {
+                uv: Some(uv.clone()),
+                docker_rejected: refused.then(|| docker.clone()),
+                ..Located::default()
+            });
+            fx.set("running.txt", "postgres\nrabbitmq\napi\n");
+            let before = refresh_infra(&fx.ctx, &fx.infra);
+            assert!(!before.runtime.is_ready(), "recusado: {refused}");
+            assert_eq!(before.runtime.docker_path, None);
+            if refused {
+                assert_eq!(before.runtime.overall, RuntimeOverall::DockerUntrusted);
+            }
+
+            // A pessoa corrige fora do app e clica em "Verificar novamente": mesmo contexto, sem
+            // reiniciar.
+            tools.set(Located {
+                docker: Some(docker.clone()),
+                uv: Some(uv),
+                ..Located::default()
+            });
+            let after = refresh_infra(&fx.ctx, &fx.infra);
+            assert_eq!(
+                after.runtime.overall,
+                RuntimeOverall::Ready,
+                "recusado: {refused}"
+            );
+            assert_eq!(after.runtime.docker_path.as_deref(), docker.to_str());
+            assert_eq!(after.first_run[0].state, StepState::Done);
+            // O retrato que a interface lê é o novo.
+            assert!(fx.infra.snapshot().unwrap().runtime.is_ready());
+        }
+    }
+
+    #[test]
+    fn a_uv_fixed_outside_the_app_is_picked_up_by_a_full_recheck_without_restart() {
+        for (refused, status) in [
+            (true, RepoStatus::UvUntrusted),
+            (false, RepoStatus::UvNotFound),
+        ] {
+            let tools = FakeTools::default();
+            let fx = fx_with_tools(&tools);
+            let (docker, uv) = (fx.bin.join("docker"), fx.bin.join("uv"));
+            tools.set(Located {
+                docker: Some(docker.clone()),
+                uv_rejected: refused.then(|| uv.clone()),
+                ..Located::default()
+            });
+            let before = refresh_infra(&fx.ctx, &fx.infra);
+            assert_eq!(before.repo.status, status);
+            assert_eq!(before.repo.uv_path, None);
+
+            tools.set(Located {
+                docker: Some(docker),
+                uv: Some(uv.clone()),
+                ..Located::default()
+            });
+            let after = refresh_infra(&fx.ctx, &fx.infra);
+            assert_eq!(after.repo.status, RepoStatus::Ok, "recusado: {refused}");
+            assert_eq!(after.repo.uv_path.as_deref(), uv.to_str());
+            // Com o `uv` aceito, os modelos voltam a ser conferidos.
+            assert_eq!(after.first_run[1].state, StepState::Done);
+            assert_eq!(fx.infra.snapshot().unwrap().repo.status, RepoStatus::Ok);
+        }
+    }
+
+    #[test]
+    fn a_fully_resolved_set_is_never_resolved_again_by_rounds_or_full_rechecks() {
+        let tools = FakeTools::default();
+        let fx = fx_with_tools(&tools);
+        tools.set(Located {
+            docker: Some(fx.bin.join("docker")),
+            uv: Some(fx.bin.join("uv")),
+            ..Located::default()
+        });
+        // A primeira rodada (abertura do app) procura os três, uma vez.
+        tick(&fx.ctx, &fx.infra).unwrap();
+        assert_eq!(tools.take_asked(), Tool::ALL);
+
+        // Rodadas, verificações completas e o guia aberto: nenhuma procura nova, mesmo com o
+        // diagnóstico do runtime vencido e o `colima` ausente.
+        fx.infra.set_guide_open(true);
+        for _ in 0..2 {
+            expire_runtime(&fx);
+            tick(&fx.ctx, &fx.infra).unwrap();
+            assert!(refresh_infra(&fx.ctx, &fx.infra).runtime.is_ready());
+        }
+        assert_eq!(tools.take_asked(), []);
+    }
+
+    #[test]
+    fn with_the_guide_open_a_missing_docker_is_retried_by_the_rounds_and_only_then() {
+        let tools = FakeTools::default();
+        let fx = fx_with_tools(&tools);
+        let (docker, uv) = (fx.bin.join("docker"), fx.bin.join("uv"));
+        tools.set(Located {
+            uv: Some(uv.clone()),
+            ..Located::default()
+        });
+        assert!(!tick(&fx.ctx, &fx.infra).unwrap().runtime.is_ready());
+        assert_eq!(tools.take_asked(), Tool::ALL);
+
+        // A pessoa instala o Docker. Guia fechado: as rodadas não procuram de novo (uma máquina
+        // sem Docker não paga um shell de login a cada diagnóstico).
+        tools.set(Located {
+            docker: Some(docker.clone()),
+            uv: Some(uv),
+            ..Located::default()
+        });
+        expire_runtime(&fx);
+        assert!(!tick(&fx.ctx, &fx.infra).unwrap().runtime.is_ready());
+        assert_eq!(tools.take_asked(), []);
+
+        // Guia aberto: o diagnóstico vencido dispara a procura em segundo plano (só `docker` e o
+        // `colima` que vai junto, nunca o `uv`) e a rodada não espera por ela.
+        fx.infra.set_guide_open(true);
+        expire_runtime(&fx);
+        tick(&fx.ctx, &fx.infra).unwrap();
+        wait_until("o docker foi aceito", || fx.ctx.located().docker.is_some());
+        assert_eq!(tools.take_asked(), [Tool::Docker, Tool::Colima]);
+        // A rodada seguinte já usa o `docker` novo, sem esperar o intervalo do runtime.
+        let after = tick(&fx.ctx, &fx.infra).unwrap();
+        assert_eq!(after.runtime.overall, RuntimeOverall::Ready);
+        assert_eq!(after.runtime.docker_path.as_deref(), docker.to_str());
+        assert_eq!(tools.take_asked(), []);
     }
 
     #[test]

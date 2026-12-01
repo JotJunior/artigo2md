@@ -340,6 +340,7 @@ export const REPO_STATUSES = [
   "missingStackFiles",
   "missingProjectFiles",
   "uvNotFound",
+  "uvUntrusted",
   "uvEnvBroken",
   "modelsUnsupported",
 ] as const;

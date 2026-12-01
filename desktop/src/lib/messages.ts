@@ -68,6 +68,7 @@ export const messages = {
   ioError: "Não foi possível concluir a operação por um erro de leitura ou gravação",
   imageReadError: "Não foi possível ler a imagem",
   folderUnavailable: "A pasta não está disponível",
+  sourceFolderUnavailable: "Esta pasta não está mais disponível no disco.",
   renderError: "Não foi possível renderizar este documento; ele é mostrado como texto",
   // Rótulo do detalhe técnico mostrado junto do aviso acima, para diagnóstico (tarefa 9.1.2)
   technicalDetail: "Detalhe técnico",
@@ -381,8 +382,11 @@ export function t(key: MessageKey): string {
   return messages[key];
 }
 
-/** Contexto em que o erro ocorreu: muda o texto de `notFound`, `outsideFolder` e `tooLarge`. */
-export type ErrorContext = "folder" | "document" | "image" | "link" | "settings";
+/**
+ * Contexto em que o erro ocorreu: muda o texto de `folderUnavailable`, `notFound`, `outsideFolder` e
+ * `tooLarge`. `source` é a pasta de uma fonte de projeto (adicionar ou "Atualizar pasta").
+ */
+export type ErrorContext = "folder" | "document" | "image" | "link" | "settings" | "source";
 
 /** Texto em português para um código de erro (contracts/commands.md §Erros). */
 export function errorMessage(code: ErrorCode, context: ErrorContext = "document"): string {
@@ -390,6 +394,7 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
     case "noFolderOpen":
       return messages.noFolderOpen;
     case "folderUnavailable":
+      if (context === "source") return messages.sourceFolderUnavailable;
       return context === "folder" ? messages.folderUnavailable : messages.lastFolderUnavailable;
     case "permissionDenied":
       return messages.permissionDenied;
@@ -630,6 +635,8 @@ export function repoMessage(repo: RepoCheck): string {
     missingStackFiles: `A pasta indicada não tem os arquivos da infraestrutura (compose e scripts).${missing}`,
     missingProjectFiles: `A pasta indicada não tem os arquivos do projeto necessários para os workers.${missing}`,
     uvNotFound: "O programa uv não foi encontrado neste Mac. Instale-o fora do app e verifique de novo.",
+    uvUntrusted:
+      "O programa uv foi encontrado neste Mac, mas o artigo2md não pode usá-lo: ele pertence a outra conta de usuário ou pode ser alterado por outras contas. Por segurança, o app só executa programas da sua conta ou do sistema. Peça a quem administra este Mac para reinstalar o uv pela sua conta e depois clique em “Verificar novamente”.",
     uvEnvBroken:
       "O ambiente do uv da pasta indicada não está pronto para iniciar os workers. Prepare-o fora do app e verifique de novo.",
     modelsUnsupported:

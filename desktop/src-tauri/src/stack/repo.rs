@@ -4,7 +4,8 @@
 //! O app não empacota o repositório: a pessoa indica a pasta (pelo seletor nativo, M1) e, antes de
 //! qualquer operação, a verificação para no primeiro problema, nesta ordem: a pasta existe;
 //! `stack/compose.yaml`, `stack/up.sh` e `stack/down.sh`; `pyproject.toml` e `uv.lock`; o `uv`
-//! foi resolvido; `uv run --no-sync --project <repo> artigo2md --version` sai com 0.
+//! foi resolvido (`uvNotFound` se não há `uv`, `uvUntrusted` se há um e a regra de confiança do
+//! executável o recusou); `uv run --no-sync --project <repo> artigo2md --version` sai com 0.
 //!
 //! M3: a pasta, `stack/` e os três arquivos da stack precisam ser do uid corrente, regulares (sem
 //! link simbólico) e sem escrita para grupo/outros. Um item que falha nessa confiança é tratado
@@ -44,6 +45,10 @@ pub enum RepoStatus {
     MissingStackFiles,
     MissingProjectFiles,
     UvNotFound,
+    /// O `uv` existe neste Mac, mas a regra de confiança do executável o recusou (pertence a outra
+    /// conta ou aceita escrita de grupo/outros): dizer "não encontrado" mandaria a pessoa instalar
+    /// um `uv` que já está instalado.
+    UvUntrusted,
     UvEnvBroken,
     ModelsUnsupported,
 }
@@ -152,7 +157,13 @@ pub fn check_with_uid(repo: Option<&Path>, located: &Located, uid: u32) -> RepoC
     }
 
     let Some(uv) = located.uv.as_deref() else {
-        return RepoCheck::status_only(RepoStatus::UvNotFound, None);
+        // O caminho recusado não vai para `uvPath`: o diagnóstico só diz que ele existe.
+        let status = if located.uv_rejected.is_some() {
+            RepoStatus::UvUntrusted
+        } else {
+            RepoStatus::UvNotFound
+        };
+        return RepoCheck::status_only(status, None);
     };
 
     if uv_version_ok(uv, &repo, located) {
@@ -235,6 +246,7 @@ mod tests {
                 uv: Some(uv),
                 colima: None,
                 docker_rejected: None,
+                uv_rejected: None,
             },
             args_file,
         }
@@ -326,6 +338,69 @@ mod tests {
         let c = check(Some(&broken.repo), &broken.located);
         assert_eq!(c.status, RepoStatus::UvEnvBroken);
         assert!(c.uv_path.is_some());
+    }
+
+    #[test]
+    fn a_refused_uv_executable_is_its_own_diagnosis_not_missing() {
+        // O `uv` de outra conta (ou gravável por outras) era relatado como "não encontrado".
+        let mut f = fake(0);
+        let refused = f.located.uv.take().unwrap();
+        f.located.uv_rejected = Some(refused);
+        let c = check(Some(&f.repo), &f.located);
+        assert_eq!(c.status, RepoStatus::UvUntrusted);
+        // O caminho recusado não sai do núcleo e o `uv` recusado nunca é executado.
+        assert_eq!(c.uv_path, None);
+        assert!(c.missing.is_empty());
+        assert!(!c.is_ok());
+        assert!(!f.args_file.exists());
+        let json = serde_json::to_value(&c).unwrap();
+        assert_eq!(json["status"], "uvUntrusted");
+        assert!(json["uvPath"].is_null());
+
+        // Sem executável nenhum (nem recusado) o diagnóstico segue o de antes.
+        f.located.uv_rejected = None;
+        assert_eq!(
+            check(Some(&f.repo), &f.located).status,
+            RepoStatus::UvNotFound
+        );
+
+        // Os problemas da pasta continuam vindo antes do `uv`.
+        f.located.uv_rejected = Some(PathBuf::from("/opt/homebrew/bin/uv"));
+        fs::remove_file(f.repo.join("uv.lock")).unwrap();
+        assert_eq!(
+            check(Some(&f.repo), &f.located).status,
+            RepoStatus::MissingProjectFiles
+        );
+    }
+
+    #[test]
+    fn a_uv_refused_by_the_trust_rule_reaches_the_repo_check_as_untrusted() {
+        use crate::stack::locate::{resolve_tool_detailed, Tool};
+
+        // Da procura ao diagnóstico, com a regra de confiança real: `uv` gravável por outras contas.
+        let mut f = fake(0);
+        let uv = f.located.uv.take().unwrap();
+        fs::set_permissions(&uv, fs::Permissions::from_mode(0o777)).unwrap();
+        let shell = uv.with_file_name("shell.sh");
+        write_exec(&shell, &format!("echo '{}'", uv.display()));
+        let found = resolve_tool_detailed(
+            &shell,
+            Tool::Uv,
+            &[],
+            current_uid(),
+            Duration::from_secs(10),
+        );
+        assert_eq!(found.trusted, None);
+        assert_eq!(found.rejected.as_ref(), Some(&uv));
+        f.located.uv = found.trusted;
+        f.located.uv_rejected = found.rejected;
+        let c = check(Some(&f.repo), &f.located);
+        assert_eq!(c.status, RepoStatus::UvUntrusted);
+        assert_eq!(c.uv_path, None);
+        assert!(
+            !f.args_file.exists(),
+            "o uv recusado não pode ser executado"
+        );
     }
 
     #[test]

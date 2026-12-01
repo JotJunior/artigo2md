@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { toAppError } from "../src/lib/api";
 import { describeError, isProjectGone } from "../src/lib/api-errors";
+import { errorMessage, messages } from "../src/lib/messages";
 import type { AppError } from "../src/lib/types";
 
 const apiError = (status: number, code: string, message = "Mensagem da API."): AppError => ({
@@ -50,6 +51,11 @@ describe("describeError (SC-005)", () => {
     );
     expect(describeError(apiError(503, "data_dir_unavailable", "Pasta de dados indisponível."))).toBe("Pasta de dados indisponível.");
     expect(describeError(apiError(422, "validation_failed"), { context: "register-copy" })).toContain("ficaram na pasta de dados sem registro");
+    // O 403 no registro de uma cópia recebe a mesma orientação do 422; fora desse contexto, só a mensagem da API.
+    expect(describeError(apiError(403, "path_not_allowed"), { context: "register-copy" })).toBe(
+      "As cópias ficaram na pasta de dados sem registro; confira a pasta em Configurações. Mensagem da API.",
+    );
+    expect(describeError(apiError(403, "path_not_allowed"))).toBe("Mensagem da API.");
     expect(describeError(apiError(503, "broker_unavailable"), { context: "enqueue-document" })).toContain("pode ser enfileirado de novo");
     expect(describeError(apiError(403, "origin_not_allowed"))).toContain("O aplicativo não foi aceito pela API.");
   });
@@ -63,6 +69,20 @@ describe("describeError (SC-005)", () => {
     expect(describeError({ code: "dataDirUnavailable", detail: null })).toContain("pasta de dados");
     expect(describeError({ code: "operationInProgress", detail: null })).toContain("em andamento");
     expect(describeError({ code: "selectionExpired", detail: null })).toContain("expirou");
+  });
+
+  it("pasta de uma fonte que sumiu do disco: texto da fonte, não o da tela Arquivos", () => {
+    const gone: AppError = { code: "folderUnavailable", detail: null };
+    expect(describeError(gone, { context: "source" })).toBe("Esta pasta não está mais disponível no disco.");
+    // Fora do contexto de fonte nada muda, nem na tela "Arquivos".
+    expect(describeError(gone)).toBe(messages.lastFolderUnavailable);
+    expect(errorMessage("folderUnavailable", "folder")).toBe("A pasta não está disponível");
+    expect(errorMessage("folderUnavailable")).toBe("A última pasta aberta não está mais disponível");
+    // O contexto de fonte só muda `folderUnavailable`.
+    expect(describeError({ code: "permissionDenied", detail: null }, { context: "source" })).toBe(
+      describeError({ code: "permissionDenied", detail: null }),
+    );
+    expect(describeError(apiError(404, "not_found", "Texto da API."), { context: "source" })).toBe("Texto da API.");
   });
 
   it("isProjectGone só para 404 not_found", () => {
