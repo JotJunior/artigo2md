@@ -179,7 +179,7 @@ desktop/
 │   ├── tauri.conf.json           (CSP e janela inalteradas)
 │   ├── capabilities/default.json (inalterado: "permissions": [] — Channel validado com ela na tarefa 2.2, research D4)
 │   ├── src/
-│   │   ├── lib.rs                ~ módulos novos, comandos no generate_handler!, on_webview_event (DragDrop)
+│   │   ├── lib.rs                ~ módulos novos, comandos no generate_handler!, on_window_event (DragDrop)
 │   │   ├── project_config.rs     + load(&StackContext) -> ProjectConfig{data_dir, api_port} e client_for;
 │   │   │                           reutiliza stack::config::get_stack_settings (dec-052)
 │   │   ├── commands.rs           (inalterado por esta feature: sem pick_data_dir próprio; fica o da stack-control)
@@ -206,12 +206,12 @@ desktop/
 │   │   ├── Sidebar.svelte        ~ item "Projetos" depois de "Infraestrutura" (ordem: Arquivos, Infraestrutura, Projetos, Configurações)
 │   │   ├── Viewer.svelte         ~ fonte de documento: folder | projectResult
 │   │   ├── ProjectsView.svelte   + lista, criar, renomear, arquivar, mostrar arquivados, API indisponível
-│   │   ├── ProjectDetail.svelte  + ações, área de soltar, árvore + visualizador, Processar
+│   │   ├── ProjectDetail.svelte  + ações, área de soltar, árvore + visualizador, Processar e o resumo de Processar
 │   │   ├── ProjectTree.svelte    + raízes por fonte
 │   │   ├── ProjectTreeNode.svelte + nó (pasta/PDF, status, ausente no disco)
 │   │   ├── ModeDialog.svelte     + "Indicar no lugar" / "Copiar para o projeto"
 │   │   ├── ConfirmDialog.svelte  + confirmação de arquivar
-│   │   └── OperationReport.svelte + resumo de registro/cópia/Processar
+│   │   └── OperationReport.svelte + resumo de registro/cópia
 │   └── lib/
 │       ├── api.ts                ~ wrappers dos comandos novos (único ponto de invoke)
 │       ├── types.ts              ~ tipos espelho novos, ErrorCode, View
@@ -249,19 +249,19 @@ mesma divisão "comando fino + função pura" de `commands.rs`.
 | FR-012 | `ModeDialog` (sem padrão pré-selecionado) |
 | FR-013 a FR-016 | `copy.rs` + `add_selection` |
 | FR-017 | `Channel<OperationProgress>`, `spawn_blocking` |
-| FR-018, FR-019 | `on_webview_event` (`lib.rs`), `watch_drag_drop`, `ProjectDetail` |
+| FR-018, FR-019 | `on_window_event` com `WindowEvent::DragDrop` (`lib.rs`; era `on_webview_event` até a correção da tarefa 11.6.1), `watch_drag_drop`, `ProjectDetail` [reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/lib.rs:115] |
 | FR-021 | `project_config.rs` (`load`, `client_for`; reutiliza `stack::config::get_stack_settings`), `copy.rs` (`dataDirUnavailable` para pasta inexistente, que não é diretório ou de caminho vazio; dec-057); escolha e validação da pasta e da porta são da `desktop-stack-control` |
 | FR-022 a FR-026 | `project_tree.rs`, `get_project_tree`, `ProjectTree*`, `project-status.ts`, `projects.svelte.ts` |
 | FR-027 a FR-029 | `read_project_markdown`, `Viewer` (`projectResult`) |
-| FR-030, FR-034, FR-035 | `enqueue_project`, `enqueue_document`, `ProjectDetail`, `OperationReport` |
+| FR-030, FR-034, FR-035 | `enqueue_project`, `enqueue_document`, `ProjectDetail` (ação e resumo de "Processar") [reconciled:updated 2026-11-30 evidence=desktop/src/components/ProjectDetail.svelte:299] |
 | FR-036, FR-037 | `ProjectDetail` (estado vazio), `ProjectsView`, `ProjectTree*`, `Viewer` (indicadores de carregamento) |
 | FR-038 | testes de responsividade (limite de 200 ms `[PROPOSTA]`), `Channel<OperationProgress>`, `spawn_blocking` |
 | FR-039 | flag de operação no `AppState` (`operationInProgress`), `ProjectDetail` (ações desabilitadas) |
 | FR-040, FR-041 | estilos do `desktop-shell` herdados; `ModeDialog`, `ConfirmDialog`, `ProjectTree*`, ações "Processar" (teclado e foco) |
-| FR-042 | `OperationReport` (limite de 20 itens, `[PROPOSTA]`) |
+| FR-042 | `ProjectDetail` (`LIST_LIMIT = 20`, limite de 20 itens, `[PROPOSTA]`; o resumo de "Processar" é montado em `ProjectDetail`, não em `OperationReport`) [reconciled:updated 2026-11-30 evidence=desktop/src/components/ProjectDetail.svelte:45] |
 | FR-043 | `project_tree.rs`/`ProjectTree*` (rótulo genérico para `kind`/`mode` desconhecidos) |
 | FR-044 | `copy.rs` (limpeza de `.<nome>.artigo2md-partial` antigos ao iniciar cópia) |
-| FR-047 | `cancel.rs`, `state.rs` (`cancel_operation`), `pdf_scan.rs`, `copy.rs`, `add_commands.rs`, `ProjectDetail` (botão "Cancelar" na faixa de operação), `OperationReport` (aviso "Operação cancelada") |
+| FR-047 | `cancel.rs`, `state.rs` (`cancel_operation`), `pdf_scan.rs`, `copy.rs`, `add_commands.rs`, `ProjectDetail` (botão "Cancelar operação" na faixa de operação), `OperationReport` (aviso "Operação cancelada") [reconciled:updated 2026-11-30 evidence=desktop/src/lib/messages.ts:156] |
 | FR-048 | `log.rs` (retenção existente), `error.rs` (`api_error`), teste em `add_commands.rs` |
 | FR-049 a FR-052 | decisões do operador sem código novo (`projects.svelte.ts` já mantém o estado só em memória) |
 | FR-045 | `pdf_scan.rs` (nomes não UTF-8 ignorados e contados em `nonUtf8Skipped`) |
