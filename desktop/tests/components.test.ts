@@ -134,6 +134,21 @@ describe("Sidebar (FR-002, FR-039)", () => {
     ...over,
   });
 
+  it("mostra a logo do app ao lado do nome; com o nome ao lado, a logo é decorativa", () => {
+    render(Sidebar, props());
+    const logo = target.querySelector<HTMLImageElement>(".sidebar-logo")!;
+    // Arquivo servido pelo próprio app: nunca `data:` nem endereço externo (CSP `img-src 'self' blob:`).
+    expect(logo.getAttribute("src")).toMatch(/^\/.*logo.*\.png$/);
+    expect(logo.getAttribute("alt")).toBe("");
+    expect(target.querySelector(".sidebar-brand-name")!.textContent).toBe("artigo2md");
+  });
+
+  it("recolhida, a logo continua visível e leva o nome do app no texto alternativo", () => {
+    render(Sidebar, props({ collapsed: true }));
+    expect(target.querySelector<HTMLImageElement>(".sidebar-logo")!.getAttribute("alt")).toBe("artigo2md");
+    expect(target.querySelector(".sidebar-brand-name")).toBeNull();
+  });
+
   it("mostra Arquivos, Infraestrutura e Configurações e destaca a entrada atual", () => {
     render(Sidebar, props({ view: "settings" }));
     const buttons = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));

@@ -62,7 +62,13 @@ body { background: var(--bg); color: var(--fg); font-size: 14px; }
   padding: 8px; background: var(--bg-sidebar); border-right: 1px solid var(--border); overflow: hidden;
 }
 .sidebar.collapsed { width: 44px; }
-.sidebar-toggle { align-self: flex-start; }
+.sidebar-top { display: flex; align-items: center; gap: 8px; }
+.sidebar.collapsed .sidebar-top { flex-direction: column; }
+.sidebar-brand { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.sidebar-brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-logo { flex: 0 0 auto; width: 28px; height: 28px; }
+.sidebar-toggle { margin-left: auto; }
+.sidebar.collapsed .sidebar-toggle { margin-left: 0; }
 .sidebar-nav { display: flex; flex-direction: column; gap: 2px; }
 .nav-item {
   text-align: left; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent;

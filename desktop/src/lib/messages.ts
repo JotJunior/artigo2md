@@ -43,6 +43,7 @@ export const messages = {
   expandFolder: "Expandir pasta",
   collapseFolder: "Recolher pasta",
   dismiss: "Fechar aviso",
+  appName: "artigo2md",
   sidebarLabel: "Barra lateral",
   fileTreeLabel: "Árvore de arquivos",
   viewerLabel: "Visualizador de documento",
