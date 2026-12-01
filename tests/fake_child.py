@@ -97,3 +97,14 @@ def real_main_slow_convert(conn) -> None:
 
     router.convert = slow_convert
     worker._child_main(conn)
+
+
+def real_main_empty_output(conn) -> None:
+    """Roda o `_child_main` REAL com o roteador real, trocando só os motores por um que devolve Markdown vazio.
+
+    Como em `real_main_slow_convert`, a troca precisa acontecer dentro do processo filho.
+    """
+    from artigo2md import engines, router, worker
+
+    router._run = lambda name, _path, _analysis: engines.EngineOutput(name, " \n")
+    worker._child_main(conn)

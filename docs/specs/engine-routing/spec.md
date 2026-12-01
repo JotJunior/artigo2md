@@ -44,29 +44,31 @@ A partir da inspeção do PDF, o artigo2md monta a ordem de motores a tentar, co
 
 - Um motor fora da lista é recusado com os motores aceitos na mensagem, antes de o PDF ser inspecionado (fonte: `tests/test_router.py:121`) (cobre FR-012)
 - Quando todos os motores falham, a conversão falha com uma mensagem que reúne o erro de cada tentativa (fonte: `tests/test_router.py:133`) (cobre FR-013)
+- Quando um motor devolve Markdown vazio, o roteador segue para o próximo; se nenhum motor devolver texto, a conversão falha, e nenhum arquivo de saída é gravado (fonte: `tests/test_router.py:255`, `tests/test_router.py:284`) (cobre FR-018, FR-013)
 - Com o motor pedido ausente, a conversão falha com a instrução de instalação desse motor e nenhum outro é tentado; no modo automático, um motor incluído que esteja ausente conta como tentativa com erro e o próximo é tentado (fonte: `tests/test_router.py:60`) (fonte: `tests/test_router.py:75`) (cobre FR-017)
 
 ## Requirements
 
 ### Functional Requirements
 
-- **FR-001**: Quando um motor específico é solicitado, o plano contém apenas esse motor. (fonte: `src/artigo2md/router.py:90`)
-- **FR-002**: No modo automático, o sistema tenta o Docling e, em seguida, o pymupdf4llm (se instalado e o PDF tiver texto), o MinerU (se disponível) e o MarkItDown (se o PDF tiver texto); ter texto significa não estar totalmente escaneado. (fonte: `src/artigo2md/router.py:88`) (fonte: `src/artigo2md/router.py:92`)
+- **FR-001**: Quando um motor específico é solicitado, o plano contém apenas esse motor. (fonte: `src/artigo2md/router.py:101`)
+- **FR-002**: No modo automático, o sistema tenta o Docling e, em seguida, o pymupdf4llm (se instalado e o PDF tiver texto), o MinerU (se disponível) e o MarkItDown (se o PDF tiver texto); ter texto significa não estar totalmente escaneado. (fonte: `src/artigo2md/router.py:99`) (fonte: `src/artigo2md/router.py:103`)
 - **FR-003**: No modo automático, o MinerU vai primeiro quando a pontuação de fórmula do PDF é de pelo menos 12 e o MinerU está disponível. (fonte: `src/artigo2md/router.py:15`)
-- **FR-004**: Em PDF totalmente escaneado, o pymupdf4llm e o MarkItDown ficam fora do plano. (fonte: `src/artigo2md/router.py:92`)
-- **FR-005**: O sistema conta tabelas em Markdown (linha separadora com pipes) e em HTML (tag de tabela). (fonte: `src/artigo2md/router.py:57`)
-- **FR-006**: A nota parte de 100 e perde 45 quando o PDF cita tabelas e nenhuma foi estruturada. (fonte: `src/artigo2md/router.py:68`)
-- **FR-007**: A nota perde 35 quando o Markdown tem menos de 100 caracteres por página. (fonte: `src/artigo2md/router.py:71`)
-- **FR-008**: A nota perde 20 quando a saída tem menos da metade do texto nativo do PDF. (fonte: `src/artigo2md/router.py:74`)
+- **FR-004**: Em PDF totalmente escaneado, o pymupdf4llm e o MarkItDown ficam fora do plano. (fonte: `src/artigo2md/router.py:103`)
+- **FR-005**: O sistema conta tabelas em Markdown (linha separadora com pipes) e em HTML (tag de tabela). (fonte: `src/artigo2md/router.py:58`)
+- **FR-006**: A nota parte de 100 e perde 45 quando o PDF cita tabelas e nenhuma foi estruturada. (fonte: `src/artigo2md/router.py:74`)
+- **FR-007**: A nota perde 35 quando o Markdown tem menos de 100 caracteres por página. (fonte: `src/artigo2md/router.py:77`)
+- **FR-008**: A nota perde 20 quando a saída tem menos da metade do texto nativo do PDF. (fonte: `src/artigo2md/router.py:80`)
 - **FR-009**: O resultado é aceito quando a nota é de pelo menos 65. (fonte: `src/artigo2md/router.py:14`)
-- **FR-010**: Quando um motor falha com erro, o sistema registra o erro na tentativa e segue para o próximo motor. (fonte: `src/artigo2md/router.py:137`)
-- **FR-011**: O sistema para no primeiro resultado aceito; sem resultado aceito, fica com o de maior nota e, em caso de empate, com o primeiro obtido. (fonte: `src/artigo2md/router.py:142`)
-- **FR-012**: O sistema recusa motor fora da lista auto, docling, pymupdf, mineru, markitdown. (fonte: `src/artigo2md/router.py:123`)
-- **FR-013**: Quando nenhum motor produz saída, a conversão falha com uma mensagem que reúne os erros de cada tentativa. (fonte: `src/artigo2md/router.py:148`)
-- **FR-014**: O Docling é chamado com OCR ligado quando a análise indica páginas escaneadas. (fonte: `src/artigo2md/router.py:108`)
-- **FR-015**: O sistema informa o progresso (inspeção, motor em uso, reprovação na avaliação) por uma função de aviso opcional. (fonte: `src/artigo2md/router.py:126`)
-- **FR-016**: O resultado traz o Markdown, o motor usado, a análise do PDF e a lista de tentativas com tempo, qualidade ou erro. (fonte: `src/artigo2md/router.py:41`)
-- **FR-017**: Quando o motor solicitado explicitamente não está instalado, a conversão falha com a instrução de instalação desse motor e o sistema não troca para o modo automático; a instrução vem da ficha dos motores e, para motor incluído, é o comando de sincronização do projeto. (informado pelo operador) (fonte: `src/artigo2md/router.py:148`) (fonte: `src/artigo2md/engines.py:42`)
+- **FR-010**: Quando um motor falha com erro, o sistema registra o erro na tentativa e segue para o próximo motor. (fonte: `src/artigo2md/router.py:148`)
+- **FR-011**: O sistema para no primeiro resultado aceito; sem resultado aceito, fica com o de maior nota entre os que têm texto e, em caso de empate, com o primeiro obtido. (fonte: `src/artigo2md/router.py:154`)
+- **FR-012**: O sistema recusa motor fora da lista auto, docling, pymupdf, mineru, markitdown. (fonte: `src/artigo2md/router.py:134`)
+- **FR-013**: Quando nenhum motor produz saída com texto, a conversão falha com uma mensagem que reúne os erros de cada tentativa; a tentativa que devolveu Markdown vazio aparece nela como "não devolveu nenhum texto". (fonte: `src/artigo2md/router.py:160`)
+- **FR-014**: O Docling é chamado com OCR ligado quando a análise indica páginas escaneadas. (fonte: `src/artigo2md/router.py:119`)
+- **FR-015**: O sistema informa o progresso (inspeção, motor em uso, reprovação na avaliação) por uma função de aviso opcional. (fonte: `src/artigo2md/router.py:137`)
+- **FR-016**: O resultado traz o Markdown, o motor usado, a análise do PDF e a lista de tentativas com tempo, qualidade ou erro. (fonte: `src/artigo2md/router.py:42`)
+- **FR-017**: Quando o motor solicitado explicitamente não está instalado, a conversão falha com a instrução de instalação desse motor e o sistema não troca para o modo automático; a instrução vem da ficha dos motores e, para motor incluído, é o comando de sincronização do projeto. (informado pelo operador) (fonte: `src/artigo2md/router.py:160`) (fonte: `src/artigo2md/engines.py:42`)
+- **FR-018**: Um Markdown vazio ou só com espaços em branco recebe nota 0, com o problema "O motor não devolveu nenhum texto.", não é aceito e nunca é escolhido como resultado. Decisão do dono do produto em 2026-11-30, depois de um documento escaneado terminar como concluído com nota 65 e Markdown de 0 bytes (registro em `docs/specs/desktop-processing/tasks.md`, tarefa 6.3.5). (fonte: `src/artigo2md/router.py:84`; `tests/test_router.py:224`)
 
 ### Inferido (nao confirmado)
 
@@ -74,9 +76,9 @@ A partir da inspeção do PDF, o artigo2md monta a ordem de motores a tentar, co
 
 ### Key Entities
 
-- **Quality**: nota, aceite, tabelas encontradas e esperadas, caracteres por página e lista de problemas. (fonte: `src/artigo2md/router.py:23`)
-- **Attempt**: motor, segundos, qualidade ou erro. (fonte: `src/artigo2md/router.py:33`)
-- **ConversionResult**: origem, Markdown, motor, análise e tentativas. (fonte: `src/artigo2md/router.py:41`)
+- **Quality**: nota, aceite, tabelas encontradas e esperadas, caracteres por página e lista de problemas. (fonte: `src/artigo2md/router.py:24`)
+- **Attempt**: motor, segundos, qualidade ou erro. (fonte: `src/artigo2md/router.py:34`)
+- **ConversionResult**: origem, Markdown, motor, análise e tentativas. (fonte: `src/artigo2md/router.py:42`)
 
 ## Success Criteria
 

@@ -4,11 +4,11 @@ Estruturas em memória; nada é persistido pelo roteador.
 
 ## Entity: Quality
 
-Avaliação de uma saída de motor. (fonte: `src/artigo2md/router.py:23`)
+Avaliação de uma saída de motor. (fonte: `src/artigo2md/router.py:24`)
 
 | Field | Type | Constraints | Notes |
 |-------|------|-------------|-------|
-| score | float | de 0 a 100 | Nota depois dos descontos (fonte: `src/artigo2md/router.py:62`) |
+| score | float | de 0 a 100 | Nota depois dos descontos (fonte: `src/artigo2md/router.py:68`) |
 | accepted | bool | verdadeiro com nota de pelo menos 65 | (fonte: `src/artigo2md/router.py:14`) |
 | tables_found | int | | Tabelas encontradas na saída |
 | tables_expected | int | | Páginas do PDF que citam tabela |
@@ -17,7 +17,7 @@ Avaliação de uma saída de motor. (fonte: `src/artigo2md/router.py:23`)
 
 ## Entity: Attempt
 
-Uma tentativa de conversão com um motor. (fonte: `src/artigo2md/router.py:33`)
+Uma tentativa de conversão com um motor. (fonte: `src/artigo2md/router.py:34`)
 
 | Field | Type | Constraints | Notes |
 |-------|------|-------------|-------|
@@ -28,12 +28,12 @@ Uma tentativa de conversão com um motor. (fonte: `src/artigo2md/router.py:33`)
 
 ## Entity: ConversionResult
 
-Resultado devolvido pela conversão. (fonte: `src/artigo2md/router.py:41`)
+Resultado devolvido pela conversão. (fonte: `src/artigo2md/router.py:42`)
 
 | Field | Type | Constraints | Notes |
 |-------|------|-------------|-------|
 | source | string | | Caminho do PDF de origem |
-| markdown | string | | Markdown do resultado escolhido; retirado na forma de relatório (fonte: `src/artigo2md/router.py:48`) |
+| markdown | string | | Markdown do resultado escolhido; retirado na forma de relatório (fonte: `src/artigo2md/router.py:49`) |
 | engine | string | | Motor que produziu o resultado escolhido |
 | analysis | dict | | Resumo da inspeção do PDF |
 | attempts | list de Attempt | | Tentativas, na ordem em que aconteceram |

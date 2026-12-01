@@ -15,12 +15,12 @@ Arquivo JSON opcional, gravado ao lado do Markdown. (fonte: `src/artigo2md/cli.p
 
 | Field | Type | Constraints | Notes |
 |-------|------|-------------|-------|
-| source | string | | Caminho do PDF de origem (fonte: `src/artigo2md/router.py:42`) |
-| engine | string | | Motor que produziu o resultado (fonte: `src/artigo2md/router.py:44`) |
-| analysis | objeto | | Resumo da inspeção do PDF (fonte: `src/artigo2md/router.py:45`) |
-| attempts | lista | | Tentativas por motor, com segundos, qualidade ou erro (fonte: `src/artigo2md/router.py:33`) |
+| source | string | | Caminho do PDF de origem (fonte: `src/artigo2md/router.py:43`) |
+| engine | string | | Motor que produziu o resultado (fonte: `src/artigo2md/router.py:45`) |
+| analysis | objeto | | Resumo da inspeção do PDF (fonte: `src/artigo2md/router.py:46`) |
+| attempts | lista | | Tentativas por motor, com segundos, qualidade ou erro (fonte: `src/artigo2md/router.py:34`) |
 
-O campo de Markdown do resultado é retirado do relatório (fonte: `src/artigo2md/router.py:50`).
+O campo de Markdown do resultado é retirado do relatório (fonte: `src/artigo2md/router.py:51`).
 
 ### Relationships
 

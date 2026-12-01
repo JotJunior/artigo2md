@@ -89,11 +89,12 @@ convertidos são pulados (use `--overwrite` para refazer).
 3. Se a nota ficar abaixo de 65/100 → pymupdf4llm → MinerU → MarkItDown, pulando os que não
    estão instalados. pymupdf4llm e MarkItDown não fazem OCR, então são pulados em PDFs
    totalmente escaneados.
-4. Fica o resultado de maior nota.
+4. Fica o resultado de maior nota entre os que têm texto. Se nenhum motor devolver texto, a
+   conversão termina com erro e nenhum arquivo é gravado.
 
 A nota cai quando: o PDF cita tabelas e nenhuma foi estruturada (−45); o Markdown tem menos
 de 100 caracteres por página (−35); a saída tem menos da metade do texto nativo do PDF (−20).
-Tabelas contam tanto em Markdown quanto em HTML.
+Tabelas contam tanto em Markdown quanto em HTML. Um Markdown vazio ou só com espaços recebe nota 0.
 
 ## Motor opcional MinerU
 

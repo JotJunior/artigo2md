@@ -193,6 +193,18 @@ def test_convert_failure_in_one_pdf_does_not_stop_the_others(run_cli, fake_conve
     assert not (out_dir / "falha-primeiro.md").exists()
 
 
+def test_convert_fails_instead_of_writing_an_empty_markdown(run_cli, article_pdf, tmp_path, monkeypatch):
+    monkeypatch.setattr(engines, "run_markitdown", lambda _path: engines.EngineOutput("markitdown", " \n"))
+    out_dir = tmp_path / "saida"
+
+    code, out, err = run_cli("convert", article_pdf, "-o", out_dir, "-e", "markitdown", "--report")
+
+    assert code == 1
+    assert "ERRO: Nenhum motor conseguiu converter artigo.pdf. markitdown: não devolveu nenhum texto" in err
+    assert "Concluído: 0 ok, 1 com erro." in out
+    assert list(out_dir.iterdir()) == []  # nem Markdown vazio nem relatório
+
+
 # ── serve ────────────────────────────────────────────────────────────────────
 @pytest.fixture
 def serve_env(monkeypatch):

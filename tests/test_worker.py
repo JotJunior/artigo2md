@@ -72,6 +72,15 @@ def test_invalid_pdf_from_the_child_has_its_own_kind(make_worker):
     assert info.value.kind == "invalid_pdf" and "não é um PDF válido" in str(info.value)
 
 
+def test_empty_markdown_from_every_engine_is_a_conversion_error_of_kind_error(make_worker, blank_pdf):
+    """Roteador real dentro do filho real: Markdown vazio chega ao pai como falha, nunca como `done`."""
+    w = make_worker(fake_child.real_main_empty_output)
+    with pytest.raises(ConversionError) as info:
+        w.convert(str(blank_pdf), "markitdown", lambda _m: None)
+    assert info.value.kind == "error"
+    assert str(info.value) == "Nenhum motor conseguiu converter branco.pdf. markitdown: não devolveu nenhum texto"
+
+
 def test_real_child_reports_invalid_pdf_for_garbage_and_encrypted_files(not_a_pdf, protected_pdf):
     w = ConversionWorker(idle_timeout=0)
     try:
