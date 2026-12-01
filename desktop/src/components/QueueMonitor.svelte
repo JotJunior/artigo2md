@@ -95,7 +95,11 @@
   {#if store.stream === "connecting"}
     <p class="field-hint" role="status">{t.streamConnecting}</p>
   {:else if store.stream === "interrupted"}
-    <p class="notice notice-warning" role="status">{t.streamInterrupted}</p>
+    <!-- A reconexão é automática; o botão refaz a tentativa na hora (spec, edge case "API indisponível"). -->
+    <div class="notice notice-warning" role="status">
+      <p>{t.streamInterrupted}</p>
+      <button type="button" class="button button-small" onclick={() => store.retryStream()}>{t.retryStream}</button>
+    </div>
   {:else if store.stream === "refused"}
     <div class="notice notice-warning" role="alert">
       <p>{t.streamInterrupted}{streamMessage ? `: ${streamMessage}` : ""}</p>

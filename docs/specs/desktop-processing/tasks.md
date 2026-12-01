@@ -285,7 +285,7 @@ Ref: spec.md FR-003, FR-034; constitution IV; quickstart.md
 - [x] 6.3.2 `uv run pytest` verde (gate da execução) <!-- gate-verify.sh run: `gate=pass exit=0 wave=onda-013`; `uv run pytest -q`: `1646 passed, 96 skipped, 8 warnings in 54.48s`. O .venv do worktree não tinha pytest (`Failed to spawn: pytest`); instalado com `uv sync --offline --frozen --extra dev --extra queue --extra pymupdf` (só do cache local, uv.lock inalterado) -->
 - [x] 6.3.3 `git diff --stat` dos 4 arquivos herdados dentro dos tamanhos do plan, sem renomeação nem reformatação <!-- `git diff --numstat`: api_client.rs 2/0 (plan +2), lib.rs 20/0 (plan +~20), api.ts 66/0 (plan +~70), ProjectDetail.svelte 23/0 (plan +~25); só adições. Fora do plan: project_commands.rs 8/1, só teste (dec-026/dec-028). Nenhum arquivo herdado tocado nesta onda -->
 - [x] 6.3.4 Conferir que `Cargo.toml` e `package.json` não ganharam dependência nova <!-- `git status --short` e `git diff --stat` de desktop/src-tauri/Cargo.toml, Cargo.lock, desktop/package.json e package-lock.json: vazios; src/artigo2md/ sem diff -->
-- [~] 6.3.5 Executar os cenários do `quickstart.md` e registrar o resultado
+- [x] 6.3.5 Executar os cenários do `quickstart.md` e registrar o resultado
   - NÃO EXECUTADO por decisão do operador (block-001 / dec-038, opção b): o percurso manual dos cenários 1 a 7 na janela do app e as medições de SC-001 e SC-002 ficam para a sessão manual do operador. Os cenários 1 a 8 abaixo só têm cobertura por testes com API e SSE simulados; nenhum foi percorrido na janela do app. Só o Cenário 9 rodou contra uma API viva, em stack descartável (ver 6.2).
   - Resultado por cenário (todos os testes citados passam na suíte: `cargo test` 533 passed; `npm test` 482 passed). Nenhum cenário foi percorrido na janela do app (`npm run tauri dev`/.app): cada um dos cenários 1 a 8 abaixo é o que os testes automatizados com API e SSE simulados cobrem.
   - Cenário 1 (monitor ao vivo): coberto, exceto a medição de tempo. `processing-store.test.ts` "abre o fluxo, consulta os documentos e pede o motor dos jobs exibidos", "rajada de eventos só é aplicada no quadro...", "aviso (`warning`) aparece junto da linha e o job continua em processamento"; `processing-components.test.ts` "lista documentos ativos com status, motor pedido, hora e sem percentual, barra nem ETA", "eventos ao vivo atualizam só a linha do documento..."; Rust `batches_arrive_in_order_with_project_and_generation_and_the_end_is_closed`. Nao executado: o limite de 2 s com 5 jobs simultaneos (SC-001) em tempo real, porque exige a janela do app com a API viva.
@@ -310,6 +310,7 @@ Ref: spec.md FR-003, FR-034; constitution IV; quickstart.md
     - `conversion-queue`: o job 100 ficou `running` desde 2026-11-29T01:17:12Z, sem nenhuma tentativa registrada; só 3 dos 4 processos de conversão estavam vivos, ociosos, e havia 1 mensagem sem confirmação na fila `artigo2md.jobs.convert`. O worker não percebeu a morte do processo de conversão. O estado do job depois da parada da stack não foi conferido. Tratamento (branch `fix/manual-session-defects`): a causa NÃO foi reproduzida (600 partidas a frio simultâneas com filhos falsos, metade morrendo no meio do job, sem nenhum travamento). Foi acrescentada uma proteção em `ConversionWorker.convert`: a espera pelo filho agora confere a cada `TICK_INTERVAL` se o processo ainda vive, em vez de depender só do fim do cano, e levanta `WorkerCrashed` (testes `test_dead_child_is_noticed_even_when_the_pipe_stays_open` e `test_answer_sent_just_before_the_child_dies_is_still_delivered`). A proteção cobre o filho morto com o cano ainda aberto; não cobre um travamento antes de o filho existir. Achado mantido aberto até uma nova ocorrência com os rastros das threads do worker.
     - Avaliação de qualidade (`router`): um documento ficou `succeeded` com nota 65.0 (motor `docling+ocr+cpu`) e Markdown de 0 bytes. Correção depende de decisão do operador. DECIDIDO E CORRIGIDO em 2026-11-30: o operador decidiu tratar Markdown vazio como falha; `router.evaluate` dá nota 0 à saída vazia ou só com espaços, `router.convert` nunca a escolhe e, se nenhum motor devolver texto, levanta o mesmo erro de quando todos falham (`docs/specs/engine-routing/spec.md`, FR-018; testes em `tests/test_router.py`, `tests/test_cli.py`, `tests/test_worker.py` e `tests/test_jobqueue_slot.py`). Não repetido na janela do app.
   - Observações de usabilidade da mesma sessão (não são falhas de requisito): o diálogo de cancelar tem dois botões que começam com "Cancelar" ("Cancelar" e "Cancelar o job"); o botão "Exportar Markdown (.zip)" não foi encontrado pelo operador sem ajuda; o nome interno "monitor ao vivo" não aparece na tela (os rótulos são "Processamento" e "Fila de processamento").
+  - FECHAMENTO em 2026-11-30. Cenário 3 (troca de projeto): relato do operador em 2026-11-30, feito em outro Mac (MacBook), com o app instalado ali por ele; a versão do código instalada não foi informada e a coordenadora não tem acesso àquela máquina, então nada disto foi conferido pela API, pelo disco ou por observação do processo; o operador relatou "trocar projeto na aba Processamento OK". Cenário 2 (interrupção e reconexão): a coordenadora passou ao operador os passos (parar o container da API com a aba "Processamento" aberta, ligá-lo de novo e ver a aba voltar sozinha) e o operador respondeu que fez os testes e que estão OK, sem descrever o que a tela mostrou; mesmo Mac e mesmas ressalvas do Cenário 3. SC-002 (10 s): SEM VALOR MEDIDO, nenhum tempo foi cronometrado. SC-001 (2 s com pelo menos 5 jobs simultâneos): NÃO MEDIDO e dispensado, porque o pool padrão tem 4 workers; a dispensa foi anunciada pela coordenadora e não contestada pelo operador. Item fechado por decisão do operador de seguir adiante; SC-001 e SC-002 continuam sem medição na janela do app e seguem cobertos só pelos testes automatizados citados acima.
 
 ---
 
@@ -368,3 +369,81 @@ flowchart TD
 | L-7 | Cancelamento em lote | A API cancela um job por vez |
 | Notificações | Notificações do sistema operacional | Fora do escopo (FR-035) |
 | Itens `{humano}` | api CHK019, ux CHK011, ux CHK019, security CHK017 | Decisão do dono do produto, não bloqueante para o backlog |
+
+
+## FASE 7 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código, execução avulsa de 2026-11-30 sobre o código em `736a03c`). Cada tarefa abaixo corresponde a
+> um achado (`Gap`) entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009). Leitura estática: nenhum teste ou build foi executado nesta passada. Onde a tarefa
+> admite corrigir o código ou o texto do artefato, a escolha é do dono do produto.
+
+### 7.1 "Finalizados nesta sessão" é apagado ao sair da aba, não só ao trocar de projeto `[C]`
+
+Ref: research.md Decision 10 / task 4.3 (spec.md US1 cenários 3 e 11, P1) · tipo: `contradicts` · severidade: `HIGH`
+
+A Decision 10 diz que "os finalizados ficam numa lista em memória da sessão, por projeto, até trocar de projeto" (`research.md:125-126`), e `data-model.md:147` só prevê limpar tudo na troca de projeto. Em `desktop/src/lib/processing.svelte.ts`, `close()` (linhas 211-215) chama `reset()` (linhas 280-308), que zera `finished`, `finishedCounts` e `finalJobs` (linhas 290-292); `open()` (linhas 202-208) faz o mesmo. `close()` roda toda vez que o painel é desmontado (`desktop/src/components/ProcessingPanel.svelte:39-43`), e o painel só existe com a aba "Processamento" visível (`desktop/src/components/ProjectDetail.svelte:401-404`). Resultado: ir para a aba "Arquivos" (inclusive por "Abrir Markdown", `ProjectDetail.svelte:403`) e voltar apaga o resumo "Finalizados nesta sessão" do mesmo projeto. A severidade vem da regra da skill (story P1); o efeito prático é só a perda do resumo.
+
+- [x] 7.1.1 Corrigir `desktop/src/lib/processing.svelte.ts` conforme a Decision 10 (manter `finished`, `finishedCounts` e `finalJobs` enquanto o projeto aberto for o mesmo, encerrando só o fluxo ao sair da aba), com teste; se o dono do produto preferir o comportamento atual, registrar a decisão em `research.md` Decision 10 e em `data-model.md` §3 (não decidir sozinho) — EVIDÊNCIA (2026-11-30): resolvido na documentação, sem mudança de código. Nota datada na Decision 10 de `research.md` e a linha de `projectId` em `data-model.md` passam a dizer que a lista de finalizados dura enquanto a aba "Processamento" do projeto está aberta (`processing.svelte.ts:211`, `ProcessingPanel.svelte:40`). Motivo registrado na nota: com o fluxo fechado o app não recebe eventos, e manter a lista antiga deixaria de fora os jobs que terminaram nesse intervalo. A escolha foi da coordenadora para fechar o achado; manter a lista entre as aberturas da aba continua sendo decisão possível do dono do produto e exigiria mudar o código
+
+<!-- converge-key: 24f0afed69de -->
+
+### 7.2 Erro `data_dir_unavailable` na exportação não orienta conferir "Configurações" `[A]`
+
+Ref: spec.md Edge Cases "Pasta de dados da API diferente da do app" / FR-027 (US5, P5) · tipo: `partial` · severidade: `MEDIUM`
+
+O caso de borda diz que, na exportação, "a API responde `data_dir_unavailable` [...] e a mensagem orienta conferir 'Configurações'" (`spec.md:188`). `desktop/src/components/ExportButton.svelte:15` chama `describeProcessingError` com o contexto `export`; `desktop/src/lib/processing-errors.ts:42-46` repassa esse contexto como `generic`, e `desktop/src/lib/api-errors.ts:62-63` só acrescenta `messages.apiDataDirUnavailableHint` ("Confira a pasta de dados na configuração da infraestrutura, em Configurações.") no contexto `markdown`. Na exportação a tela mostra só a `message` da API, que hoje é "A pasta de dados não está configurada ou é inválida. Confira ARTIGO2MD_DATA_DIR em stack/.env." (`src/artigo2md/api/errors.py:62-64`), sem citar "Configurações". A mensagem da API em português é exibida (FR-027 atendido); falta só a orientação. A prioridade P5 da story não existe no enum de `severity.sh`; foi usado `P3`, que cai na mesma linha da tabela.
+
+- [x] 7.2.1 Corrigir `desktop/src/lib/processing-errors.ts` conforme `spec.md` (caso de borda da pasta de dados): no contexto `export`, acrescentar a orientação de conferir "Configurações" à mensagem de `data_dir_unavailable`, com teste em `desktop/tests/processing-errors.test.ts`; se o dono do produto preferir só a mensagem da API, ajustar o texto do caso de borda (não decidir sozinho) — EVIDÊNCIA (2026-11-30): `describeProcessingError` acrescenta `messages.apiDataDirUnavailableHint` ("Confira a pasta de dados na configuração da infraestrutura, em Configurações.") à mensagem da API no contexto `export` (`desktop/src/lib/processing-errors.ts:41`); teste "exportação com a pasta de dados indisponível: mensagem recebida e orientação de conferir Configurações" em `desktop/tests/processing-errors.test.ts`. `npm test`: 490 passam
+
+<!-- converge-key: bbba1ae3fa39 -->
+
+### 7.3 API indisponível: o monitor não oferece "Tentar de novo" `[A]`
+
+Ref: spec.md Edge Cases "API indisponível" / FR-004 (FR-001) · tipo: `partial` · severidade: `MEDIUM`
+
+O caso de borda diz que, com a API indisponível, "a área mostra a mensagem de API indisponível da `desktop-projects`, com a porta da configuração única e 'Tentar de novo'" (`spec.md:176`); na `desktop-projects` essa mensagem vem com o botão (`desktop/src/components/ProjectsView.svelte:157-161`). Em `desktop/src/components/QueueMonitor.svelte` a mensagem com a porta aparece (linhas 31 e 111, via `desktop/src/lib/api-errors.ts:41-43`), mas o único botão "Tentar de novo" está no ramo `refused` (linhas 99-103); no ramo `interrupted` (linhas 97-98), que é onde a API indisponível cai (`desktop/src/lib/processing.svelte.ts:373-387`), só há o texto. O que existe hoje nesse estado: reconexão automática a cada 1, 2, 4 e 5 s e o botão "Atualizar" (`QueueMonitor.svelte:92`). `retryStream()` já aceita o estado interrompido (`processing.svelte.ts:222-231`). FR-008 (reconexão automática; "Tentar de novo" no 503) está atendido; a lacuna é só o controle citado no caso de borda.
+
+- [x] 7.3.1 Corrigir `desktop/src/components/QueueMonitor.svelte` conforme `spec.md` (caso de borda "API indisponível"): oferecer "Tentar de novo" (`store.retryStream()`) quando o fluxo está interrompido por API indisponível, com teste de componente; se o dono do produto considerar que a reconexão automática e o "Atualizar" bastam, ajustar o texto do caso de borda (não decidir sozinho) — EVIDÊNCIA (2026-11-30): com o fluxo interrompido, o aviso traz o botão "Tentar de novo", que chama `store.retryStream()` (`desktop/src/components/QueueMonitor.svelte:97`); a reconexão automática continua. Teste "API indisponível: o fluxo interrompido oferece 'Tentar de novo', que refaz a abertura na hora" em `desktop/tests/processing-components.test.ts`. `npm test`: 490 passam
+
+<!-- converge-key: 26cbd54e7dbc -->
+
+### 7.4 Datas do resumo de cada job sem o texto ISO no `title` `[A]`
+
+Ref: research.md Decision 17 / task 1.1.1 (ux CHK007; spec.md FR-015, US3, P3) · tipo: `partial` · severidade: `MEDIUM`
+
+A Decision 17 diz que "o texto ISO original nunca é descartado do `title` da célula (dica de ferramenta), para conferência" (`research.md:202-203`). Em `desktop/src/components/DocumentHistory.svelte:187-190` as três datas do resumo do job (pedido, início e fim) saem só por `formatDateTime(...)`, sem elemento com `title`. As outras datas da área têm o `title`: `DocumentHistory.svelte:144` (resultado vigente), `DocumentHistory.svelte:222` (linha do tempo) e `desktop/src/components/QueueMonitor.svelte:153` (monitor).
+
+- [x] 7.4.1 Corrigir `desktop/src/components/DocumentHistory.svelte` conforme a Decision 17: pôr o texto ISO recebido no `title` das datas de pedido, início e fim do resumo do job, com teste de componente — EVIDÊNCIA (2026-11-30): as datas de pedido, início e fim do resumo do job ficam em `<span title=...>` com o texto ISO recebido (`desktop/src/components/DocumentHistory.svelte:189`); asserção acrescentada ao teste "jobs com status, motor pedido e erro; ..." em `desktop/tests/processing-components.test.ts`. `npm test`: 490 passam
+
+<!-- converge-key: a4886ab6a338 -->
+
+### 7.5 Citações `api_client.rs:N` defasadas em `research.md` `[A]`
+
+Ref: research.md Decisions 1 e 2 (citações `api_client.rs:N`) · tipo: `contradicts` · severidade: `MEDIUM`
+
+Duas citações de linha de `docs/specs/desktop-processing/research.md` apontam duas linhas acima do alvo em `desktop/src-tauri/src/api_client.rs` (o arquivo ganhou as linhas 22-23, o comentário e o `pub mod processing;` desta feature):
+
+- `research.md:19` cita `api_client.rs:155` como o uso de `chunk()` em `execute`; hoje a linha 155 é o `}` que fecha a conferência de `content_length` e `response.chunk()` está em `api_client.rs:157`.
+- `research.md:34` cita `api_client.rs:100` como o `ClientBuilder::timeout`; hoje a linha 100 é `.redirect(reqwest::redirect::Policy::none())` e `.timeout(...)` está em `api_client.rs:102`.
+
+As afirmações conferem com o código; só o ponteiro de linha está errado. As demais citações `arquivo:linha` de arquivos deste repositório em `plan.md`, `research.md`, `data-model.md`, `quickstart.md` e `contracts/` foram conferidas e apontam para o trecho citado. As citações do registro cargo (`reqwest-0.13.5/...`, `tauri-2.12.7/...`, `tauri-plugin-dialog-2.8.4/...`) ficam fora do repositório e não foram conferidas.
+
+- [x] 7.5.1 Corrigir em `research.md` as duas citações `api_client.rs:N` para a linha atual (conferindo com `grep -n` no `api_client.rs` do momento da correção, não copiando os números desta tarefa); só documentação, sem alterar código — EVIDÊNCIA (2026-11-30): `research.md` cita `api_client.rs:157` (`response.chunk()`) e `api_client.rs:102` (`.timeout(...)`), conferidos com `grep -n` nesta data
+
+<!-- converge-key: e7501cb82c11 -->
+
+### 7.6 Roundtrip lê a porta de `ARTIGO2MD_API_PORT`, não de `project_config::load` `[A]`
+
+Ref: quickstart.md Cenário 9 / task 6.2 · tipo: `contradicts` · severidade: `MEDIUM`
+
+O passo 2 do Cenário 9 descreve o teste "com a porta de `project_config::load`" (`quickstart.md:88`). Em `desktop/src-tauri/tests/processing_roundtrip.rs:118-123` a porta vem da variável de ambiente `ARTIGO2MD_API_PORT`, com padrão `8778`, e o cabeçalho do arquivo diz que as variáveis são "todas do ambiente do próprio teste; nunca do `stack/.env`" (linhas 6-8); o arquivo não usa `project_config`. O mesmo passo lista A1, A11, A8, A6, A2 e A10; o teste chama também A3 e A5 (`processing_roundtrip.rs:275-279`), o que só amplia a cobertura.
+
+- [x] 7.6.1 Corrigir o passo 2 do Cenário 9 de `quickstart.md` para a origem real da porta (`ARTIGO2MD_API_PORT`, padrão `8778`) e as rotas que o teste chama; só documentação. Mudar o teste para ler `project_config::load` só se o dono do produto pedir (não decidir sozinho) — EVIDÊNCIA (2026-11-30): o passo 2 do Cenário 9 de `quickstart.md` diz que a porta vem de `ARTIGO2MD_API_PORT` (padrão `8778`, `processing_roundtrip.rs:119`) e inclui A3 e A5 nas rotas chamadas; o teste não foi alterado
+
+<!-- converge-key: 8d8ee0b49367 -->

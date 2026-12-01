@@ -31,7 +31,7 @@ research.md, Decision 2). Nenhuma dependência npm nova.
 de `ARTIGO2MD_STACK=1`), `npm test` (vitest + jsdom, `invoke` simulado), `uv run pytest` (gate do operador; Python
 inalterado).
 **Target Platform**: macOS 11.0+, Apple Silicon (fonte: briefing, "Plataforma" — app só para macOS; versão mínima em
-`tauri.conf.json`, `bundle.macOS.minimumSystemVersion`; arm64 em `desktop/README.md:12`).
+`tauri.conf.json`, `bundle.macOS.minimumSystemVersion`; arm64 em `desktop/README.md:20`).
 **Project Type**: app desktop (Tauri) cliente de API HTTP local.
 **Performance Goals**: SC-002 (1 000 PDFs listados e registrados + árvore em ≤ 10 s), SC-003 (árvore de 5 000
 documentos em ≤ 3 s após a resposta), SC-010 (resumo de "Processar" em ≤ 5 s após a resposta).
@@ -131,7 +131,7 @@ Em 2026-11-27, por resposta ao bloqueio humano block-004 (decisão dec-047), o *
 | `MAX_PENDING_SELECTIONS` | 16 | tokens guardados; o mais antigo sai |
 
 `MAX_MARKDOWN_BYTES` e `LARGE_FILE_THRESHOLD_BYTES` são reaproveitados (`limits.rs`). A constante da porta padrão **não** é
-desta feature: `DEFAULT_API_PORT` (8778; fonte: `src/artigo2md/infra.py:32`, `stack/.env.example:28`) é da
+desta feature: `DEFAULT_API_PORT` (8778; fonte: `src/artigo2md/infra.py:32`, `stack/.env.example:30`) é da
 `desktop-stack-control` (`desktop/src-tauri/src/stack/env_file.rs`) e é só reutilizada por `project_config.rs`.
 
 ## Convenções de Borda

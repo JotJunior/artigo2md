@@ -2,7 +2,7 @@
 
 Pré-requisitos (fonte: `desktop/README.md`, `CLAUDE.md`, `docs/specs/project-api/contracts/configuration.md`):
 Rust 1.90+, Node e `npm ci` em `desktop/`; para os cenários com a stack real, `stack/.env` com `ARTIGO2MD_DATA_DIR`
-e `ARTIGO2MD_API_PORT` (padrão `8778`, `stack/.env.example:28`) e `sh stack/up.sh`. A área "Projetos" não tem configuração
+e `ARTIGO2MD_API_PORT` (padrão `8778`, `stack/.env.example:30`) e `sh stack/up.sh`. A área "Projetos" não tem configuração
 própria (dec-052): a pasta de dados e a porta vêm da configuração da infraestrutura (`desktop-stack-control`, "Configurações"
 > "Infraestrutura"); a porta é a `ARTIGO2MD_API_PORT` do `stack/.env` e, sem `.env`, o padrão `8778`.
 

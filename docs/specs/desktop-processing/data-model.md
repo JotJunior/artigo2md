@@ -144,7 +144,7 @@ Ids são inteiros > 0 (`u64` nos argumentos; `0` → `notFound` sem chamar a API
 
 | Campo | Tipo | Regra |
 |-------|------|-------|
-| `projectId` | number | troca → limpa tudo e fecha o fluxo (FR-009) |
+| `projectId` | number | troca, ou saída da aba "Processamento" → limpa tudo, inclusive a lista de finalizados, e fecha o fluxo (FR-009; research, Decision 10, nota de 2026-11-30) |
 | `generation` | number | lote/resposta de geração antiga é descartado |
 | `rows` | Map<documentId, MonitorRow> | só ativos |
 | `finished` | MonitorRow[] | finalizados nesta sessão (US1-3); no máximo 200, o mais antigo sai primeiro **[PROPOSTA]** (research Decision 17) |

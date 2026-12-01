@@ -16,7 +16,7 @@ stack, arquitetura (webview → núcleo Rust → API em loopback), ausência de 
 ## Decision 1 — Consumir o SSE no núcleo Rust com `reqwest` + parser próprio, sem crate nova
 
 - **Decision**: o fluxo `GET /v1/projects/{project_id}/events` é lido pelo `ApiClient` com
-  `reqwest::Response::chunk()` (o mesmo método que o cliente já usa em `execute`, `api_client.rs:155`) e um
+  `reqwest::Response::chunk()` (o mesmo método que o cliente já usa em `execute`, `api_client.rs:157`) e um
   parser de quadros SSE pequeno, num módulo novo (`live_stream.rs`). O parser trata: linhas `event:` e `data:`,
   quadro terminado por linha em branco, comentário iniciado por `:` (o `: keep-alive`) ignorado, quadro sem
   `event` conhecido ou com `data` que não é JSON do formato esperado descartado sem encerrar o fluxo.
@@ -31,7 +31,7 @@ stack, arquitetura (webview → núcleo Rust → API em loopback), ausência de 
 ## Decision 2 — Configuração de streaming dentro do próprio `ApiClient`
 
 - **Decision**: o `ApiClient` atual tem timeout total de pedido de 60 s (`limits.rs`, `API_REQUEST_TIMEOUT_MS`,
-  aplicado em `ClientBuilder::timeout`, `api_client.rs:100`), que mataria o fluxo SSE e um download longo. As
+  aplicado em `ClientBuilder::timeout`, `api_client.rs:102`), que mataria o fluxo SSE e um download longo. As
   rotas de streaming (SSE e exportação) usam um `reqwest::Client` montado no **mesmo módulo** do `ApiClient`
   (submódulo `api_client::processing`, Decision 6), com a mesma base `http://127.0.0.1:<porta>`, `no_proxy()`,
   `redirect(Policy::none())` e `connect_timeout` do cliente atual, **sem** timeout total e com
@@ -124,6 +124,13 @@ stack, arquitetura (webview → núcleo Rust → API em loopback), ausência de 
   cancelamento ou reconsulta). Evento posterior não final do mesmo `job_id` é ignorado (FR-013). Um `job_id` novo
   para o mesmo documento (job criado depois) substitui a linha. Os finalizados ficam numa lista em memória da
   sessão, por projeto, até trocar de projeto.
+  Nota de 2026-11-30 (o texto acima não foi reescrito): no código a lista dura enquanto a aba "Processamento" do
+  projeto está aberta. Sair da aba, inclusive por "Abrir Markdown", ou trocar de projeto fecha o fluxo e limpa a
+  lista (`desktop/src/lib/processing.svelte.ts:211`, chamado em `desktop/src/components/ProcessingPanel.svelte:40`);
+  ao voltar, o monitor relê os documentos e recomeça a lista vazia. O resumo cobre, portanto, o que terminou com o
+  monitor aberto: com o fluxo fechado o app não recebe os eventos, e manter a lista antiga deixaria de fora os jobs
+  que terminaram nesse intervalo. Registrado pelo converge de 2026-11-30 (tarefa 7.1); a alternativa de manter a
+  lista entre as aberturas da aba fica como decisão do dono do produto.
 - **Rationale**: FR-010, FR-013; a API já descarta eventos tardios do job cancelado (fonte: `routes/jobs.py`,
   docstring de `cancel_job`), o guarda do app cobre a ordem de chegada no IPC.
 

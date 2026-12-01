@@ -85,7 +85,7 @@ Testes automáticos sem stack: `cd desktop/src-tauri && cargo test` (servidores 
 > **Continuam NÃO EXECUTADOS** (block-001 / dec-038): o percurso manual dos cenários 1 a 7 na janela do app, que só têm cobertura por testes com API e SSE simulados, e as medições de SC-001 e SC-002.
 
 1. Stack no ar (`stack/up.sh`), um projeto com ao menos um documento convertido criado pela API.
-2. Teste Rust gated por `ARTIGO2MD_STACK=1`, com a porta de `project_config::load`: chama A1, A11, A8, A6, abre A2
+2. Teste Rust gated por `ARTIGO2MD_STACK=1`, com a porta da variável de ambiente `ARTIGO2MD_API_PORT` (padrão `8778`; `desktop/src-tauri/tests/processing_roundtrip.rs:119`): chama A1, A3, A5, A11, A8, A6, abre A2
    por 20 s (mais que o keep-alive de 15 s, `live.py:33`) e A10 para um arquivo temporário.
 3. **Expected**: os payloads reais desserializam nos DTOs de `processing_types.rs` sem erro (shape real =
    contrato); A2 entrega ao menos um `: keep-alive` sem quebrar o parser nem encerrar por `read_timeout`; o zip gravado tem o tamanho do

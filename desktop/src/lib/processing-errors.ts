@@ -4,6 +4,7 @@
 // o resto, sem alterar `api-errors.ts`. A `message` da API continua sendo exibida como texto puro.
 
 import { describeError, type ApiContext, type DescribeOptions } from "./api-errors";
+import { messages } from "./messages";
 import { processingMessages } from "./processing-messages";
 import type { AppError } from "./types";
 
@@ -37,6 +38,10 @@ export function describeProcessingError(error: AppError, options: ProcessingDesc
         return `${error.api.message} ${processingMessages.tooManyStreamsHint}`;
       case "export_in_progress":
         return `${error.api.message} ${processingMessages.exportInProgressHint}`;
+      case "data_dir_unavailable":
+        // Mesma orientação do visualizador (`describeError`, contexto `markdown`).
+        if (context === "export") return `${error.api.message} ${messages.apiDataDirUnavailableHint}`;
+        break;
     }
   }
   const delegated: DescribeOptions = {

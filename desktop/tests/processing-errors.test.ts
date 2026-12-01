@@ -23,6 +23,17 @@ describe("describeProcessingError (FR-004, Decision 14)", () => {
     expect(text).toContain("Atualizar");
   });
 
+  it("exportação com a pasta de dados indisponível: mensagem recebida e orientação de conferir Configurações", () => {
+    const text = describeProcessingError(apiError(503, "data_dir_unavailable", "Pasta de dados indisponível."), {
+      context: "export",
+    });
+    expect(text).toBe("Pasta de dados indisponível. Confira a pasta de dados na configuração da infraestrutura, em Configurações.");
+    // Fora da exportação o texto segue o mapeamento herdado.
+    expect(describeProcessingError(apiError(503, "data_dir_unavailable", "Pasta de dados indisponível."))).toBe(
+      "Pasta de dados indisponível.",
+    );
+  });
+
   it("409 export_in_progress mostra a mensagem recebida e orienta a tentar depois", () => {
     const text = describeProcessingError(apiError(409, "export_in_progress", "Outra exportação está em curso."), {
       context: "export",

@@ -192,7 +192,7 @@ ou `failed`, nunca `done` (FR-030, FR-034).
 
 Regra: no máximo uma `Operation` de ciclo de vida ativa por instância (Mutex) e por máquina (`flock`
 em `lifecycle.lock`); `prepareModels` tem exclusão própria e pode correr junto de uma operação de
-stack (research, Decision 14). `InfraSnapshot.operation` passa a ser uma lista de 0 a 2 operações.
+stack (research, Decision 14). `InfraSnapshot.operations` é uma lista de 0 a 2 operações.
 
 ## Entity: InfraSnapshot (retrato devolvido à interface)
 
