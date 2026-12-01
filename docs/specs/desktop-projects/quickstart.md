@@ -59,8 +59,8 @@ ignorados `.oculto.pdf` e `notas.txt`; `atalho-fora` não seguido e contado em `
    `status` desconhecido; um documento cujo arquivo não existe no disco → 2. abrir o projeto → 3. expandir/recolher →
 4. "Atualizar".
 
-**Expected**: pastas antes de arquivos, ordem sem caixa; rótulos "Não processado", "Na fila", "Em processamento",
-"Concluído", "Com falha", "Cancelado", "Status desconhecido", cada um com marca distinta (teste confere texto e
+**Expected**: pastas antes de arquivos, ordem sem caixa; rótulos "Não processado", "Na fila", "Processando",
+"Concluído", "Falhou", "Cancelado", "Status desconhecido" [reconciled:updated 2026-11-30 evidence=desktop/src/lib/messages.ts:199], cada um com marca distinta (teste confere texto e
 classe/ícone, não cor); "Arquivo não encontrado no disco" no ausente; expandir não gera pedido; "Atualizar" gera
 exatamente `GET .../sources` + `GET .../documents`. Troca de projeto durante a consulta: a resposta antiga é descartada.
 
@@ -77,7 +77,8 @@ não há resultado" + status, **sem** pedido de Markdown, e oferece "Processar" 
 "Imagem não disponível para resultados de projetos", imagem remota bloqueada, link inativo; nenhuma conexão além de
 `127.0.0.1`.
 
-**Error case**: 404 `not_found` → "Arquivo não encontrado"; 404 `no_result` → "ainda não há resultado".
+**Error case**: 404 `not_found` → a mensagem em português recebida da API, sem acréscimo da interface ("Arquivo não
+encontrado" é só do 403 `path_not_allowed`) [reconciled:updated 2026-11-30 evidence=desktop/src/lib/api-errors.ts:59]; 404 `no_result` → "ainda não há resultado".
 
 ## Cenário 7: copiar para o projeto (US5)
 
@@ -114,7 +115,8 @@ ignorado; passo 3 → mensagem de ação indisponível e `discard_selection`, na
 `skipped` (com a mensagem recebida) e `failed` (com `error_summary`), depois atualiza a árvore; passo 2 envia o pedido
 **sem corpo**; passo 3 informa que o job ficou registrado como falho e pode ser enfileirado de novo, sem repetir;
 passo 4: botão desabilitado com "Não há documentos para processar" e nenhum pedido; nenhum controle de motor,
-cancelar, tentar de novo, reprocessar ou acompanhamento de fila na tela; nada é oferecido em projeto arquivado.
+cancelar job, tentar de novo, reprocessar ou acompanhamento de fila na tela com a aba "Arquivos" selecionada (a aba
+"Processamento" é da `desktop-processing`, `docs/specs/desktop-processing/`) [reconciled:updated 2026-11-30 evidence=desktop/src/components/ProjectDetail.svelte:401]; nada é oferecido em projeto arquivado.
 
 ## Cenário 10: API indisponível e porta errada (FR-003, edge cases)
 

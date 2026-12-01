@@ -123,7 +123,7 @@ em lotes, apenas os caminhos que ainda não estão entre os `path` dos documento
 | `enqueue_project` | `projectId: number` | `EnqueueProjectOutcome` | `POST /v1/projects/{id}/jobs` com `{"engine": "auto", "not_processed": true}` | `apiError` (400, 404, 413, 422), `apiUnavailable` |
 | `enqueue_document` | `documentId: number` | `EnqueueDocumentOutcome` | `POST /v1/documents/{id}/jobs` sem corpo | `apiError` (404, 409 `active_job_exists`, 422), `apiUnavailable`; o 503 `broker_unavailable` com `job` **não** rejeita: devolve `failedToQueue: true` e o `jobStatus` do job falho |
 
-Não existem comandos de cancelar job, tentar de novo, reprocessar, escolher motor, histórico nem fluxo ao vivo (FR-035); o `cancel_operation` acima cancela só a listagem e a cópia locais, nunca um job.
+Esta feature não tem comandos de cancelar job, tentar de novo, reprocessar, escolher motor, histórico nem fluxo ao vivo (FR-035); o `cancel_operation` acima cancela só a listagem e a cópia locais, nunca um job. Os comandos de processamento que o app registra (`processing_commands::*`) pertencem à `desktop-processing` e estão descritos em `docs/specs/desktop-processing/`.
 A interface só oferece `enqueue_document` para documento `not_processed` em projeto ativo e mantém o botão
 desabilitado enquanto o pedido está em andamento.
 

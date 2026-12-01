@@ -113,13 +113,18 @@ caminhos absolutos ao webview).
 
 ## Decision 4: arrastar e soltar capturado no Rust
 
-**Decision**: `lib.rs` registra `on_webview_event` na janela principal e trata `WebviewEvent::DragDrop`
+**Decision**: `lib.rs` registra `on_window_event` no `tauri::Builder` e trata `WindowEvent::DragDrop`
 (`Enter { paths, position }`, `Over`, `Drop { paths, position }`, `Leave`; fonte: `tauri-runtime-2.12.4/src/window.rs:99`,
-`tauri-2.12.7/src/webview/webview_window.rs:1648`). Em `Drop`, os caminhos viram uma seleção pendente (Decision 3);
+`tauri-2.12.7/src/app.rs:2197`). Em `Drop`, os caminhos viram uma seleção pendente (Decision 3);
 `Enter`/`Leave`/`Drop` são repassados à interface por um `tauri::ipc::Channel` que a interface registra uma vez com o
 comando `watch_drag_drop` (fonte do tipo: `tauri-2.12.7/src/ipc/channel.rs:188`, `Channel::send` na linha 458).
 O destaque visual (FR-018) e a recusa fora de projeto ativo (FR-019) ficam na interface; sem projeto ativo aberto, a
 interface descarta a seleção (`discard_selection`) e explica o motivo.
+
+Correção de 2026-11-30: a decisão original registrava `on_webview_event` na janela principal e tratava
+`WebviewEvent::DragDrop` (`tauri-2.12.7/src/webview/webview_window.rs:1648`). Na janela real o arrastar e soltar chega
+como evento de janela e aquele tratador nunca era chamado; o código passou a usar `on_window_event` com
+`WindowEvent::DragDrop` (tarefa 11.6.1 de `tasks.md`), e o texto acima descreve o código atual. [reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/lib.rs:115]
 
 **Rationale**: mantém os caminhos soltos só no Rust e não exige permissão de evento no webview.
 

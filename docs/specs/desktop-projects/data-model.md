@@ -41,13 +41,17 @@ depende só de cor):
 
 | `status` | Rótulo | Marca (forma) | "Processar" oferecido |
 |----------|--------|---------------|-----------------------|
-| `not_processed` | Não processado | círculo vazio | sim (projeto ativo) |
-| `pending` | Na fila | relógio | não |
-| `running` | Em processamento | setas girando (estática, com texto) | não |
-| `succeeded` | Concluído | visto | não |
-| `failed` | Com falha | xis | não |
-| `cancelled` | Cancelado | traço | não |
-| outro valor | Status desconhecido | interrogação | não |
+| `not_processed` | Não processado | `○` (círculo vazio) | sim (projeto ativo) |
+| `pending` | Na fila | `…` (reticências) | não |
+| `running` | Processando | `▶` (triângulo apontado para a direita) | não |
+| `succeeded` | Concluído | `✓` (visto) | não |
+| `failed` | Falhou | `✗` (xis) | não |
+| `cancelled` | Cancelado | `⊘` (círculo cortado) | não |
+| outro valor | Status desconhecido | `?` (interrogação) | não |
+
+Os rótulos são os de `desktop/src/lib/messages.ts` (`statusNotProcessed` a `statusCancelled` e `statusUnknown`) e as
+marcas são os glifos de texto de `desktop/src/lib/project-status.ts`, mostrados antes do rótulo; por decisão do dono do
+produto em 2026-11-30, esta tabela descreve o que a tela mostra. [reconciled:updated 2026-11-30 evidence=desktop/src/lib/project-status.ts:17]
 
 As transições são da API e do worker; o app só lê o estado (consulta sob demanda, FR-024). "Abrir resultado"
 depende de `last_result` e não do `status` (US4-3: `failed` com resultado anterior abre o resultado vigente).
@@ -128,7 +132,7 @@ da API passam como texto, sem conversão de caixa (Convenções de Borda no plan
 | nonUtf8Skipped | number | `[PROPOSTA]` nomes que não são UTF-8, ignorados na listagem e informados com a contagem (FR-045) |
 | symlinksIgnored | number | atalhos não seguidos e contados: destino fora da pasta, quebrado, em ciclo, que não é arquivo regular `.pdf` ou oculto (FR-046) |
 | inaccessible | string[] | subpastas sem permissão (relativas) |
-| copyFailures | {relativePath: string, reason: string}[] | só no modo copiar (FR-016); `reason` é código estável (`permissionDenied`, `noSpace`, `notFound`, `io`) mapeado para português na interface |
+| copyFailures | {relativePath: string, reason: string}[] | só no modo copiar (FR-016); `reason` é código estável (`permissionDenied`, `noSpace`, `notFound`, `outsideFolder`, `io`) mapeado para português na interface; `outsideFolder` marca o arquivo cuja origem não está sob a pasta escolhida ou cujo destino não fica sob a raiz da cópia (a interface mostra "fora da pasta escolhida"), e um código que a interface não conhece é mostrado com o texto de `io` [reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/copy.rs:401] |
 | copiedUnregistered | boolean | cópias feitas e a API recusou o registro, ou a operação foi cancelada depois de cópias completas (FR-016, FR-047) |
 | cancelled | boolean | `[PROPOSTA]` cancelado enquanto este item era listado ou copiado: nada dele foi registrado (FR-047) |
 | error | AppError \| null | erro da API no registro (ex.: 422, 503) |
