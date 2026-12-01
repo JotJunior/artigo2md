@@ -113,13 +113,13 @@ ou corpo fora do formato → mensagem genérica em português; acréscimos conte
 |--------|--------|------------------------|
 | 400 | `invalid_request` | — |
 | 403 | `origin_not_allowed` | "O aplicativo não foi aceito pela API." (não deveria ocorrer: o cliente não envia `Origin`) |
-| 403 | `path_not_allowed` | no Markdown: tratado como "Arquivo não encontrado" + mensagem |
+| 403 | `path_not_allowed` | no Markdown: tratado como "Arquivo não encontrado" + mensagem; no registro de cópia: a mesma orientação do 422, seguida da mensagem |
 | 404 | `not_found` | projeto aberto: "O projeto não existe mais" e volta à lista |
 | 404 | `no_result` | "Ainda não há resultado" (FR-028) |
 | 409 | `project_name_taken`, `active_job_exists`, `invalid_transition` | — |
 | 413 | `payload_too_large` | não deveria ocorrer (lotes); mensagem recebida |
 | 422 | `validation_failed` | no registro de cópia: "As cópias ficaram na pasta de dados sem registro; confira a pasta em Configurações" |
-| 503 | `database_unavailable`, `broker_unavailable`, `data_dir_unavailable`, `data_dir_permission_denied` | `broker_unavailable` ao processar documento: "O job ficou registrado como falho e pode ser enfileirado de novo" |
+| 503 | `database_unavailable`, `broker_unavailable`, `data_dir_unavailable`, `data_dir_permission_denied` | `broker_unavailable` ao processar documento: "O job ficou registrado como falho e pode ser enfileirado de novo"; `data_dir_unavailable` no Markdown: mensagem + "Confira a pasta de dados na configuração da infraestrutura, em Configurações." |
 | 500 | `internal_error` | — |
 | outro | qualquer | mensagem genérica |
 | — | (sem resposta) | `apiUnavailable`: "Os serviços locais não estão acessíveis em 127.0.0.1:<porta>. Confira se a stack está no ar e a porta em Configurações." (a `<porta>` é a devolvida por `check_api`, `ApiStatus.port`) + "Tentar de novo" |

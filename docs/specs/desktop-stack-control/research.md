@@ -114,14 +114,18 @@ entra no retrato do estado nem no `PATH` dos filhos (`locate.rs:196-207`;
 `desktop/src-tauri/src/stack/runtime.rs:335-338`). A recusa do `colima` não é guardada.
 
 **Nota de 2026-11-30 (nova procura sem reiniciar o app; o texto acima não foi reescrito)**: os executáveis deixaram de
-ser resolvidos uma única vez por execução do app. `Locator` (`locate.rs:281`) guarda o resultado e refaz a procura só
-do que ficou sem executável aceito (`locate.rs:390`); o que já foi aceito nunca é procurado de novo. A nova procura
-acontece em "Verificar novamente", para `docker` e `uv`, antes do `Mutex` de verificação
-(`desktop/src-tauri/src/stack/mod.rs:625`), e, com o guia de instalação aberto, a cada diagnóstico do runtime, só para o
-`docker` e numa thread própria (`mod.rs:434`; `locate.rs:350`). Com o guia fechado não há procura periódica. Uma operação
-em andamento guarda os executáveis do início ao fim (`desktop/src-tauri/src/stack/ops.rs:146`). A regra de confiança
-aplicada na nova procura é a mesma. Isso atende ao cenário 6 da US1 e ao FR-003 da `spec.md`; antes, um `docker` ou
-`uv` ausente ou recusado na abertura do app só era reconhecido depois de reabri-lo.
+ser resolvidos uma única vez por execução do app. `Locator` (`locate.rs:285`) guarda o resultado e refaz a procura só
+do que ficou sem executável aceito (`locate.rs:394`); o que já foi aceito nunca é procurado de novo. A nova procura
+acontece em "Verificar novamente", para `docker`, `uv` e `colima`, antes do `Mutex` de verificação
+(`desktop/src-tauri/src/stack/mod.rs:625`), e, com o guia de instalação aberto, a cada diagnóstico do runtime, para o
+`docker` e o `colima` e numa thread própria (`mod.rs:434`; `locate.rs:354`). A falta de qualquer um dos executáveis que a
+tentativa cobre a provoca, inclusive a do `colima`, que é opcional (`locate.rs:263`): o diagnóstico do runtime só sabe
+que o colima está instalado pelo executável, e sem isso um colima instalado com o app aberto apareceria como "não
+instalado" até o app ser reaberto. Numa máquina sem colima, cada "Verificar novamente" faz uma procura pelo `colima`.
+Com o guia fechado não há procura periódica. Uma operação em andamento guarda os executáveis do início ao fim
+(`desktop/src-tauri/src/stack/ops.rs:146`). A regra de confiança aplicada na nova procura é a mesma. Isso atende ao
+cenário 6 da US1 e ao FR-001 e FR-003 da `spec.md`; antes, um `docker`, `uv` ou `colima` ausente ou recusado na abertura
+do app só era reconhecido depois de reabri-lo.
 
 **Decisão de 2026-11-30 (dono do produto, sobre a regra de confiança M6; registrada também em `plan.md`, seção
 Segurança)**: a regra fica como está. Um `docker` ou um `uv` que pertence a outra conta do macOS continua recusado, o

@@ -25,7 +25,7 @@ repositório, pasta de dados, serviços e etapas da primeira execução ("Verifi
 
 **Request**: sem argumentos. **Response (ok)**: `{ "alreadyInState": boolean }` — `true` quando a stack
 já estava no ar (start) ou parada (stop) (FR-009). A operação roda em segundo plano e o progresso
-aparece em `InfraSnapshot.operation`; o comando retorna ao terminar.
+aparece em `InfraSnapshot.operations`; o comando retorna ao terminar.
 
 `start_stack` só executa com `runtime.overall == "ready"`, `repo.status == "ok"` e
 `dataDir.status == "ok"`. Ordem: garante o `.env` (cria se ausente; se existe com `ARTIGO2MD_DATA_DIR` ausente ou

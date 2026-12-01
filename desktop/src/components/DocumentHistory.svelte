@@ -185,8 +185,10 @@
             </div>
             {#if summary}
               <p class="field-hint">
-                {t.engineRequestedLabel}: {summary.requestedEngine} · {t.requestedAtLabel}: {formatDateTime(summary.requestedAt)} ·
-                {t.startedAtLabel}: {formatDateTime(summary.startedAt)} · {t.finishedAtLabel}: {formatDateTime(summary.finishedAt)}
+                {t.engineRequestedLabel}: {summary.requestedEngine} · {t.requestedAtLabel}:
+                <span title={summary.requestedAt}>{formatDateTime(summary.requestedAt)}</span> ·
+                {t.startedAtLabel}: <span title={summary.startedAt ?? undefined}>{formatDateTime(summary.startedAt)}</span> ·
+                {t.finishedAtLabel}: <span title={summary.finishedAt ?? undefined}>{formatDateTime(summary.finishedAt)}</span>
               </p>
               {#if summary.errorSummary}<p class="attempt-error">{t.errorLabel}: {summary.errorSummary}</p>{/if}
             {/if}

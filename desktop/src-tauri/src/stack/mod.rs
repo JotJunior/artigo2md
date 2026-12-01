@@ -427,9 +427,9 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
             .map(|(_, _, report)| report.clone())
     };
     let runtime = cached_runtime.unwrap_or_else(|| {
-        // Guia aberto (FR-003): o `docker` que ainda não foi aceito é procurado de novo a cada
-        // diagnóstico, em segundo plano. A rodada não espera: o resultado, se mudar, entra na
-        // rodada seguinte. Em "Verificar novamente" a procura já foi feita por `refresh_infra`.
+        // Guia aberto (FR-003): `docker` ou `colima` ainda sem executável aceito é procurado de novo
+        // a cada diagnóstico, em segundo plano. A rodada não espera: o resultado, se mudar, entra
+        // na seguinte. Em "Verificar novamente" a procura já foi feita por `refresh_infra`.
         if !full && infra.guide_open.load(Ordering::SeqCst) {
             ctx.retry_located_in_background(Retry::Runtime);
         }
@@ -619,7 +619,7 @@ pub fn tick(ctx: &StackContext, infra: &InfraState) -> Option<InfraSnapshot> {
 
 /// `refresh_infra`: verificação completa; espera uma rodada em curso terminar.
 pub fn refresh_infra(ctx: &StackContext, infra: &InfraState) -> InfraSnapshot {
-    // O `docker` ou o `uv` que ficou sem executável aceito é procurado de novo (US1 cenário 6:
+    // O `docker`, o `uv` ou o `colima` sem executável aceito é procurado de novo (US1 cenário 6:
     // "Verificar novamente" reflete a nova situação sem reiniciar o app). Fica ANTES do `Mutex` de
     // verificação: a procura pode levar segundos e, enquanto isso, o temporizador segue sondando.
     ctx.retry_located(Retry::Full);
@@ -1243,6 +1243,7 @@ exit 99
         tools.set(Located {
             docker: Some(fx.bin.join("docker")),
             uv: Some(fx.bin.join("uv")),
+            colima: Some(fx.bin.join("colima")),
             ..Located::default()
         });
         // A primeira rodada (abertura do app) procura os três, uma vez.
@@ -1250,7 +1251,7 @@ exit 99
         assert_eq!(tools.take_asked(), Tool::ALL);
 
         // Rodadas, verificações completas e o guia aberto: nenhuma procura nova, mesmo com o
-        // diagnóstico do runtime vencido e o `colima` ausente.
+        // diagnóstico do runtime vencido.
         fx.infra.set_guide_open(true);
         for _ in 0..2 {
             expire_runtime(&fx);
@@ -1258,6 +1259,38 @@ exit 99
             assert!(refresh_infra(&fx.ctx, &fx.infra).runtime.is_ready());
         }
         assert_eq!(tools.take_asked(), []);
+    }
+
+    #[test]
+    fn a_colima_installed_with_the_app_open_is_shown_by_a_full_recheck_without_restart() {
+        // `docker` e `uv` aceitos na abertura; o colima não existe: aparece como não instalado.
+        let tools = FakeTools::default();
+        let fx = fx_with_tools(&tools);
+        let world = Located {
+            docker: Some(fx.bin.join("docker")),
+            uv: Some(fx.bin.join("uv")),
+            ..Located::default()
+        };
+        tools.set(world.clone());
+        let colima_state = |snap: &InfraSnapshot| {
+            snap.runtime
+                .runtimes
+                .iter()
+                .find(|r| r.kind == RuntimeKind::Colima)
+                .map(|r| r.state)
+        };
+        let before = refresh_infra(&fx.ctx, &fx.infra);
+        assert_eq!(colima_state(&before), Some(RuntimeState::NotInstalled));
+        tools.take_asked();
+
+        // A pessoa instala o colima (ainda parado) e clica em "Verificar novamente".
+        tools.set(Located {
+            colima: Some(fx.bin.join("colima")),
+            ..world
+        });
+        let after = refresh_infra(&fx.ctx, &fx.infra);
+        assert_eq!(tools.take_asked(), [Tool::Colima]);
+        assert_eq!(colima_state(&after), Some(RuntimeState::Stopped));
     }
 
     #[test]
@@ -1272,19 +1305,20 @@ exit 99
         assert!(!tick(&fx.ctx, &fx.infra).unwrap().runtime.is_ready());
         assert_eq!(tools.take_asked(), Tool::ALL);
 
-        // A pessoa instala o Docker. Guia fechado: as rodadas não procuram de novo (uma máquina
-        // sem Docker não paga um shell de login a cada diagnóstico).
+        // A pessoa instala o Docker (e o colima). Guia fechado: as rodadas não procuram de novo
+        // (uma máquina sem Docker não paga um shell de login a cada diagnóstico).
         tools.set(Located {
             docker: Some(docker.clone()),
             uv: Some(uv),
+            colima: Some(fx.bin.join("colima")),
             ..Located::default()
         });
         expire_runtime(&fx);
         assert!(!tick(&fx.ctx, &fx.infra).unwrap().runtime.is_ready());
         assert_eq!(tools.take_asked(), []);
 
-        // Guia aberto: o diagnóstico vencido dispara a procura em segundo plano (só `docker` e o
-        // `colima` que vai junto, nunca o `uv`) e a rodada não espera por ela.
+        // Guia aberto: o diagnóstico vencido dispara a procura em segundo plano (só `docker` e
+        // `colima`, nunca o `uv`) e a rodada não espera por ela.
         fx.infra.set_guide_open(true);
         expire_runtime(&fx);
         tick(&fx.ctx, &fx.infra).unwrap();

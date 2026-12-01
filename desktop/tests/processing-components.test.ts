@@ -344,6 +344,16 @@ describe("avisos do fluxo e do consumidor (5.2.2)", () => {
     expect(text()).not.toContain("Muitos acompanhamentos abertos.");
   });
 
+  it("API indisponível: o fluxo interrompido oferece 'Tentar de novo', que refaz a abertura na hora", async () => {
+    api.openProjectEvents.mockRejectedValueOnce({ code: "apiUnavailable", detail: null });
+    h.render(ProcessingPanel, panelProps());
+    await until(() => text().includes("Acompanhamento ao vivo interrompido"));
+    api.openProjectEvents.mockClear();
+    exact("Tentar de novo")!.click();
+    await tick();
+    expect(api.openProjectEvents).toHaveBeenCalledTimes(1);
+  });
+
   it("projeto inexistente (404) avisa e chama onGone, sem nova tentativa", async () => {
     api.openProjectEvents.mockRejectedValueOnce(apiError(404, "not_found", "Projeto não encontrado."));
     const props = panelProps();
@@ -500,6 +510,9 @@ describe("histórico do documento (5.3, US3)", () => {
     const item = h.target.querySelector("[data-job-id='31']") as HTMLElement;
     expect(item.textContent).toContain("Falhou");
     expect(item.textContent).toContain("Motor pedido: mineru");
+    // Decision 17: o texto ISO original de cada data do resumo fica no `title`.
+    const titles = Array.from(item.querySelectorAll<HTMLElement>(".field-hint [title]")).map((el) => el.title);
+    expect(titles).toContain("2026-11-28T13:00:00Z");
     expect(api.getJobDetails).not.toHaveBeenCalledWith(31);
     item.querySelector<HTMLElement>("button")!.click();
     await until(() => item.textContent!.includes("falha ao abrir"));

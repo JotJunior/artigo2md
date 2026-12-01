@@ -8,8 +8,8 @@
 //!
 //! O resultado fica guardado no `Locator`. O que já foi aceito nunca é procurado de novo; o que
 //! ficou sem executável aceito (ausente ou recusado) pode ser procurado de novo na mesma execução
-//! do app (spec US1 cenário 6, FR-003): em "Verificar novamente" e, só para o `docker`, a cada
-//! diagnóstico do runtime enquanto o guia de instalação está aberto.
+//! do app (spec US1 cenário 6, FR-003): em "Verificar novamente" e, para `docker` e `colima`, a
+//! cada diagnóstico do runtime enquanto o guia de instalação está aberto.
 
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
@@ -245,22 +245,26 @@ impl Located {
     }
 }
 
-/// O que uma nova tentativa procura. Só entra o que ainda não tem executável aceito; o `colima`
-/// sem executável vai junto, mas nunca provoca a tentativa sozinho (ele é opcional).
+/// O que uma nova tentativa procura. Só entra o que ainda não tem executável aceito. O `colima` é
+/// opcional, mas a falta dele também provoca a tentativa: o diagnóstico do runtime só sabe que o
+/// colima está instalado pelo executável (`runtime.rs`), e um colima instalado com o app aberto
+/// tem de aparecer sem reiniciar (FR-001, cenário 6 da US1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Retry {
-    /// Só o que o diagnóstico do runtime usa (`docker`): rodada periódica com o guia aberto.
+    /// Só o que o diagnóstico do runtime usa (`docker` e `colima`): rodada periódica com o guia
+    /// aberto.
     Runtime,
-    /// `docker` e `uv`: "Verificar novamente".
+    /// `docker`, `uv` e `colima`: "Verificar novamente".
     Full,
 }
 
 impl Retry {
     /// Falta algum executável que esta tentativa procura?
     fn is_pending(self, located: &Located) -> bool {
+        let runtime = located.docker.is_none() || located.colima.is_none();
         match self {
-            Retry::Runtime => located.docker.is_none(),
-            Retry::Full => located.docker.is_none() || located.uv.is_none(),
+            Retry::Runtime => runtime,
+            Retry::Full => runtime || located.uv.is_none(),
         }
     }
 
@@ -663,10 +667,11 @@ mod tests {
 
     #[test]
     fn a_complete_set_is_resolved_once_and_never_again() {
-        // `docker` e `uv` aceitos; o `colima` ausente é o normal e não provoca nova procura.
+        // Os três aceitos: nada mais é procurado nesta execução do app.
         let tools = FakeTools::new(Located {
             docker: path("/usr/local/bin/docker"),
             uv: path("/opt/homebrew/bin/uv"),
+            colima: path("/opt/homebrew/bin/colima"),
             ..Located::default()
         });
         let locator = Arc::new(tools.locator());
@@ -736,21 +741,58 @@ mod tests {
         tools.set(Located {
             docker: path("/usr/local/bin/docker"),
             uv: path("/opt/homebrew/bin/uv"),
+            colima: path("/opt/homebrew/bin/colima"),
             ..Located::default()
         });
 
         // Guia aberto: só o que o diagnóstico do runtime usa.
         let runtime = locator.retry(Retry::Runtime);
         assert_eq!(tools.take_asked(), [Tool::Docker, Tool::Colima]);
-        assert!(runtime.docker.is_some() && runtime.uv.is_none());
-        // Com o `docker` aceito, a tentativa do runtime não tem mais o que procurar.
+        assert!(runtime.docker.is_some() && runtime.colima.is_some() && runtime.uv.is_none());
+        // Com `docker` e `colima` aceitos, a tentativa do runtime não tem mais o que procurar.
         assert!(Arc::ptr_eq(&runtime, &locator.retry(Retry::Runtime)));
         assert_eq!(tools.take_asked(), []);
 
-        // "Verificar novamente" procura o `uv` que falta (e o `colima`, que vai junto).
+        // "Verificar novamente" procura só o `uv` que falta.
         let full = locator.retry(Retry::Full);
-        assert_eq!(tools.take_asked(), [Tool::Uv, Tool::Colima]);
+        assert_eq!(tools.take_asked(), [Tool::Uv]);
         assert!(full.docker.is_some() && full.uv.is_some());
+    }
+
+    #[test]
+    fn a_colima_installed_with_the_app_open_is_found_by_either_retry() {
+        // `docker` e `uv` aceitos na abertura e o `colima` ausente: sem nova procura, um colima
+        // instalado depois continuaria "não instalado" até o app ser reaberto.
+        for retry in [Retry::Runtime, Retry::Full] {
+            let tools = FakeTools::new(Located {
+                docker: path("/usr/local/bin/docker"),
+                uv: path("/opt/homebrew/bin/uv"),
+                ..Located::default()
+            });
+            let locator = tools.locator();
+            let before = locator.located();
+            tools.take_asked();
+
+            // Enquanto ele não existe, a tentativa procura só o `colima` e guarda o mesmo valor.
+            assert!(Arc::ptr_eq(&before, &locator.retry(retry)));
+            assert_eq!(tools.take_asked(), [Tool::Colima]);
+
+            tools.set(Located {
+                docker: path("/outro/docker"),
+                uv: path("/outro/uv"),
+                colima: path("/opt/homebrew/bin/colima"),
+                ..Located::default()
+            });
+            let after = locator.retry(retry);
+            assert_eq!(tools.take_asked(), [Tool::Colima]);
+            assert_eq!(after.colima, path("/opt/homebrew/bin/colima"));
+            // O que já estava aceito não muda.
+            assert_eq!(after.docker, path("/usr/local/bin/docker"));
+            assert_eq!(after.uv, path("/opt/homebrew/bin/uv"));
+            // Completo: nenhuma tentativa procura mais nada.
+            assert!(Arc::ptr_eq(&after, &locator.retry(Retry::Full)));
+            assert_eq!(tools.take_asked(), []);
+        }
     }
 
     #[test]
@@ -824,7 +866,11 @@ mod tests {
         let before = locator.located();
         assert_eq!(before.docker, None);
 
-        world.lock().unwrap().docker = path("/usr/local/bin/docker");
+        {
+            let mut world = world.lock().unwrap();
+            world.docker = path("/usr/local/bin/docker");
+            world.colima = path("/opt/homebrew/bin/colima");
+        }
         slow.store(true, Ordering::SeqCst);
         assert!(locator.retry_in_background(Retry::Runtime));
         entered_rx
@@ -847,7 +893,7 @@ mod tests {
 
         release.store(true, Ordering::SeqCst);
         wait_until("o docker foi aceito", || locator.located().docker.is_some());
-        // Terminada a tentativa, não há mais o que procurar.
+        // Terminada a tentativa, com `docker` e `colima` aceitos, não há mais o que procurar.
         wait_until("a tentativa terminou", || {
             !locator.background.load(Ordering::SeqCst)
         });
