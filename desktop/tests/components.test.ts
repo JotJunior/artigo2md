@@ -133,6 +133,19 @@ describe("Sidebar: faixa de ícones (FR-002, FR-039)", () => {
     ...over,
   });
 
+  it("mostra a logo do app no alto da faixa; sem nome ao lado, o nome vai no texto alternativo", () => {
+    render(Sidebar, props());
+    const logo = target.querySelector<HTMLImageElement>(".sidebar-logo")!;
+    // Arquivo servido pelo próprio app: nunca `data:` nem endereço externo (CSP `img-src 'self' blob:`).
+    expect(logo.getAttribute("src")).toMatch(/^\/.*logo.*\.png$/);
+    expect(logo.getAttribute("alt")).toBe("artigo2md");
+  });
+
+  it("com o painel lateral recolhido, a logo continua visível com o mesmo texto alternativo", () => {
+    render(Sidebar, props({ collapsed: true }));
+    expect(target.querySelector<HTMLImageElement>(".sidebar-logo")!.getAttribute("alt")).toBe("artigo2md");
+  });
+
   it("mostra Projetos, Arquivos, Infraestrutura e Configurações e destaca a entrada atual", () => {
     render(Sidebar, props({ view: "settings" }));
     const buttons = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));

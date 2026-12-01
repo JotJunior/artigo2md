@@ -84,14 +84,11 @@ h1, h2, h3 { line-height: 1.25; }
   flex: 0 0 44px; display: flex; flex-direction: column; align-items: center;
   background: var(--bg-sidebar); border-right: 1px solid var(--border);
 }
-.sidebar-logo {
+.sidebar-brand {
   flex: none; width: 100%; height: 44px; display: flex; align-items: center; justify-content: center;
   border-bottom: 1px solid var(--border);
 }
-.app-logo { width: 22px; height: 22px; }
-.app-logo-tile { fill: #2a66b3; }
-.app-logo-page { fill: #ffffff; }
-.app-logo-lines { fill: #cfe0f5; }
+.sidebar-logo { flex: 0 0 auto; width: 28px; height: 28px; }
 .sidebar-nav { flex: 1 1 auto; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; }
 .sidebar-spacer { flex: 1 1 auto; }
 .nav-item, .sidebar-toggle {

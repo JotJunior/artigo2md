@@ -1,4 +1,5 @@
 <script lang="ts">
+  import logoUrl from "../assets/logo.png";
   import type { IconName } from "../lib/icons";
   import { messages, summaryText } from "../lib/messages";
   import type { Summary, View } from "../lib/types";
@@ -26,12 +27,9 @@
 </script>
 
 <aside class="sidebar" aria-label={messages.sidebarLabel}>
-  <div class="sidebar-logo">
-    <svg class="app-logo" viewBox="0 0 22 22" role="img" aria-label="artigo2md">
-      <rect class="app-logo-tile" width="22" height="22" rx="5" />
-      <path class="app-logo-page" d="M5 5.5A1.5 1.5 0 0 1 6.5 4H10l3 3v8.5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 5 15.5z" />
-      <path class="app-logo-lines" d="M14.5 10H18v1.4h-3.5zM14.5 12.6H18V14h-3.5zM14.5 15.2H17v1.4h-2.5z" />
-    </svg>
+  <!-- Na faixa de ícones a logo é a única marca do app: o nome vai no texto alternativo. -->
+  <div class="sidebar-brand">
+    <img class="sidebar-logo" src={logoUrl} alt={messages.appName} width="28" height="28" />
   </div>
 
   <nav class="sidebar-nav" aria-label={messages.stripeLabel}>
