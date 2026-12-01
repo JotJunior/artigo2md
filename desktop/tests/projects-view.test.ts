@@ -70,18 +70,38 @@ describe("ProjectsView (US1, FR-003 a FR-009, FR-020)", () => {
     api.createProject.mockResolvedValue(project(1, "Artigos"));
     h.render(ProjectsView, { onOpenSettings: vi.fn() });
     await tick();
-    h.type(h.target.querySelector<HTMLInputElement>('input[type="text"]')!, "  Artigos  ");
-    h.submit(h.target.querySelector("form")!);
+    expect(h.target.querySelector(".project-create")).toBeNull(); // o campo só aparece depois de "Novo projeto"
+    h.button("Novo projeto")!.click();
+    await tick();
+    h.type(h.target.querySelector<HTMLInputElement>(".project-create input")!, "  Artigos  ");
+    h.submit(h.target.querySelector(".project-create")!);
     await tick();
     expect(api.createProject).toHaveBeenCalledWith("Artigos");
     expect(h.target.querySelector(".project-item")!.textContent).toContain("Artigos");
+    expect(h.target.querySelector(".project-create")).toBeNull(); // criado: o campo se fecha
+  });
+
+  it("'Novo projeto' leva o foco ao campo do nome e 'Cancelar' o fecha sem criar nada", async () => {
+    h.render(ProjectsView, { onOpenSettings: vi.fn() });
+    await tick();
+    h.button("Novo projeto")!.click();
+    await tick();
+    const input = h.target.querySelector<HTMLInputElement>(".project-create input")!;
+    expect(document.activeElement).toBe(input);
+    h.type(input, "Rascunho");
+    h.button("Cancelar")!.click();
+    await tick();
+    expect(h.target.querySelector(".project-create")).toBeNull();
+    expect(api.createProject).not.toHaveBeenCalled();
   });
 
   it("nome vazio ou só com espaços é recusado antes da API", async () => {
     h.render(ProjectsView, { onOpenSettings: vi.fn() });
     await tick();
-    h.type(h.target.querySelector<HTMLInputElement>('input[type="text"]')!, "   ");
-    h.submit(h.target.querySelector("form")!);
+    h.button("Novo projeto")!.click();
+    await tick();
+    h.type(h.target.querySelector<HTMLInputElement>(".project-create input")!, "   ");
+    h.submit(h.target.querySelector(".project-create")!);
     await tick();
     expect(api.createProject).not.toHaveBeenCalled();
     expect(h.target.querySelector('[role="alert"]')!.textContent).toBe("Informe um nome para o projeto.");
@@ -92,8 +112,10 @@ describe("ProjectsView (US1, FR-003 a FR-009, FR-020)", () => {
     api.createProject.mockRejectedValue(apiError(409, "project_name_taken", "Já existe um projeto com esse nome."));
     h.render(ProjectsView, { onOpenSettings: vi.fn() });
     await tick();
-    h.type(h.target.querySelector<HTMLInputElement>('input[type="text"]')!, "A");
-    h.submit(h.target.querySelector("form")!);
+    h.button("Novo projeto")!.click();
+    await tick();
+    h.type(h.target.querySelector<HTMLInputElement>(".project-create input")!, "A");
+    h.submit(h.target.querySelector(".project-create")!);
     await tick();
     expect(h.target.querySelector('[role="alert"]')!.textContent).toBe("Já existe um projeto com esse nome.");
     expect(h.target.querySelectorAll(".project-item")).toHaveLength(1);
@@ -130,18 +152,53 @@ describe("ProjectsView (US1, FR-003 a FR-009, FR-020)", () => {
     expect(h.target.querySelectorAll(".project-item")).toHaveLength(0); // arquivados ficam ocultos por padrão
   });
 
-  it("'Mostrar arquivados' consulta com includeArchived, identifica o arquivado e não oferece exclusão", async () => {
-    api.listProjects.mockResolvedValueOnce([]).mockResolvedValueOnce([project(2, "Velho", "archived")]);
+  it("o filtro 'Arquivados' consulta com includeArchived, mostra só os arquivados e não oferece exclusão", async () => {
+    api.listProjects
+      .mockResolvedValueOnce([project(1, "Novo")])
+      .mockResolvedValueOnce([project(1, "Novo"), project(2, "Velho", "archived")]);
     h.render(ProjectsView, { onOpenSettings: vi.fn() });
     await tick();
     expect(api.listProjects).toHaveBeenLastCalledWith(false);
-    h.target.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    expect(h.button("Ativos")!.getAttribute("aria-pressed")).toBe("true");
+    h.button("Arquivados")!.click();
     await tick();
     expect(api.listProjects).toHaveBeenLastCalledWith(true);
+    expect(h.button("Arquivados")!.getAttribute("aria-pressed")).toBe("true");
+    expect(h.target.querySelectorAll(".project-item")).toHaveLength(1); // o ativo fica em "Ativos"
     const item = h.target.querySelector(".project-item")!;
+    expect(item.textContent).toContain("Velho");
     expect(item.textContent).toContain("Arquivado");
     expect(item.textContent).toContain("Desarquivar");
     expect(h.target.textContent).not.toMatch(/Excluir|Apagar|Remover/);
+  });
+
+  it("a busca filtra pelo nome sem diferenciar acentos nem maiúsculas, sem consultar a API de novo", async () => {
+    api.listProjects.mockResolvedValue([project(1, "Tese de mestrado"), project(2, "Relatórios técnicos")]);
+    h.render(ProjectsView, { onOpenSettings: vi.fn() });
+    await tick();
+    const names = (): string[] => Array.from(h.target.querySelectorAll(".project-open")).map((b) => b.textContent!.trim());
+    expect(names()).toEqual(["Tese de mestrado", "Relatórios técnicos"]);
+    const search = h.target.querySelector<HTMLInputElement>('input[type="search"]')!;
+    h.type(search, "RELATORIO");
+    await tick();
+    expect(names()).toEqual(["Relatórios técnicos"]);
+    h.type(search, "nada disso");
+    await tick();
+    expect(h.target.querySelectorAll(".project-item")).toHaveLength(0);
+    expect(h.target.textContent).toContain("Nenhum projeto com esse nome.");
+    expect(api.listProjects).toHaveBeenCalledTimes(1);
+  });
+
+  it("cada linha mostra as iniciais, o nome e as datas de atualização e criação", async () => {
+    api.listProjects.mockResolvedValue([project(1, "Tese de mestrado")]);
+    h.render(ProjectsView, { onOpenSettings: vi.fn() });
+    await tick();
+    const item = h.target.querySelector(".project-item")!;
+    expect(item.querySelector(".project-avatar")!.textContent).toBe("TD");
+    expect(item.querySelector(".project-avatar")!.getAttribute("aria-hidden")).toBe("true");
+    const dates = Array.from(item.querySelectorAll<HTMLElement>(".project-date"));
+    expect(dates).toHaveLength(2);
+    for (const date of dates) expect(date.title).toBe("2026-01-01T00:00:00+00:00");
   });
 
   it("desarquivar recusado (nome em uso) mantém o projeto arquivado", async () => {

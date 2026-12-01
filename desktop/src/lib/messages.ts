@@ -113,7 +113,6 @@ export const messages = {
   open: "Abrir",
   back: "Voltar para os projetos",
   refresh: "Atualizar",
-  showArchived: "Mostrar arquivados",
   archivedMark: "Arquivado",
   archivedProjectNote: "Projeto arquivado: somente leitura.",
   nameRequired: "Informe um nome para o projeto.",
@@ -261,8 +260,6 @@ export const messages = {
   poolAdopted: "Grupo de workers de uma sessão anterior, retomado sem mensagens.",
   poolStop: "Parar",
   poolKeep: "Continuar usando",
-  showWorkerLines: "Ver mensagens dos workers",
-  hideWorkerLines: "Ocultar mensagens dos workers",
   noWorkerLines: "Nenhuma mensagem dos workers ainda.",
   showTechnical: "Ver detalhes técnicos",
   hideTechnical: "Ocultar detalhes técnicos",
@@ -284,8 +281,8 @@ export const messages = {
   workersAlreadyRunning: "Os workers já estavam em execução.",
   workersStoppedNotice: "Workers parados.",
   workersAlreadyStopped: "Os workers já estavam parados.",
-  imagesNeededForStart: "Antes de iniciar, é preciso preparar as imagens da infraestrutura. Veja a primeira execução abaixo.",
-  modelsNeededForWorkers: "Os modelos de conversão ainda não foram preparados. Use “Preparar modelos” na primeira execução, abaixo.",
+  imagesNeededForStart: "Antes de iniciar, é preciso preparar as imagens da infraestrutura. Veja a aba Primeira execução.",
+  modelsNeededForWorkers: "Os modelos de conversão ainda não foram preparados. Use “Preparar modelos” na aba Primeira execução.",
 
   // --- Primeira execução (FR-030 a FR-036) ---
   firstRunTitle: "Primeira execução",
@@ -361,6 +358,51 @@ export const messages = {
   minFreeInvalid: "A memória livre mínima deve ser um número inteiro maior ou igual a 0.",
   portInvalid: "deve ser um número inteiro entre 1 e 65535.",
   stackSettingsBusy: "Há uma operação da infraestrutura em andamento. Aguarde para trocar pastas ou salvar.",
+
+  // --- Moldura do app: faixa de ícones, painel lateral, barra de status e abas ---
+  stripeLabel: "Áreas do app",
+  statusBarLabel: "Barra de status",
+  statusNoProject: "Nenhum projeto aberto",
+  statusWorkers: "Workers",
+  projectPaneTitle: "Projeto",
+  openDocumentsLabel: "Documentos abertos",
+  closeTab: "Fechar aba",
+  dismissToast: "Dispensar",
+  expandProcessing: "Abrir o painel de processamento",
+  collapseProcessing: "Recolher o painel de processamento",
+  processingTabsLabel: "Áreas do processamento",
+  queueTab: "Fila",
+  exportTab: "Exportar",
+  historyNoSelection: "Selecione um documento para ver o histórico dele.",
+
+  // --- Lista de projetos ---
+  searchProjects: "Buscar projeto",
+  projectFilterLabel: "Filtro de projetos",
+  filterActive: "Ativos",
+  filterArchived: "Arquivados",
+  columnName: "Nome",
+  columnUpdated: "Atualizado em",
+  columnCreated: "Criado em",
+  noProjectsFound: "Nenhum projeto com esse nome.",
+  noArchivedProjects: "Nenhum projeto arquivado.",
+
+  // --- Infraestrutura em abas ---
+  infraTabsLabel: "Blocos da infraestrutura",
+  tabOverview: "Visão geral",
+  tabWorkers: "Workers",
+  tabFolders: "Pastas",
+  tabTechnical: "Detalhes técnicos",
+  columnComponent: "Componente",
+  columnState: "Estado",
+  columnDetail: "Detalhe",
+  workerLinesTitle: "Mensagens dos workers",
+  technicalEmpty: "Os detalhes técnicos aparecem depois de uma operação de iniciar ou parar.",
+  changeInSettings: "Alterar em Configurações",
+  toneOk: "sem problemas",
+  toneWarn: "atenção",
+  toneBad: "com problema",
+  toneIdle: "parado",
+  tonePending: "pendente",
 } as const;
 
 /** Texto de `apiUnavailable`: cita a porta em uso quando conhecida (project-api-usage.md). */
@@ -771,4 +813,9 @@ export function downloadConfirmText(step: FirstRunStep): string {
 
 export function poolAriaLabel(pool: WorkerPool): string {
   return `${messages.sectionPool}: ${poolStateLabels[pool.state]}`;
+}
+
+/** Rodapé da árvore do projeto: quantos documentos ainda não foram processados. */
+export function notProcessedText(count: number): string {
+  return count === 1 ? "1 documento não processado" : `${count} documentos não processados`;
 }

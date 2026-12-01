@@ -7,7 +7,6 @@ import { REQUESTED_ENGINES } from "./processing-types";
 
 export const processingMessages = {
   // Abas e seções (FR-005)
-  tabFiles: "Arquivos",
   tabProcessing: "Processamento",
   monitorTitle: "Fila de processamento",
   historyTitle: "Histórico do documento",
@@ -193,37 +192,4 @@ export function mostRecentText(shown: number): string {
 /** Contagem de itens que "Mostrar mais" ainda não exibe. */
 export function hiddenCountText(hidden: number): string {
   return hidden === 1 ? "1 item oculto" : `${hidden} itens ocultos`;
-}
-
-/** Abas do detalhe do projeto (Decision 15) e navegação por setas, Home e End (padrão ARIA de abas). */
-export const PROJECT_TABS = [
-  { id: "files", label: processingMessages.tabFiles },
-  { id: "processing", label: processingMessages.tabProcessing },
-] as const;
-export type ProjectTab = (typeof PROJECT_TABS)[number]["id"];
-
-/** Aba que a tecla pede a partir da atual, ou `null` quando a tecla não navega entre abas. */
-export function nextTab(current: ProjectTab, key: string): ProjectTab | null {
-  const index = PROJECT_TABS.findIndex((tab) => tab.id === current);
-  const last = PROJECT_TABS.length - 1;
-  switch (key) {
-    case "ArrowRight":
-      return PROJECT_TABS[index >= last ? 0 : index + 1].id;
-    case "ArrowLeft":
-      return PROJECT_TABS[index <= 0 ? last : index - 1].id;
-    case "Home":
-      return PROJECT_TABS[0].id;
-    case "End":
-      return PROJECT_TABS[last].id;
-    default:
-      return null;
-  }
-}
-
-/** Tecla numa aba: setas, Home e End trocam de aba e levam o foco a ela (padrão ARIA de abas). */
-export function handleTabKey(event: KeyboardEvent, current: ProjectTab, select: (tab: ProjectTab) => void): void {
-  const next = nextTab(current, event.key);
-  if (next === null) return;
-  event.preventDefault();
-  select(next);
 }

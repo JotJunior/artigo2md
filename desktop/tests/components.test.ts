@@ -1,7 +1,7 @@
 // Estados de componente que não dependem do webview real (tarefa 4.3.4): monta os componentes
 // Svelte em jsdom, com o módulo `api` simulado. Nenhum IPC real, nenhum Worker real.
 
-import { flushSync, mount, unmount } from "svelte";
+import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -54,6 +54,7 @@ import App from "../src/App.svelte";
 import FileTree from "../src/components/FileTree.svelte";
 import FilesView from "../src/components/FilesView.svelte";
 import SettingsView from "../src/components/SettingsView.svelte";
+import SidePane from "../src/components/SidePane.svelte";
 import Sidebar from "../src/components/Sidebar.svelte";
 import Viewer from "../src/components/Viewer.svelte";
 import { renderMarkdown } from "../src/lib/markdown";
@@ -123,24 +124,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Sidebar (FR-002, FR-039)", () => {
+describe("Sidebar: faixa de ícones (FR-002, FR-039)", () => {
   const props = (over: Record<string, unknown> = {}) => ({
     view: "files",
     collapsed: false,
-    width: 260,
     onSelect: vi.fn(),
     onToggle: vi.fn(),
-    onResize: vi.fn(),
     ...over,
   });
 
-  it("mostra Arquivos, Infraestrutura e Configurações e destaca a entrada atual", () => {
+  it("mostra Projetos, Arquivos, Infraestrutura e Configurações e destaca a entrada atual", () => {
     render(Sidebar, props({ view: "settings" }));
     const buttons = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
     expect(buttons.map((b) => b.querySelector(".infra-badge") === null ? b.textContent!.trim() : "Infraestrutura")).toEqual([
+      "Projetos",
       "Arquivos",
       "Infraestrutura",
-      "Projetos",
       "Configurações",
     ]);
     expect(buttons[3]!.getAttribute("aria-current")).toBe("page");
@@ -149,22 +148,33 @@ describe("Sidebar (FR-002, FR-039)", () => {
     expect(buttons[2]!.hasAttribute("aria-current")).toBe(false);
   });
 
+  it("cada entrada é um ícone com nome acessível e dica (o ícone é decorativo)", () => {
+    render(Sidebar, props());
+    for (const button of target.querySelectorAll<HTMLButtonElement>(".nav-item")) {
+      expect(button.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+      expect(button.textContent!.trim()).not.toBe("");
+      expect(button.title).not.toBe("");
+    }
+  });
+
   it("clicar numa entrada pede a troca de tela", () => {
     const p = props();
     render(Sidebar, p);
     const items = target.querySelectorAll<HTMLButtonElement>(".nav-item");
     items[3]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("settings");
-    items[1]!.click();
-    expect(p.onSelect).toHaveBeenCalledWith("infra");
     items[2]!.click();
+    expect(p.onSelect).toHaveBeenCalledWith("infra");
+    items[0]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("projects");
+    items[1]!.click();
+    expect(p.onSelect).toHaveBeenCalledWith("files");
   });
 
-  it("recolhida, esconde as entradas e oferece Expandir barra lateral", () => {
+  it("com o painel lateral recolhido, as entradas continuam e o botão oferece Expandir barra lateral", () => {
     const p = props({ collapsed: true });
     render(Sidebar, p);
-    expect(target.querySelector(".nav-item")).toBeNull();
+    expect(target.querySelectorAll(".nav-item")).toHaveLength(4);
     const toggle = target.querySelector<HTMLButtonElement>(".sidebar-toggle")!;
     expect(toggle.getAttribute("aria-label")).toBe("Expandir barra lateral");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -177,9 +187,27 @@ describe("Sidebar (FR-002, FR-039)", () => {
     expect(target.querySelector(".sidebar-toggle")!.getAttribute("aria-label")).toBe("Recolher barra lateral");
   });
 
-  it("separador operável por teclado, com valores aria (4.3.5)", () => {
+  it("em tela sem painel lateral, o botão de recolher não aparece", () => {
+    render(Sidebar, props({ view: "infra", canToggle: false }));
+    expect(target.querySelector(".sidebar-toggle")).toBeNull();
+  });
+});
+
+describe("SidePane: painel lateral redimensionável (4.3.5)", () => {
+  const children = createRawSnippet(() => ({ render: () => "<p>conteúdo do painel</p>" }));
+  const props = (over: Record<string, unknown> = {}) => ({
+    label: "Arquivos",
+    collapsed: false,
+    width: 260,
+    onResize: vi.fn(),
+    children,
+    ...over,
+  });
+
+  it("separador operável por teclado, com valores aria", () => {
     const p = props();
-    render(Sidebar, p);
+    render(SidePane, p);
+    expect(target.querySelector<HTMLElement>(".side-pane")!.style.width).toBe("260px");
     const separator = target.querySelector<HTMLElement>('[role="separator"]')!;
     expect(separator.getAttribute("aria-label")).toBe("Ajustar largura da barra lateral");
     expect(separator.getAttribute("aria-valuenow")).toBe("260");
@@ -190,6 +218,13 @@ describe("Sidebar (FR-002, FR-039)", () => {
     expect(p.onResize).toHaveBeenCalledWith(276);
     separator.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
     expect(p.onResize).toHaveBeenLastCalledWith(200);
+  });
+
+  it("recolhido, o painel some mas o conteúdo continua montado", () => {
+    render(SidePane, props({ collapsed: true }));
+    const pane = target.querySelector<HTMLElement>(".side-pane")!;
+    expect(pane.hidden).toBe(true);
+    expect(pane.textContent).toContain("conteúdo do painel");
   });
 });
 
@@ -594,7 +629,10 @@ describe("App (FR-001, FR-007, FR-023, FR-028)", () => {
     await tick();
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.documentElement.style.getPropertyValue("--viewer-font-size")).toBe("19px");
-    expect(target.querySelector(".sidebar")!.classList.contains("collapsed")).toBe(true);
+    // A largura e o recolhimento valem para o painel lateral (a árvore); a faixa de ícones é fixa.
+    const pane = target.querySelector<HTMLElement>(".files-view .side-pane")!;
+    expect(pane.hidden).toBe(true);
+    expect(pane.style.width).toBe("320px");
   });
 
   it("troca entre Arquivos e Configurações sem perder a pasta aberta", async () => {
@@ -607,7 +645,7 @@ describe("App (FR-001, FR-007, FR-023, FR-028)", () => {
     await tick();
     expect(target.querySelector(".settings-view")).not.toBeNull();
     expect(target.querySelector(".files-view")!.closest("[hidden]")).not.toBeNull();
-    target.querySelectorAll<HTMLButtonElement>(".nav-item")[0]!.click();
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[1]!.click();
     await tick();
     expect(target.querySelector(".settings-view")).toBeNull();
     expect(target.querySelectorAll('[role="treeitem"]')).toHaveLength(1);
@@ -629,12 +667,12 @@ describe("Navegação com Projetos (tarefa 6.3.4)", () => {
     render(App, {});
     await tick();
     expect(api.watchDragDrop).toHaveBeenCalledTimes(1);
-    target.querySelectorAll<HTMLButtonElement>(".nav-item")[2]!.click();
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[0]!.click();
     await tick();
     expect(target.querySelector(".projects-view")).not.toBeNull();
     expect(target.textContent).toContain("Nenhum projeto ainda");
     expect(api.checkApi).toHaveBeenCalledTimes(1);
-    target.querySelectorAll<HTMLButtonElement>(".nav-item")[0]!.click();
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[1]!.click();
     await tick();
     expect(target.querySelector(".projects-view")).toBeNull();
     expect(target.querySelectorAll('[role="treeitem"]')).toHaveLength(1);

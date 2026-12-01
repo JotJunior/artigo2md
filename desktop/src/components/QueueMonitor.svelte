@@ -5,6 +5,7 @@
   import { FINAL_STATUSES, processingState as store, type MonitorRow } from "../lib/processing.svelte";
   import { statusDisplay } from "../lib/project-status";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import Icon from "./Icon.svelte";
 
   interface Props {
     selectedDocumentId: number | null;
@@ -89,7 +90,7 @@
 <section class="queue-monitor" bind:this={root} aria-labelledby="queue-monitor-title">
   <div class="monitor-header">
     <h2 id="queue-monitor-title" tabindex="-1" bind:this={titleEl}>{t.monitorTitle}</h2>
-    <button type="button" class="button button-small" onclick={() => void store.refresh()}>{t.refresh}</button>
+    <button type="button" class="button button-small" onclick={() => void store.refresh()}><Icon name="refresh" small />{t.refresh}</button>
   </div>
 
   {#if store.stream === "connecting"}
@@ -137,7 +138,7 @@
               {name}
             </button>
             <span class="status-badge status-{status.tone}" data-status={row.status}>
-              <span aria-hidden="true">{status.mark}</span> {status.label}
+              <Icon name={status.icon} />{status.label}
             </span>
             {#if row.attempt !== null}<span class="tree-note">{t.attemptLabel} {row.attempt}</span>{/if}
             {#if row.status === "pending" || row.status === "running"}
@@ -160,7 +161,7 @@
           {#if row.warnings.length > 0}
             <ul class="monitor-warnings" aria-label={t.warningsLabel}>
               {#each row.warnings as warning, index (index)}
-                <li><span aria-hidden="true">⚠</span> {warning}</li>
+                <li><Icon name="warning" />{warning}</li>
               {/each}
             </ul>
           {/if}
@@ -196,7 +197,7 @@
                 {displayName(row)}
               </button>
               <span class="status-badge status-{status.tone}" data-status={row.status}>
-                <span aria-hidden="true">{status.mark}</span> {status.label}
+                <Icon name={status.icon} />{status.label}
               </span>
             </div>
             {#if row.lastMessage}<p class="monitor-message">{row.lastMessage}</p>{/if}

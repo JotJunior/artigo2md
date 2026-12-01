@@ -9,6 +9,7 @@
   import { RenderCancelledError, RenderFailedError, RenderSession } from "../lib/render";
   import { sanitizeHtmlChecked, toFragment } from "../lib/sanitize";
   import type { AppError, MarkdownDocument, ViewerSource } from "../lib/types";
+  import Icon from "./Icon.svelte";
 
   interface Props {
     /** Caminho relativo do `.md` selecionado, ou `null`. */
@@ -179,7 +180,7 @@
   {#if phase !== "none"}
     <header class="viewer-toolbar">
       <span class="viewer-path">{projectMode ? projectName : folderPath}</span>
-      <button type="button" class="button" onclick={() => (reloadTick += 1)}>{messages.reload}</button>
+      <button type="button" class="button" onclick={() => (reloadTick += 1)}><Icon name="refresh" />{messages.reload}</button>
     </header>
   {/if}
 
@@ -188,7 +189,7 @@
       <p>{messages.noResultYet}</p>
       <p>{messages.currentStatus}: {statusDisplay(projectStatus).label}</p>
       {#if projectStatus === "not_processed" && canProcess && onProcess && projectDocumentId !== null}
-        <button type="button" class="button" onclick={() => onProcess(projectDocumentId!)}>{messages.process}</button>
+        <button type="button" class="button button-primary" onclick={() => onProcess(projectDocumentId!)}><Icon name="play" filled />{messages.process}</button>
       {/if}
     </div>
   {/if}

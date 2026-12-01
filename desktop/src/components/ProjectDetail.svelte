@@ -11,9 +11,11 @@
     refreshSource,
   } from "../lib/api";
   import { describeError, isProjectGone } from "../lib/api-errors";
-  import { addProgressText, messages } from "../lib/messages";
+  import { projectHue, projectInitials } from "../lib/avatar";
+  import { addProgressText, messages, notProcessedText } from "../lib/messages";
   import { statusDisplay } from "../lib/project-status";
   import { projectsState } from "../lib/projects.svelte";
+  import { settings } from "../lib/settings.svelte";
     import type {
     AddMode,
     AddedSource,
@@ -25,12 +27,14 @@
     SelectionKind,
     TreeNode as Node,
   } from "../lib/types";
+  import Icon from "./Icon.svelte";
   import ModeDialog from "./ModeDialog.svelte";
   import OperationReport from "./OperationReport.svelte";
   import ProjectTree from "./ProjectTree.svelte";
+  import SidePane from "./SidePane.svelte";
   import Viewer from "./Viewer.svelte";
   import ProcessingPanel from "./ProcessingPanel.svelte";
-  import { PROJECT_TABS, handleTabKey, processingMessages, type ProjectTab } from "../lib/processing-messages";
+  import { processingMessages } from "../lib/processing-messages";
 
   interface Props {
     onBack: () => void;
@@ -63,12 +67,29 @@
   let needsDataDir = $state(false);
   let processOutcome = $state<EnqueueProjectOutcome | null>(null);
   let documentNotice = $state<string | null>(null);
-  /** Aba visível: "Arquivos" (a tela de sempre) ou "Processamento" (desktop-processing, Decision 15). */
-  let tab = $state<ProjectTab>("files");
-  const selectTab = (next: ProjectTab): void => {
-    tab = next;
-    document.getElementById(`project-tab-${next}`)?.focus();
-  };
+  /** Documentos abertos em abas, na ordem em que foram abertos; `selectedId` é a aba ativa. */
+  let openTabs = $state<number[]>([]);
+  /** Painel "Processamento" aberto embaixo do documento; fechado, o acompanhamento ao vivo não roda. */
+  let panelOpen = $state(false);
+
+  function selectDocument(documentId: number): void {
+    selectedId = documentId;
+    if (!openTabs.includes(documentId)) openTabs = [...openTabs, documentId];
+  }
+
+  /** Fecha a aba; se era a ativa, a vizinha (a seguinte, senão a anterior) assume. */
+  function closeTab(documentId: number): void {
+    const index = openTabs.indexOf(documentId);
+    if (index < 0) return;
+    const rest = openTabs.filter((id) => id !== documentId);
+    openTabs = rest;
+    if (selectedId === documentId) selectedId = rest[Math.min(index, rest.length - 1)] ?? null;
+  }
+
+  function togglePanel(): void {
+    panelOpen = !panelOpen;
+    if (!panelOpen) queueMicrotask(() => document.getElementById("project-tab-processing")?.focus());
+  }
 
   function findDocument(nodes: Node[], id: number): Node | null {
     for (const node of nodes) {
@@ -79,14 +100,18 @@
     return null;
   }
 
-  let selectedNode = $derived.by(() => {
-    if (selectedId === null || tree === null) return null;
-    for (const source of tree.sources) {
-      const found = findDocument(source.children, selectedId);
+  function documentNode(id: number): Node | null {
+    for (const source of tree?.sources ?? []) {
+      const found = findDocument(source.children, id);
       if (found) return found;
     }
     return null;
-  });
+  }
+
+  let selectedNode = $derived(selectedId === null ? null : documentNode(selectedId));
+  let tabItems = $derived(
+    openTabs.map((id) => ({ id, name: documentNode(id)?.name ?? `${processingMessages.documentFallbackName} ${id}` })),
+  );
 
   let hasSources = $derived((tree?.sources.length ?? 0) > 0);
   let notProcessed = $derived(tree?.notProcessedCount ?? 0);
@@ -123,6 +148,7 @@
     void project.id;
     tree = null;
     selectedId = null;
+    openTabs = [];
     report = null;
     processOutcome = null;
     documentNotice = null;
@@ -252,156 +278,221 @@
 </script>
 
 <section class="project-detail" class:drop-active={projectsState.dragActive} aria-label={project.name}>
-  <header class="project-header">
-    <button type="button" class="button" onclick={onBack}>{messages.back}</button>
+  <header class="view-toolbar project-header">
+    <button type="button" class="icon-button" title={messages.back} onclick={onBack}>
+      <Icon name="chevronLeft" /><span class="visually-hidden">{messages.back}</span>
+    </button>
+    <span class="project-avatar project-avatar-small" data-hue={projectHue(project.name)} aria-hidden="true">{projectInitials(project.name)}</span>
     <h1 class="project-title">{project.name}</h1>
-    {#if !writable}<span class="status-badge status-muted">{messages.archivedMark}</span>{/if}
-    <button type="button" class="button" onclick={() => void loadTree()} disabled={treeLoading}>{messages.refresh}</button>
+    {#if !writable}<span class="status-badge status-muted"><Icon name="archive" />{messages.archivedMark}</span>{/if}
+    <span class="toolbar-spacer"></span>
+    {#if writable}
+      <div class="project-actions">
+        {#if notProcessed === 0}<span class="field-hint">{messages.nothingToProcess}</span>{/if}
+        <button type="button" class="button" disabled={busy} onclick={() => void choose("folder")}><Icon name="plus" />{messages.addFolder}</button>
+        <button type="button" class="button" disabled={busy} onclick={() => void choose("file")}><Icon name="plus" />{messages.addFile}</button>
+        <button
+          type="button"
+          class="button button-primary"
+          disabled={busy || notProcessed === 0}
+          data-count={notProcessed > 0 ? notProcessed : undefined}
+          onclick={() => void processProject()}
+        ><Icon name="play" filled />{busy ? messages.processing : messages.process}</button>
+      </div>
+    {/if}
+    <button type="button" class="icon-button" title={messages.refresh} onclick={() => void loadTree()} disabled={treeLoading}>
+      <Icon name="refresh" /><span class="visually-hidden">{messages.refresh}</span>
+    </button>
   </header>
 
   {#if !writable}
     <p class="notice notice-warning" role="status">{messages.archivedProjectNote}</p>
-  {:else}
-    <div class="project-actions">
-      <button type="button" class="button" disabled={busy} onclick={() => void choose("folder")}>{messages.addFolder}</button>
-      <button type="button" class="button" disabled={busy} onclick={() => void choose("file")}>{messages.addFile}</button>
-      <button type="button" class="button" disabled={busy || notProcessed === 0} onclick={() => void processProject()}>
-        {busy ? messages.processing : messages.process}
-      </button>
-      {#if notProcessed === 0}<span class="field-hint">{messages.nothingToProcess}</span>{/if}
-    </div>
-    {#if projectsState.dragActive}
-      <p class="drop-zone" role="status">{messages.dropZoneActive}</p>
-    {/if}
+  {:else if projectsState.dragActive}
+    <p class="drop-zone" role="status">{messages.dropZoneActive}</p>
   {/if}
-
-  {#if busy}
-    <p class="viewer-status" role="status">
-      {messages.operationRunning}{#if progress}: {addProgressText(progress.phase, progress.done, progress.total)}{/if}
-    </p>
-    <!-- FR-047: só enquanto lista ou copia; o registro, uma vez iniciado, termina. -->
-    {#if cancellable && progress?.phase !== "registering"}
-      <button type="button" class="button button-small" disabled={cancelRequested} onclick={() => void requestCancel()}>
-        {cancelRequested ? messages.cancelling : messages.cancelOperation}
-      </button>
-    {/if}
-  {/if}
-  {#if notice}<p class="notice notice-error" role="alert">{notice}</p>{/if}
-  {#if needsDataDir}
-    <p class="notice notice-warning" role="alert">
-      {messages.dataDirGone}
-      <button type="button" class="button button-small" onclick={onOpenSettings}>{messages.goToSettings}</button>
-    </p>
-  {/if}
-  {#if report}
-    <OperationReport sources={report.sources} ignored={report.ignored} cancelled={report.cancelled} onDismiss={() => (report = null)} />
-  {/if}
-  {#if processOutcome}
-    <section class="notice" aria-label={messages.process}>
-      <p>
-        {processOutcome.enqueued} {messages.processEnqueued}; {processOutcome.skipped.length} {messages.processSkipped};
-        {processOutcome.failed.length} {messages.processFailed}.
-      </p>
-      {#if processOutcome.skipped.length > 0}
-        <ul>
-          {#each processOutcome.skipped.slice(0, LIST_LIMIT) as item (item.documentId)}<li>{item.message}</li>{/each}
-        </ul>
-        {#if processOutcome.skipped.length > LIST_LIMIT}
-          <p>{messages.processManySkipped} {processOutcome.skipped.length - LIST_LIMIT}.</p>
-        {/if}
-      {/if}
-      {#if processOutcome.failed.length > 0}
-        <ul>
-          {#each processOutcome.failed.slice(0, LIST_LIMIT) as item (item.documentId)}
-            <li>{item.errorSummary ?? messages.statusFailed}</li>
-          {/each}
-        </ul>
-        {#if processOutcome.failed.length > LIST_LIMIT}
-          <p>{messages.processManySkipped} {processOutcome.failed.length - LIST_LIMIT}.</p>
-        {/if}
-      {/if}
-    </section>
-  {/if}
-  {#if documentNotice}<p class="notice" role="status">{documentNotice}</p>{/if}
-
-  {#if tree && !hasSources && !treeLoading}
-    <p class="tree-empty">{writable ? messages.projectEmpty : messages.projectEmptyArchived}</p>
-  {/if}
-
-  {#if tree && writable}
-    <ul class="source-actions">
-      {#each tree.sources as source (source.sourceId)}
-        {#if source.kind === "folder"}
-          <li>
-            {#if source.canRefresh && source.mode === "in_place"}
-              <button
-                type="button"
-                class="button button-small"
-                aria-label={`${messages.refreshFolder}: ${source.displayName}`}
-                disabled={busy}
-                onclick={() => void refresh(source.sourceId)}
-              >
-                {messages.refreshFolder}
-              </button>
-              <span class="field-hint">{source.displayName}</span>
-            {:else if source.mode === "copied"}
-              <span class="field-hint">{source.displayName}: {messages.copiedSourceNoRefresh}</span>
-            {/if}
-          </li>
-        {/if}
-      {/each}
-    </ul>
-  {/if}
-
-  <div class="project-tabs" role="tablist" aria-label={processingMessages.tabsLabel}>
-    {#each PROJECT_TABS as item (item.id)}
-      <button type="button" class="button tab" role="tab" id={`project-tab-${item.id}`} aria-selected={tab === item.id}
-        tabindex={tab === item.id ? 0 : -1} onclick={() => selectTab(item.id)} onkeydown={(e) => handleTabKey(e, tab, selectTab)}>
-        {item.label}
-      </button>
-    {/each}
-  </div>
 
   <div class="project-body">
-    <div class="project-tree-pane">
-      <ProjectTree
-        {tree}
-        loading={treeLoading}
-        error={treeError}
-        selectedDocumentId={selectedId}
-        canProcess={writable && !busy}
-        expanded={projectsState.expanded}
-        onToggle={(key) => projectsState.toggleExpanded(key)}
-        onSelect={(node) => {
-          if (node.documentId !== undefined) selectedId = node.documentId;
-        }}
-        onProcess={processDocument}
-      />
-    </div>
-    <div class="project-viewer-pane">
-<div class="tab-files" role="tabpanel" id="project-tabpanel-files" aria-labelledby="project-tab-files" class:hidden={tab !== "files"}>
-      {#if selectedNode && selectedNode.documentId !== undefined}
-        <Viewer
-          path={null}
-          source={{
-            kind: "projectResult",
-            documentId: selectedNode.documentId,
-            name: selectedNode.name,
-            status: selectedNode.status ?? "",
-            hasResult: selectedNode.hasResult === true,
-          }}
-          onNavigate={() => undefined}
+    <SidePane
+      label={messages.projectPaneTitle}
+      collapsed={settings.current.sidebarCollapsed}
+      width={settings.current.sidebarWidth}
+      onResize={(width) => void settings.update({ sidebarWidth: width })}
+    >
+      <div class="project-tree-pane">
+        <div class="pane-header"><span class="pane-title">{messages.projectPaneTitle}</span></div>
+        {#if tree && !hasSources && !treeLoading}
+          <p class="tree-empty">{writable ? messages.projectEmpty : messages.projectEmptyArchived}</p>
+        {/if}
+        <ProjectTree
+          {tree}
+          loading={treeLoading}
+          error={treeError}
+          selectedDocumentId={selectedId}
           canProcess={writable && !busy}
-          onProcess={(id) => void processDocument(id)}
+          expanded={projectsState.expanded}
+          onToggle={(key) => projectsState.toggleExpanded(key)}
+          onSelect={(node) => {
+            if (node.documentId !== undefined) selectDocument(node.documentId);
+          }}
+          onProcess={processDocument}
+          onRefresh={writable ? (sourceId) => void refresh(sourceId) : undefined}
+          refreshDisabled={busy}
         />
-      {:else}
-        <p class="viewer-empty">{messages.noSelection}</p>
-      {/if}
-</div>
-      {#if tab === "processing"}
-        <ProcessingPanel {selectedNode} selectedDocumentId={selectedId} onSelect={(id) => (selectedId = id)}
-          onOpenMarkdown={(id) => { selectedId = id; selectTab("files"); }} onRefreshTree={() => void loadTree()} {onGone} {port} />
-      {/if}
+        {#if tree && hasSources}
+          <div class="pane-footer"><Icon name="statusIdle" />{notProcessedText(notProcessed)}</div>
+        {/if}
+      </div>
+    </SidePane>
+
+    <div class="project-center">
+      <div class="project-document">
+        {#if tabItems.length > 0}
+          <div class="doc-tabs" role="tablist" aria-label={messages.openDocumentsLabel}>
+            {#each tabItems as item (item.id)}
+              <div class="doc-tab" class:active={item.id === selectedId} data-document-id={item.id}>
+                <button
+                  type="button"
+                  class="doc-tab-select"
+                  role="tab"
+                  aria-selected={item.id === selectedId}
+                  onclick={() => (selectedId = item.id)}
+                ><Icon name="fileText" />{item.name}</button>
+                <button
+                  type="button"
+                  class="icon-button icon-button-small doc-tab-close"
+                  aria-label={`${messages.closeTab}: ${item.name}`}
+                  title={messages.closeTab}
+                  onclick={() => closeTab(item.id)}
+                ><Icon name="close" small /></button>
+              </div>
+            {/each}
+          </div>
+        {/if}
+
+        <div class="project-viewer-pane" id="project-tabpanel-files">
+          {#if selectedNode && selectedNode.documentId !== undefined}
+            <Viewer
+              path={null}
+              source={{
+                kind: "projectResult",
+                documentId: selectedNode.documentId,
+                name: selectedNode.name,
+                status: selectedNode.status ?? "",
+                hasResult: selectedNode.hasResult === true,
+              }}
+              onNavigate={() => undefined}
+              canProcess={writable && !busy}
+              onProcess={(id) => void processDocument(id)}
+            />
+          {:else}
+            <p class="viewer-empty">{messages.noSelection}</p>
+          {/if}
+        </div>
+
+        <!-- Resultado das ações: flutua sobre o documento, sem empurrar a tela. -->
+        <div class="toast-stack">
+          {#if busy}
+            <div class="notice toast operation-progress">
+              <p class="viewer-status toast-body" role="status">
+                {messages.operationRunning}{#if progress}: {addProgressText(progress.phase, progress.done, progress.total)}{/if}
+              </p>
+              <!-- FR-047: só enquanto lista ou copia; o registro, uma vez iniciado, termina. -->
+              {#if cancellable && progress?.phase !== "registering"}
+                <button type="button" class="button button-small" disabled={cancelRequested} onclick={() => void requestCancel()}>
+                  {cancelRequested ? messages.cancelling : messages.cancelOperation}
+                </button>
+              {/if}
+            </div>
+          {/if}
+          {#if notice}
+            <div class="notice notice-error toast">
+              <p class="toast-body" role="alert">{notice}</p>
+              <button type="button" class="icon-button icon-button-small" aria-label={messages.dismissToast} title={messages.dismissToast} onclick={() => (notice = null)}>
+                <Icon name="close" small />
+              </button>
+            </div>
+          {/if}
+          {#if needsDataDir}
+            <p class="notice notice-warning" role="alert">
+              {messages.dataDirGone}
+              <button type="button" class="button button-small" onclick={onOpenSettings}>{messages.goToSettings}</button>
+            </p>
+          {/if}
+          {#if report}
+            <OperationReport sources={report.sources} ignored={report.ignored} cancelled={report.cancelled} onDismiss={() => (report = null)} />
+          {/if}
+          {#if processOutcome}
+            <section class="notice toast process-outcome" aria-label={messages.process}>
+              <div class="toast-body">
+                <p>
+                  {processOutcome.enqueued} {messages.processEnqueued}; {processOutcome.skipped.length} {messages.processSkipped};
+                  {processOutcome.failed.length} {messages.processFailed}.
+                </p>
+                {#if processOutcome.skipped.length > 0}
+                  <ul>
+                    {#each processOutcome.skipped.slice(0, LIST_LIMIT) as item (item.documentId)}<li>{item.message}</li>{/each}
+                  </ul>
+                  {#if processOutcome.skipped.length > LIST_LIMIT}
+                    <p>{messages.processManySkipped} {processOutcome.skipped.length - LIST_LIMIT}.</p>
+                  {/if}
+                {/if}
+                {#if processOutcome.failed.length > 0}
+                  <ul>
+                    {#each processOutcome.failed.slice(0, LIST_LIMIT) as item (item.documentId)}
+                      <li>{item.errorSummary ?? messages.statusFailed}</li>
+                    {/each}
+                  </ul>
+                  {#if processOutcome.failed.length > LIST_LIMIT}
+                    <p>{messages.processManySkipped} {processOutcome.failed.length - LIST_LIMIT}.</p>
+                  {/if}
+                {/if}
+              </div>
+              <button type="button" class="icon-button icon-button-small" aria-label={messages.dismissToast} title={messages.dismissToast} onclick={() => (processOutcome = null)}>
+                <Icon name="close" small />
+              </button>
+            </section>
+          {/if}
+          {#if documentNotice}
+            <div class="notice toast">
+              <p class="toast-body document-notice" role="status">{documentNotice}</p>
+              <button type="button" class="icon-button icon-button-small" aria-label={messages.dismissToast} title={messages.dismissToast} onclick={() => (documentNotice = null)}>
+                <Icon name="close" small />
+              </button>
+            </div>
+          {/if}
+        </div>
+      </div>
+
+      <section class="bottom-panel" class:open={panelOpen} aria-label={processingMessages.tabProcessing}>
+        {#if panelOpen}
+          <ProcessingPanel
+            {selectedNode}
+            selectedDocumentId={selectedId}
+            onSelect={selectDocument}
+            onOpenMarkdown={selectDocument}
+            onRefreshTree={() => void loadTree()}
+            onCollapse={togglePanel}
+            {onGone}
+            {port}
+          />
+        {:else}
+          <div class="bottom-panel-header">
+            <button
+              type="button"
+              class="bottom-panel-toggle"
+              id="project-tab-processing"
+              aria-expanded="false"
+              title={messages.expandProcessing}
+              onclick={togglePanel}
+            ><Icon name="activity" />{processingMessages.tabProcessing}</button>
+            <span class="bottom-panel-tools">
+              <button type="button" class="icon-button" aria-label={messages.expandProcessing} title={messages.expandProcessing} onclick={togglePanel}>
+                <Icon name="chevronUp" />
+              </button>
+            </span>
+          </div>
+        {/if}
+      </section>
     </div>
   </div>
 </section>

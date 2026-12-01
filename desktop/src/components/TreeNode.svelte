@@ -3,6 +3,7 @@
   import { treeItemId } from "../lib/tree-nav";
   import type { TreeModel } from "../lib/tree.svelte";
   import type { TreeEntry } from "../lib/types";
+  import Icon from "./Icon.svelte";
   import TreeNode from "./TreeNode.svelte";
 
   interface Props {
@@ -52,9 +53,14 @@
     onclick={() => onActivate(entry)}
     role="presentation"
   >
-    <span class="tree-glyph" aria-hidden="true">
-      {#if expandable}{expanded ? "▾" : "▸"}{:else if isDirectory}▸{:else if entry.kind === "symlink"}↪{:else}•{/if}
-    </span>
+    <span class="tree-glyph" aria-hidden="true">{#if expandable}<Icon small name={expanded ? "chevronDown" : "chevronRight"} />{/if}</span>
+    {#if isDirectory}
+      <Icon name="folder" class="tree-icon tree-icon-folder" />
+    {:else if entry.kind === "symlink"}
+      <Icon name="link" class="tree-icon" />
+    {:else}
+      <Icon name={entry.isMarkdown ? "fileText" : "file"} class={entry.isMarkdown ? "tree-icon tree-icon-markdown" : "tree-icon"} />
+    {/if}
     <span class="tree-name">{entry.name}</span>
     {#if symlinkNote}<span class="tree-note" title={symlinkNote}>{symlinkNote}</span>{/if}
     {#if denied}<span class="tree-note tree-denied">{messages.permissionDenied}</span>{/if}

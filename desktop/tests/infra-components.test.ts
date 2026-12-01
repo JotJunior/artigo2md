@@ -183,25 +183,23 @@ describe("Sidebar: entrada Infraestrutura e indicador (10.1, FR-025, FR-042)", (
   const props = (over: Record<string, unknown> = {}) => ({
     view: "files",
     collapsed: false,
-    width: 260,
     onSelect: vi.fn(),
     onToggle: vi.fn(),
-    onResize: vi.fn(),
     summary: null,
     ...over,
   });
 
-  it("a entrada fica logo depois de Arquivos e leva à tela de infraestrutura", () => {
+  it("a entrada fica na parte de baixo da faixa, antes de Configurações, e leva à tela de infraestrutura", () => {
     const p = props();
     render(Sidebar, p);
     const items = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
     expect(items).toHaveLength(4);
-    expect(items[1]!.textContent).toContain("Infraestrutura");
-    items[1]!.click();
+    expect(items[2]!.textContent).toContain("Infraestrutura");
+    items[2]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("infra");
   });
 
-  it("os três estados têm texto visível, rótulo acessível e glifo próprio (nunca só cor)", () => {
+  it("os três estados têm texto, rótulo acessível e forma própria (nunca só cor)", () => {
     const seen = new Set<string>();
     for (const [summary, word] of [
       ["healthy", "saudável"],
@@ -212,12 +210,12 @@ describe("Sidebar: entrada Infraestrutura e indicador (10.1, FR-025, FR-042)", (
       target.innerHTML = "";
       const instance = mount(Sidebar, { target, props: props({ summary }) });
       flushSync();
-      const item = target.querySelectorAll<HTMLButtonElement>(".nav-item")[1]!;
+      const item = target.querySelectorAll<HTMLButtonElement>(".nav-item")[2]!;
       expect(item.getAttribute("aria-label")).toBe(`Infraestrutura: ${word}`);
+      expect(item.title).toBe(`Infraestrutura: ${word}`);
       expect(item.querySelector(".infra-badge-text")!.textContent).toBe(word);
-      const glyph = item.querySelector(".infra-glyph")!;
-      expect(glyph.getAttribute("aria-hidden")).toBe("true");
-      seen.add(glyph.textContent!);
+      // A forma da marca (disco, quadrado, anel) é escolhida pelo estado, não só a cor.
+      seen.add(item.querySelector<HTMLElement>(".infra-badge")!.dataset.summary!);
       void unmount(instance);
     }
     expect(seen.size).toBe(4);
@@ -226,16 +224,16 @@ describe("Sidebar: entrada Infraestrutura e indicador (10.1, FR-025, FR-042)", (
   it("a entrada marca aria-current quando é a tela atual", () => {
     render(Sidebar, props({ view: "infra" }));
     const items = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
-    expect(items[1]!.getAttribute("aria-current")).toBe("page");
+    expect(items[2]!.getAttribute("aria-current")).toBe("page");
     expect(items[0]!.hasAttribute("aria-current")).toBe(false);
   });
 
-  it("recolhida, o indicador continua visível, rotulado e operável pelo teclado", () => {
+  it("com o painel lateral recolhido, o indicador continua visível, rotulado e operável pelo teclado", () => {
     const p = props({ collapsed: true, summary: "partial" });
     render(Sidebar, p);
-    const dot = target.querySelector<HTMLButtonElement>(".infra-collapsed")!;
+    const dot = target.querySelector<HTMLButtonElement>(".nav-infra")!;
     expect(dot.tagName).toBe("BUTTON");
-    expect(dot.getAttribute("aria-label")).toBe("Estado da infraestrutura: parcial");
+    expect(dot.getAttribute("aria-label")).toBe("Infraestrutura: parcial");
     expect(dot.tabIndex).toBeGreaterThanOrEqual(0);
     dot.click();
     expect(p.onSelect).toHaveBeenCalledWith("infra");
@@ -467,13 +465,10 @@ describe("InfraPanel (10.2, FR-025 a FR-029)", () => {
     expect(button("Reiniciar workers").disabled).toBe(false);
   });
 
-  it("aviso de pool acima da RAM, mensagens do pool sob demanda e aviso do consumidor (US3-4, US3-9, FR-028)", () => {
+  it("aviso de pool acima da RAM, mensagens do pool sempre à vista e aviso do consumidor (US3-4, US3-9, FR-028)", () => {
     mountPanel(snap({ pool: { ...snap().pool, state: "running", memoryWarning: true, lines: ["worker 1 pronto"] }, consumerConnected: false }));
     expect(text()).toContain("O número de workers é maior do que a memória deste Mac comporta");
     expect(target.querySelector(".consumer-warning")!.textContent).toContain("Consumidor de eventos parado");
-    expect(target.querySelector(".worker-lines")).toBeNull();
-    button("Ver mensagens dos workers").click();
-    flushSync();
     expect(target.querySelector(".worker-lines")!.textContent).toBe("worker 1 pronto");
     expect(button("Parar workers").disabled).toBe(false);
   });
@@ -520,6 +515,103 @@ describe("InfraPanel (10.2, FR-025 a FR-029)", () => {
   it("antes da primeira leitura mostra 'Verificando…' sem travar", () => {
     mountPanel(null);
     expect(text()).toContain("Verificando a infraestrutura…");
+  });
+
+  it("os blocos ficam em abas: só o painel da aba escolhida aparece e as setas trocam de aba", () => {
+    mountPanel(snap());
+    const tabs = Array.from(target.querySelectorAll<HTMLElement>('.infra-tabs [role="tab"]'));
+    expect(tabs.map((t) => t.id)).toEqual([
+      "infra-tab-overview",
+      "infra-tab-docker",
+      "infra-tab-services",
+      "infra-tab-workers",
+      "infra-tab-folders",
+      "infra-tab-firstRun",
+      "infra-tab-technical",
+    ]);
+    const shown = (): string[] =>
+      Array.from(target.querySelectorAll<HTMLElement>('[role="tabpanel"]')).filter((p) => !p.hidden).map((p) => p.id);
+    expect(shown()).toEqual(["infra-panel-overview"]);
+    expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+    tabs[2]!.click();
+    flushSync();
+    expect(shown()).toEqual(["infra-panel-services"]);
+    expect(tabs[2]!.getAttribute("aria-selected")).toBe("true");
+    expect(tabs[2]!.tabIndex).toBe(0);
+    expect(tabs[0]!.tabIndex).toBe(-1);
+    tabs[2]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flushSync();
+    expect(shown()).toEqual(["infra-panel-workers"]);
+    expect(document.activeElement).toBe(tabs[3]);
+    tabs[3]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    flushSync();
+    expect(shown()).toEqual(["infra-panel-overview"]);
+  });
+
+  it("cada aba traz a marca de estado do bloco, com texto além da forma (FR-042 c)", () => {
+    mountPanel(
+      snap({
+        pool: { ...snap().pool, state: "crashed", exitCode: 4, reason: "credentials" },
+        services: snap().services.map((s) => ({ ...s, state: "healthy" as const })),
+      }),
+    );
+    const mark = (id: string): HTMLElement => target.querySelector<HTMLElement>(`#infra-tab-${id} .tab-mark`)!;
+    expect(mark("docker").dataset.tone).toBe("ok");
+    expect(mark("docker").textContent!.trim()).toBe("sem problemas");
+    expect(mark("services").dataset.tone).toBe("ok");
+    expect(mark("workers").dataset.tone).toBe("bad");
+    expect(mark("workers").textContent!.trim()).toBe("com problema");
+    expect(mark("firstRun").dataset.tone).toBe("pending");
+    expect(target.querySelector("#infra-tab-overview .tab-mark")).toBeNull();
+    expect(target.querySelector("#infra-tab-technical .tab-mark")).toBeNull();
+  });
+
+  it("a visão geral lista cada componente com estado e detalhe, e a linha leva à aba do bloco", () => {
+    mountPanel(snap({ pool: { ...snap().pool, state: "crashed", exitCode: 4, reason: "credentials" } }));
+    const rows = Array.from(target.querySelectorAll<HTMLElement>(".overview-row"));
+    expect(rows.map((r) => r.dataset.overview)).toEqual([
+      "docker",
+      "repo",
+      "data",
+      "service-postgres",
+      "service-rabbitmq",
+      "service-api",
+      "pool",
+      "step-images",
+      "step-models",
+    ]);
+    const cell = (key: string, selector: string): string =>
+      target.querySelector(`[data-overview="${key}"] ${selector}`)!.textContent!.trim();
+    expect(cell("service-postgres", ".overview-state")).toBe("parado");
+    expect(cell("service-postgres", ".overview-detail")).toBe("127.0.0.1:5432");
+    expect(cell("data", ".overview-detail")).toBe("/Users/x/artigo2md-dados");
+    expect(cell("pool", ".overview-state")).toBe("parado de forma inesperada");
+    expect(cell("pool", ".overview-detail")).toBe("4 workers · memória livre mínima 4822 MB");
+    // O problema dos workers aparece já na visão geral, com o motivo traduzido.
+    expect(target.querySelector(".overview-alert")!.textContent).toContain("O RabbitMQ recusou as credenciais dos workers");
+    target.querySelector<HTMLButtonElement>('[data-overview="pool"] .overview-open')!.click();
+    flushSync();
+    expect(target.querySelector<HTMLElement>("#infra-panel-workers")!.hidden).toBe(false);
+    expect(target.querySelector<HTMLElement>("#infra-panel-overview")!.hidden).toBe(true);
+  });
+
+  it("as quatro ações ficam fora das abas: continuam à vista em qualquer aba", () => {
+    mountPanel(snap());
+    target.querySelector<HTMLElement>("#infra-tab-technical")!.click();
+    flushSync();
+    for (const label of ["Iniciar infraestrutura", "Parar infraestrutura", "Iniciar workers", "Parar workers"]) {
+      expect(button(label).closest('[role="tabpanel"]')).toBeNull();
+    }
+    expect(text()).toContain("Os detalhes técnicos aparecem depois de uma operação de iniciar ou parar.");
+  });
+
+  it("um pedido que depende de download abre a aba Primeira execução junto com o destaque", () => {
+    const { store } = mountPanel(snap());
+    expect(target.querySelector<HTMLElement>("#infra-panel-firstRun")!.hidden).toBe(true);
+    store.attention = "models";
+    flushSync();
+    expect(target.querySelector<HTMLElement>("#infra-panel-firstRun")!.hidden).toBe(false);
+    expect(target.querySelector('[data-step="models"]')!.classList.contains("step-attention")).toBe(true);
   });
 
   it("regiões de aviso usam role=status/alert e o indicador tem texto (FR-042 d)", () => {
@@ -965,14 +1057,14 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     api.getStackSettings.mockResolvedValue({ settings: stackSettings(), ports: null });
     render(App, {});
     await tick();
-    nav(1).click();
+    nav(2).click();
     await tick();
     expect(target.querySelector(".infra-view")).not.toBeNull();
     nav(3).click();
     await tick();
     expect(target.querySelector(".infra-view")).toBeNull();
     expect(target.querySelector(".settings-view")).not.toBeNull();
-    nav(0).click();
+    nav(1).click();
     await tick();
     expect(target.querySelector(".files-view")!.closest("[hidden]")).toBeNull();
   });
@@ -989,10 +1081,10 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     await tick();
     expect(target.querySelector(".settings-view")).not.toBeNull();
     expect(target.querySelector('input[name="appearance"]')).not.toBeNull();
-    nav(1).click();
+    nav(2).click();
     await tick();
     expect(target.textContent).toContain("Não foi possível ler o estado da infraestrutura agora");
-    expect(nav(1).getAttribute("aria-label")).toBe("Infraestrutura: parcial");
+    expect(nav(2).getAttribute("aria-label")).toBe("Infraestrutura: parcial");
   });
 
   it("o indicador da barra vem do retrato e aparece em qualquer tela", async () => {
@@ -1001,10 +1093,15 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     api.getStackSettings.mockRejectedValue({ code: "io" });
     render(App, {});
     await tick();
-    expect(nav(1).getAttribute("aria-label")).toBe("Infraestrutura: saudável");
-    nav(2).click();
+    expect(nav(2).getAttribute("aria-label")).toBe("Infraestrutura: saudável");
+    // A barra de status repete o estado dos serviços em qualquer tela.
+    expect(target.querySelectorAll(".status-bar .status-item")).toHaveLength(4);
+    nav(0).click();
     await tick();
-    expect(nav(1).getAttribute("aria-label")).toBe("Infraestrutura: saudável");
+    expect(nav(2).getAttribute("aria-label")).toBe("Infraestrutura: saudável");
+    expect(target.querySelector('.status-bar [data-service="postgres"]')!.getAttribute("aria-label")).toBe(
+      "Banco de dados (Postgres): parado",
+    );
   });
 
   it("guia deixado no meio reabre no passo salvo (US4-5)", async () => {
@@ -1026,7 +1123,7 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     api.getMacosVersion.mockResolvedValue("15.0");
     render(App, {});
     await tick();
-    nav(1).click();
+    nav(2).click();
     await tick();
     button("Abrir o guia de instalação").click();
     await tick(10);
