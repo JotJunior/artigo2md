@@ -64,8 +64,13 @@
   let dataOk = $derived(snap?.dataDir.status === "ok");
   let poolState = $derived(snap?.pool.state ?? "stopped");
 
-  let canStartStack = $derived(!readOnly && !working && ready && repoOk && dataOk);
-  let canStopStack = $derived(!readOnly && !working && ready && repoOk);
+  // Cada ação só fica disponível quando muda alguma coisa: com os três serviços saudáveis não há o que iniciar;
+  // com os três parados (nenhum container do projeto em execução) não há o que parar. Estado misto libera as duas.
+  let stackUp = $derived((snap?.services.length ?? 0) > 0 && snap!.services.every((service) => service.state === "healthy"));
+  let stackDown = $derived((snap?.services ?? []).every((service) => service.state === "stopped"));
+
+  let canStartStack = $derived(!readOnly && !working && ready && repoOk && dataOk && !stackUp);
+  let canStopStack = $derived(!readOnly && !working && ready && repoOk && !stackDown);
   let canStartWorkers = $derived(!readOnly && !working && repoOk && (poolState === "stopped" || poolState === "crashed"));
   let canStopWorkers = $derived(!readOnly && !working && (poolState === "running" || poolState === "starting"));
 
@@ -222,10 +227,22 @@
 
     <!-- Ações sempre à vista, acima das abas: iniciar e parar não dependem da aba aberta. -->
     <div class="infra-toolbar" role="group" aria-label={messages.sectionActions}>
-      <button type="button" class="button action-start-stack" disabled={!canStartStack} onclick={() => void store.startStack()}>
+      <button
+        type="button"
+        class="button action-start-stack"
+        disabled={!canStartStack}
+        title={stackUp ? messages.stackIsRunning : undefined}
+        onclick={() => void store.startStack()}
+      >
         <Icon name="play" filled class="tone-ok" />{messages.startInfra}
       </button>
-      <button type="button" class="button action-stop-stack" disabled={!canStopStack} onclick={() => void store.stopStack()}>
+      <button
+        type="button"
+        class="button action-stop-stack"
+        disabled={!canStopStack}
+        title={stackDown ? messages.stackIsStopped : undefined}
+        onclick={() => void store.stopStack()}
+      >
         <Icon name="stop" filled class="tone-bad" />{messages.stopInfra}
       </button>
       <span class="toolbar-separator"></span>
