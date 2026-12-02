@@ -305,9 +305,48 @@ describe("InfraPanel (10.2, FR-025 a FR-029)", () => {
   it("ações liberadas só com Docker pronto, repositório e pasta de dados ok", () => {
     mountPanel(snap());
     expect(button("Iniciar infraestrutura").disabled).toBe(false);
-    expect(button("Parar infraestrutura").disabled).toBe(false);
     expect(button("Iniciar workers").disabled).toBe(false);
     expect(button("Parar workers").disabled).toBe(true);
+  });
+
+  const withServices = (...states: ("stopped" | "starting" | "healthy" | "unhealthy")[]) =>
+    snap({ services: snap().services.map((service, index) => ({ ...service, state: states[index]! })) });
+
+  it("infraestrutura parada: só 'Iniciar' fica disponível, e 'Parar' explica o motivo", () => {
+    mountPanel(withServices("stopped", "stopped", "stopped"));
+    expect(button("Iniciar infraestrutura").disabled).toBe(false);
+    expect(button("Parar infraestrutura").disabled).toBe(true);
+    expect(button("Parar infraestrutura").title).toBe("A infraestrutura já está parada.");
+    expect(button("Iniciar infraestrutura").title).toBe("");
+  });
+
+  it("infraestrutura no ar (três serviços saudáveis): só 'Parar' fica disponível, e 'Iniciar' explica o motivo", () => {
+    mountPanel(withServices("healthy", "healthy", "healthy"));
+    expect(button("Iniciar infraestrutura").disabled).toBe(true);
+    expect(button("Iniciar infraestrutura").title).toBe("A infraestrutura já está no ar.");
+    expect(button("Parar infraestrutura").disabled).toBe(false);
+    expect(button("Parar infraestrutura").title).toBe("");
+  });
+
+  it("estado misto (parte no ar, com problema ou iniciando): 'Iniciar' e 'Parar' ficam disponíveis", () => {
+    for (const states of [
+      ["healthy", "stopped", "stopped"],
+      ["healthy", "healthy", "unhealthy"],
+      ["unhealthy", "unhealthy", "unhealthy"],
+      ["healthy", "starting", "healthy"],
+    ] as const) {
+      target.innerHTML = "";
+      mountPanel(withServices(...states));
+      expect(button("Iniciar infraestrutura").disabled, states.join()).toBe(false);
+      expect(button("Parar infraestrutura").disabled, states.join()).toBe(false);
+    }
+  });
+
+  it("o estado dos serviços não libera o que o resto bloqueia (sem Docker pronto, nada de parar)", () => {
+    mountPanel({ ...withServices("healthy", "healthy", "unhealthy"), runtime: { ...snap().runtime, overall: "stopped" } });
+    expect(button("Iniciar infraestrutura").disabled).toBe(true);
+    expect(button("Parar infraestrutura").disabled).toBe(true);
+    expect(button("Parar infraestrutura").title).toBe("");
   });
 
   it("sem runtime pronto, o subir fica bloqueado e o guia é oferecido (US1-1)", () => {

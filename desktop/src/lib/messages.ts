@@ -278,6 +278,8 @@ export const messages = {
   stackAlreadyRunning: "A infraestrutura já estava no ar.",
   stackStopped: "Infraestrutura parada.",
   stackAlreadyStopped: "A infraestrutura já estava parada.",
+  stackIsRunning: "A infraestrutura já está no ar.",
+  stackIsStopped: "A infraestrutura já está parada.",
   workersStarted: "Workers em execução.",
   workersAlreadyRunning: "Os workers já estavam em execução.",
   workersStoppedNotice: "Workers parados.",
