@@ -1,4 +1,20 @@
 <!--
+Sync Impact Report (emenda 2.0.0)
+- Version: 1.2.0 → 2.0.0
+- Bump MAJOR: redefinição incompatível do Princípio I; "nenhum serviço remoto" deixa de valer de forma absoluta e passa a ter duas exceções declaradas (LLM do assistente e acesso externo ao chat)
+- Principios modificados: I — renomeado para "Processamento Local, com Exceções Declaradas". Conversão, OCR, inspeção, embeddings, índice e busca continuam 100% locais. Exceção A: o assistente usa um LLM remoto (padrão Claude Haiku) só com chave do próprio usuário e aviso aceito, enviando apenas pergunta, histórico da conversa e trechos recuperados; LLM local (Ollama) opcional. Exceção B: só o gateway do chat pode ser alcançado de fora, por túnel de saída (Cloudflare Tunnel) ligado pelo usuário, com token emitido pelo app, sem ações de escrita
+- Secoes adicionadas: nenhuma
+- Secoes removidas: nenhuma
+- Artefatos que precisam atualizacao:
+  - docs/briefing.md (escopo, fora de escopo, stack): atualizado na versão 2.1 do briefing
+  - CLAUDE.md, seção "Regras do projeto", primeiro item: atualizado junto com esta emenda
+  - README.md:4 ("nada é enviado para a internet"): pendente; atualizar na feature desktop-chat, que torna o assistente visível ao usuário
+  - docs/roadmap.md: ciclo 2 (assistente do acervo) adicionado
+- TODOs pendentes:
+  - Confirmar em fonte oficial, no plan de cada feature do ciclo 2, a licença de pgvector, do modelo de embeddings, do Ollama, do cloudflared e do SDK da Anthropic (Princípio II)
+- Origem: integração das evoluções do projeto Biblioteca (descritivo de 2026-12-01, docs/files/artigo2md-descritivo.pdf); emenda aprovada pelo operador em 2026-12-02
+-->
+<!--
 Sync Impact Report (emenda 1.2.0)
 - Version: 1.1.1 → 1.2.0
 - Bump MINOR: expansão material do Princípio II; nenhuma obrigação anterior removida, a proibição de GPL e AGPL continua igual
@@ -46,19 +62,38 @@ Sync Impact Report (emenda 1.1.0)
 
 ## Core Principles
 
-### I. Processamento 100% Local
+### I. Processamento Local, com Exceções Declaradas
 
-O artigo2md converte os documentos no computador do próprio usuário. O README afirma que nada é enviado para a internet (fonte: `README.md:4`) e o CLAUDE.md descreve essa promessa do projeto (fonte: `CLAUDE.md`). Na versão desktop, Postgres, RabbitMQ e a API rodam em containers locais e os workers rodam nativos no macOS (fonte: `docs/briefing.md`). Princípio ratificado (informado pelo operador).
+O artigo2md converte os documentos no computador do próprio usuário. O README afirma que nada é enviado para a internet (fonte: `README.md:4`) e o CLAUDE.md descreve essa promessa do projeto (fonte: `CLAUDE.md`). Na versão desktop, Postgres, RabbitMQ e a API rodam em containers locais e os workers rodam nativos no macOS (fonte: `docs/briefing.md`). Princípio ratificado (informado pelo operador). Na emenda 2.0.0, o operador aprovou duas exceções estreitas, para o assistente do acervo e para o acesso externo a ele (informado pelo operador em 2026-12-02).
 
 **MUST:**
 
-- Nenhum documento do usuário é enviado a serviços externos.
+- Nenhum documento do usuário (o arquivo original ou o Markdown completo) é enviado a serviços externos.
+- Conversão, OCR, inspeção, geração de embeddings, indexação e busca rodam no computador do usuário.
 - Todo serviço local (containers e workers) escuta apenas em loopback (`127.0.0.1`); nenhuma porta fica exposta na rede.
 - Imagens de container e modelos só são baixados na instalação, na primeira execução ou numa atualização pedida pelo usuário; a conversão em si funciona sem internet.
 
+**Exceção A — LLM do assistente:**
+
+- O assistente do acervo pode usar um LLM remoto (padrão: Claude Haiku, pela API da Anthropic) somente depois que o usuário configurar a própria chave e aceitar um aviso que explica o que sai da máquina.
+- Só saem a pergunta, o histórico da conversa e os trechos recuperados do índice local; nunca o arquivo nem o Markdown completo de um documento.
+- O custo real de cada conversa é mostrado ao usuário.
+- Um LLM local (Ollama) é opcional; quando o usuário o instala e o escolhe, nada sai da máquina.
+- Sem chave configurada e sem LLM local, o assistente fica indisponível; conversão, índice e busca continuam funcionando.
+
+**Exceção B — acesso externo ao chat:**
+
+- Só o gateway do chat pode ser alcançado de fora da máquina, por um túnel de saída (Cloudflare Tunnel) que o usuário liga; o gateway continua escutando em loopback.
+- O acesso externo vem desligado; o usuário liga e desliga pelo app, e desligar corta o acesso na hora.
+- Todo pedido externo exige um token emitido pelo app, guardado só como hash, revogável, com escopo de projetos e validade.
+- O gateway só permite conversar com o acervo: nenhuma ação de escrita, conversão ou gestão, nem download de documento.
+- Antes de ligar, o usuário é avisado de que o operador do túnel vê o conteúdo trafegado (perguntas, respostas e trechos citados).
+- Todo acesso externo fica registrado no histórico local.
+
 **MUST NOT:**
 
-- Nenhum componente usa serviço remoto ou envia telemetria.
+- Nenhum componente envia telemetria.
+- Nenhum componente usa serviço remoto além dos previstos nas exceções A e B.
 
 ### II. Dependências com Licença Permissiva
 
@@ -115,4 +150,4 @@ Princípio-base proposto pelo cstk e ratificado (informado pelo operador).
 - Versionamento semântico: MAJOR para remoção ou redefinição incompatível de princípio; MINOR para novo princípio ou expansão material de seção; PATCH para clarificações de texto.
 - Exceção a um princípio exige decisão registrada do stakeholder de decisão antes da mudança.
 
-**Version**: 1.2.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-24
+**Version**: 2.0.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-12-02

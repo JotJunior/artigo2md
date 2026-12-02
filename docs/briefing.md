@@ -1,8 +1,8 @@
 # Project Briefing: artigo2md
 
-**Data**: 2026-11-23
+**Data**: 2026-12-02
 **Status**: Draft
-**Versao**: 2.0 (pivô para app desktop macOS; versão 1.0 de 2026-11-20)
+**Versao**: 2.1 (assistente do acervo e acesso externo ao chat; versão 2.0 de 2026-11-23, pivô para app desktop macOS; versão 1.0 de 2026-11-20)
 
 ---
 
@@ -52,6 +52,18 @@ Capacidades novas da versão desktop (informado pelo operador):
 13. A CLI (`convert`, `doctor`) continua funcionando sem a infraestrutura Docker (informado pelo operador)
 14. Distribuição por `.dmg` não assinado, com instruções para abrir pelo Gatekeeper (informado pelo operador)
 
+Capacidades do ciclo 2, assistente do acervo, inspiradas nas evoluções do projeto Biblioteca (fonte:
+`docs/files/artigo2md-descritivo.pdf`) e aprovadas pelo operador em 2026-12-02. Entram as funcionalidades, não os
+dados do Biblioteca; a persistência continua sendo o Postgres do projeto (informado pelo operador):
+
+15. A conversão registra a página de origem de cada trecho do Markdown, para permitir citação por página
+16. Índice local do acervo, por projeto: trechos página a página, embeddings gerados localmente e busca híbrida
+    (por sentido e por palavra exata) no Postgres, com pgvector (informado pelo operador)
+17. Assistente do acervo dentro do app: responde a partir dos trechos recuperados, citando documento e página;
+    LLM padrão Claude Haiku com a chave do usuário e Ollama local opcional (informado pelo operador)
+18. API externa do chat, para compartilhamento futuro por Cloudflare Tunnel, autenticada só por token emitido
+    pelo app (informado pelo operador)
+
 ### Pos-MVP (Desejavel)
 
 1. Assinatura e notarização do app pela Apple (informado pelo operador)
@@ -59,8 +71,10 @@ Capacidades novas da versão desktop (informado pelo operador):
 ### Fora de Escopo
 
 - Windows e Linux para o app desktop, por enquanto (informado pelo operador)
-- Nuvem: nenhum serviço remoto, nenhuma hospedagem (informado pelo operador)
-- Login, multiusuário e sincronização entre máquinas (informado pelo operador)
+- Nuvem: nenhuma hospedagem e nenhum serviço remoto, salvo as duas exceções do Princípio I da constitution 2.0.0
+  (LLM do assistente e túnel do chat) (informado pelo operador)
+- Login, multiusuário e sincronização entre máquinas (informado pelo operador). Os tokens do chat externo não são
+  contas: dão acesso só a conversar com projetos escolhidos (informado pelo operador)
 - O README registra que o artigo2md recusa o MinerU 4.x (fonte: `README.md:114`)
 
 ## 4. Prioridades e Trade-offs
@@ -95,6 +109,9 @@ Capacidades novas da versão desktop (informado pelo operador):
 | Fila | RabbitMQ em container (informado pelo operador) | Gerencia os processamentos em paralelo (informado pelo operador) |
 | Banco de dados | Postgres em container (informado pelo operador) | Salva os históricos e os resultados (informado pelo operador). Hoje não há banco no manifesto (fonte: `pyproject.toml:8`) |
 | Workers | Processos nativos no macOS, que reusam o roteador e os motores atuais (informado pelo operador) | Acesso a MPS e ocrmac (informado pelo operador) |
+| Índice (ciclo 2) | pgvector e busca textual no Postgres do compose, sem banco novo (informado pelo operador); embeddings locais sem depender do Ollama, já que ele é opcional [inferido: modelo e forma de execução decididos no plan da `document-index`] | Um serviço a menos e índice na mesma transação dos documentos; licença do pgvector a confirmar no plan |
+| LLM (ciclo 2) | Claude Haiku pela API da Anthropic, com a chave do usuário; Ollama local opcional (informado pelo operador) | Licenças do SDK e do Ollama a confirmar no plan da `llm-providers` |
+| Acesso externo (ciclo 2) | Gateway do chat em loopback, exposto por Cloudflare Tunnel, com token emitido pelo app (informado pelo operador) | Licença do cloudflared a confirmar no plan da `chat-gateway` |
 | Infraestrutura | Docker Compose local com serviços só em loopback (informado pelo operador); execução local com uv (fonte: `README.md:34`); build com hatchling (fonte: `pyproject.toml:27`); pacote na versão 0.1.0 (fonte: `pyproject.toml:3`), licença MIT (fonte: `pyproject.toml:6`) | Testado em macOS com Apple Silicon e Linux, segundo o README (fonte: `README.md:35`) |
 | Integracoes | Docling, pypdfium2 e MarkItDown como dependências obrigatórias (fonte: `pyproject.toml:9`); ocrmac no macOS (fonte: `pyproject.toml:15`); pymupdf4llm como extra opcional (fonte: `pyproject.toml:20`); MinerU 3.x chamado como processo externo (fonte: `CLAUDE.md:8`) | Papel de cada motor descrito na tabela do README (fonte: `README.md:13`) |
 
@@ -121,6 +138,11 @@ Capacidades novas da versão desktop (informado pelo operador):
 - Sem autenticação: exposição indevida da interface web na rede (informado pelo operador). O README afirma que não há senha (fonte: `README.md:59`)
 - O Docker é pré-requisito para usuários não técnicos: a instalação pode afastá-los se não for bem guiada (informado pelo operador)
 - RAM: vários workers em paralelo carregam os modelos ao mesmo tempo [inferido]
+- Assistente: custo por conversa na API da Anthropic e respostas com dado inventado; o projeto Biblioteca registrou
+  um assistente que se desculpou por números que não vieram das ferramentas (fonte:
+  `docs/files/artigo2md-tela-chat.jpeg`) [inferido: mitigação por citações conferidas no servidor]
+- Acesso externo: o operador do túnel vê o conteúdo trafegado, e um token vazado dá acesso ao acervo até ser
+  revogado [inferido]
 
 ---
 

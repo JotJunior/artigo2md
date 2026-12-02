@@ -1,7 +1,9 @@
 # Roadmap: artigo2md
 
 **Gerado por**: /agente-00c (modo roadmap)
-**Atualizado em**: 2026-11-24
+**Atualizado em**: 2026-12-02
+
+Ciclo 2 (features 10 a 16, briefing 2.1, constitution 2.0.0): assistente do acervo e acesso externo ao chat, inspirados nas evoluções do projeto Biblioteca (fonte: `docs/files/artigo2md-descritivo.pdf`). Conversão, embeddings, índice e busca continuam locais; o LLM é o Claude Haiku com a chave do usuário (Ollama local opcional) e o acesso externo passa só pelo gateway do chat, por Cloudflare Tunnel e token (Princípio I, exceções A e B). Ordem: 10 e 11 em paralelo; depois 12; depois 13; depois 14 e 15 em paralelo; por fim 16.
 
 Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura híbrida: Postgres, RabbitMQ e a API rodam em Docker Compose, só em loopback; os workers de conversão rodam nativos no macOS (MPS e ocrmac), consomem a fila e não acessam o banco; o app desktop é feito em Tauri 2. Features sem dependência entre si rodam em paralelo, via `/roadmap-wave`.
 
@@ -18,6 +20,13 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 | 7 | `desktop-projects` | `desktop-shell`, `project-api` | Integrar ao app desktop, via project-api, a gestão de projetos: criar, renomear e arquivar projetos; adicionar pastas e arquivos por diálogo nativo ou arrastar e soltar, escolhendo entre indicar no lugar e copiar para o projeto. Nas pastas indicadas, quem lista os PDFs é o próprio app. O app mostra a árvore visual dos arquivos com o status de cada um e abre o resultado no visualizador de Markdown. Usar só os contratos que a project-api de fato expõe. |
 | 8 | `desktop-processing` | `desktop-shell`, `project-api` | Criar no app desktop a área de processamento integrada à project-api. Ela tem um monitor da fila com os jobs em paralelo e o progresso ao vivo por SSE, o histórico por documento (tentativas, motor usado, nota de qualidade e avisos), as ações de tentar de novo, cancelar e reprocessar com outro motor, e a exportação dos MDs de um projeto em zip. Usar só os contratos que a project-api de fato expõe. |
 | 9 | `desktop-release` | `desktop-stack-control`, `desktop-projects`, `desktop-processing` | Fechar a versão desktop. O teste ponta a ponta cobre o fluxo completo: subir a stack pelo app, criar um projeto, adicionar uma pasta de PDFs, processar em paralelo, conferir o histórico no Postgres e abrir o MD no visualizador. Gerar um `.dmg` não assinado, com instruções para abrir pelo Gatekeeper, atualizar o README e o CLAUDE.md e incluir os testes do desktop no CI. Por fim, decidir com o operador o destino do comando `serve` legado. |
+| 10 | `page-provenance` | - | A conversão registra a página de origem de cada trecho do Markdown (marcadores no MD e mapa de páginas junto do resultado), em todos os motores, com fallback por página quando o motor não informa. Página desconhecida fica marcada como desconhecida, nunca inventada (Princípio V). |
+| 11 | `llm-providers` | - | Camada única de LLM do assistente: Claude Haiku pela API da Anthropic com a chave do usuário e aviso aceito, e Ollama local opcional. Streaming, uso de ferramentas e custo real por mensagem (Princípio I, exceção A). |
+| 12 | `document-index` | `page-provenance` | Índice local por projeto: trechos página a página, embeddings locais por fila própria e busca híbrida no Postgres com pgvector, com reordenação. Status honesto (aptos × indexados), indexação de amostra, trava contra remoção em massa e índice de teste isolado. |
+| 13 | `chat-engine` | `llm-providers`, `document-index` | Assistente na project-api: conversas persistidas, streaming por SSE, ciclo de ferramentas, custo por conversa, citações conferidas no servidor e ações só como propostas confirmadas pelo usuário. |
+| 14 | `desktop-chat` | `chat-engine` | Aba "Assistente" no app: conversas, escopo, modelo, custo, cartões de citação que abrem o PDF na página e confirmação das ações propostas; configuração da chave com o aviso do Princípio I. |
+| 15 | `chat-gateway` | `chat-engine` | Serviço separado em loopback que expõe só o chat para acesso externo: token emitido pelo app, escopo de projetos, validade, teto de custo, limite de requisições, registro de acesso e cloudflared como perfil opcional do compose (Princípio I, exceção B). |
+| 16 | `desktop-sharing` | `chat-gateway`, `desktop-stack-control` | No app: ligar e desligar o túnel com aviso, criar e revogar tokens, ver acessos e custo por token, e cortar todo acesso externo na hora. |
 
 ## Features
 
@@ -111,3 +120,73 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 
 **Justificativa**: Valida a integração de todas as features e entrega o app aos usuários.
 
+
+### 10. page-provenance
+
+- **short-name**: `page-provenance`
+- **ordem**: 10
+- **depende-de**: -
+
+**Descricao**: A conversão passa a registrar a página de origem de cada trecho do Markdown: marcadores de página no MD e um mapa de páginas guardado junto do resultado. O worker produz o mapa e a project-api o grava pela job-store. O plan confere o que cada motor (Docling, MarkItDown, pymupdf4llm e MinerU) informa sobre páginas e define o fallback quando o motor não informa, por exemplo o texto por página do pypdfium2. Documentos já convertidos ganham o mapa ao serem reprocessados. Uma página desconhecida fica marcada como desconhecida e nunca é inventada (Princípio V).
+
+**Justificativa**: Citar documento e página é a base do assistente. Hoje o resultado só guarda o caminho do Markdown e as métricas de qualidade (fonte: `src/artigo2md/store/migrations/0001_initial.sql`, tabela `job_results`).
+
+### 11. llm-providers
+
+- **short-name**: `llm-providers`
+- **ordem**: 11
+- **depende-de**: -
+
+**Descricao**: Criar a camada única de LLM usada pelo assistente. O padrão é o Claude Haiku pela API da Anthropic, com a chave do próprio usuário e um aviso aceito antes do primeiro uso; o Ollama local é opcional, e o app detecta se ele existe e guia a instalação quando o usuário quiser o modo local. A camada cobre respostas em streaming, uso de ferramentas e custo real por mensagem, calculado a partir do uso devolvido pela API e de preços com fonte oficial registrada no plan (Princípio V). A chave nunca fica em texto claro no repositório nem no banco. Licenças do SDK e do Ollama são confirmadas no plan (Princípio II).
+
+**Justificativa**: O operador escolheu o Claude Haiku como LLM das conversas, com Ollama opcional (Princípio I, exceção A). Isolar o provedor permite trocar o modelo sem mexer no assistente.
+
+### 12. document-index
+
+- **short-name**: `document-index`
+- **ordem**: 12
+- **depende-de**: `page-provenance`
+
+**Descricao**: Criar o índice local do acervo, por projeto. O Markdown e o mapa de páginas são cortados em trechos página a página, e os embeddings são gerados localmente, por uma fila própria no RabbitMQ, sem depender do Ollama, que é opcional. O modelo de embeddings e a forma de execução (por exemplo, no worker nativo com MPS) são decididos no plan. A busca é híbrida (por sentido com pgvector e por palavra exata com a busca textual do Postgres), com reordenação dos melhores resultados. A feature inclui status honesto na API (aptos, indexados e falhos), indexação de uma amostra antes da carga completa, trava contra remoção em massa e índice de teste isolado do índice real. A imagem do Postgres e a licença do pgvector são confirmadas no plan (Princípio II).
+
+**Justificativa**: Sem índice o assistente não tem de onde citar. As salvaguardas vêm de lições registradas no projeto Biblioteca: índice apagado por resíduos de teste e assistente no ar com zero documentos indexados (fonte: `docs/files/artigo2md-descritivo.pdf`).
+
+### 13. chat-engine
+
+- **short-name**: `chat-engine`
+- **ordem**: 13
+- **depende-de**: `llm-providers`, `document-index`
+
+**Descricao**: Implementar o assistente na project-api. As conversas e mensagens ficam no Postgres, com escopo por projeto ou todos os projetos, e as respostas chegam em streaming por SSE. O modelo usa ferramentas para buscar trechos, consultar as estatísticas do acervo e ler o trecho vizinho, e o custo é registrado por conversa. As citações são conferidas no servidor: toda citação aponta para um trecho que foi de fato recuperado na conversa, e números sobre o acervo só vêm da ferramenta de estatísticas (Princípio V). Ações sugeridas pelo modelo, como converter ou reprocessar um documento, viram propostas e só executam com confirmação do usuário. As rotas novas são documentadas em contrato, como as atuais.
+
+**Justificativa**: É o núcleo compartilhado entre o chat do app e o acesso externo; a conferência de citações responde ao risco de dado inventado registrado no briefing.
+
+### 14. desktop-chat
+
+- **short-name**: `desktop-chat`
+- **ordem**: 14
+- **depende-de**: `chat-engine`
+
+**Descricao**: Criar a aba "Assistente" na faixa de ícones do app. Ela tem a lista de conversas, a escolha de escopo, a escolha entre Claude Haiku e Ollama (quando instalado), o custo da conversa, o texto aparecendo ao vivo, cartões de citação que abrem o PDF na página citada e botões para confirmar as ações propostas. O app ganha um visualizador de PDF, com licença confirmada no plan (Princípio II), e a configuração da chave da Anthropic com o aviso do Princípio I. O README é atualizado sobre o que sai da máquina. Usar só os contratos que a chat-engine de fato expõe.
+
+**Justificativa**: Atende o pedido do operador de ter o chat dentro do aplicativo.
+
+### 15. chat-gateway
+
+- **short-name**: `chat-gateway`
+- **ordem**: 15
+- **depende-de**: `chat-engine`
+
+**Descricao**: Criar um serviço separado da project-api, em loopback, que expõe só a conversa com o acervo: criar conversa, enviar pergunta e receber a resposta em streaming com citações (documento, página e trecho, nunca o arquivo). A autenticação é só por token emitido pelo app, guardado como hash no Postgres, com escopo de projetos, validade, revogação e teto de custo. O gateway tem limite de requisições e registra cada acesso; não oferece ações de escrita nem propostas executáveis. O cloudflared entra como perfil opcional do compose, desligado por padrão, com licença confirmada no plan (Princípio II).
+
+**Justificativa**: Atende o pedido do operador de uma API para acessar o chat de fora, para compartilhamento futuro por Cloudflare Tunnel, sem expor a project-api (Princípio I, exceção B).
+
+### 16. desktop-sharing
+
+- **short-name**: `desktop-sharing`
+- **ordem**: 16
+- **depende-de**: `chat-gateway`, `desktop-stack-control`
+
+**Descricao**: Levar o controle do acesso externo para o app. O usuário liga e desliga o túnel depois de ver o aviso de que o operador do túnel enxerga o conteúdo trafegado, cria, lista e revoga tokens (o token aparece uma única vez), vê o registro de acessos e o custo por token, e tem um botão que corta todo acesso externo na hora.
+
+**Justificativa**: Usuários não técnicos precisam controlar o compartilhamento sem terminal, como já fazem com a infraestrutura.

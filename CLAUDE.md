@@ -57,8 +57,11 @@ quebra (README, seção "Motor opcional MinerU").
 
 ## Regras do projeto
 
-- Nada pode enviar documentos para serviços externos: a promessa do projeto é ser 100% local (constitution,
-  princípio I). Serviços locais (containers e workers) escutam só em loopback (`127.0.0.1`), sem telemetria.
+- Nada pode enviar documentos para serviços externos: conversão, OCR, embeddings, índice e busca são 100% locais
+  (constitution, princípio I). Serviços locais (containers e workers) escutam só em loopback (`127.0.0.1`), sem
+  telemetria. Só há duas exceções, ambas no princípio I: o LLM do assistente (Claude Haiku com a chave do usuário,
+  recebendo só pergunta, histórico e trechos recuperados; Ollama local opcional) e o acesso externo ao gateway do
+  chat por Cloudflare Tunnel, desligado por padrão e com token.
 - Dependências obrigatórias de código (pip, npm, cargo) só com licença permissiva (MIT, Apache, BSD, ISC, Zlib,
   0BSD, Unicode-3.0 ou outra sem copyleft). Nada AGPL/GPL obrigatório — por isso a inspeção usa pypdfium2 e não
   PyMuPDF. Detalhes e exceções (copyleft fraco transitivo) na constitution, princípio II.
