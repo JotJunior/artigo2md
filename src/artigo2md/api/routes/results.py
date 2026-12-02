@@ -46,6 +46,33 @@ def _iso(value: datetime | None) -> str | None:
     return None if value is None else value.isoformat()
 
 
+def page_map_to_json(result: Any) -> dict[str, Any]:
+    """Estado do mapa de páginas do resultado: `present`, `unavailable` ou `none` (sem mapa; FR-010).
+
+    `none` (resultado anterior à feature ou de worker antigo) nunca é um mapa vazio: `map` é `null`. O mapa
+    `present` é devolvido como foi gravado (mesmos campos e ordem do evento da fila; FR-012)."""
+    status = getattr(result, "page_map_status", None)
+    page_map = getattr(result, "page_map", None)
+    warnings = list(getattr(result, "page_map_warnings", ()) or ())
+    if status == "present" and page_map is not None:
+        return {
+            "status": "present",
+            "warnings": warnings,
+            "map": {
+                "format_version": page_map.format_version,
+                "page_count": page_map.page_count,
+                "entries": [
+                    {"start": e.start, "end": e.end, "pages": list(e.pages), "kind": e.kind, "source": e.source}
+                    for e in page_map.entries
+                ],
+                "unlocated_pages": list(page_map.unlocated_pages),
+            },
+        }
+    if status is None:
+        return {"status": "none", "warnings": [], "map": None}
+    return {"status": "unavailable", "warnings": warnings, "map": None}
+
+
 def result_to_json(result: Any) -> dict[str, Any]:
     return {
         "job_id": result.job_id,
@@ -54,6 +81,7 @@ def result_to_json(result: Any) -> dict[str, Any]:
         "quality": quality_to_json(result.quality),
         "warnings": list(result.warnings),
         "created_at": _iso(result.created_at),
+        "page_map": page_map_to_json(result),
     }
 
 

@@ -269,7 +269,8 @@ def test_complete_job_writes_state_result_and_event_in_that_order():
     assert result.quality == _GOOD_QUALITY and result.warnings == ("ok",)
     assert [c[1].split()[0] for c in db.calls] == ["UPDATE", "INSERT", "INSERT"]
     assert "job_results" in db.calls[1][1] and "history_events" in db.calls[2][1]
-    assert db.calls[1][2][-1] == ["ok"]  # issues gravadas como lista, na mesma ordem
+    assert db.calls[1][2][-3] == ["ok"]  # issues gravadas como lista, na mesma ordem
+    assert db.calls[1][2][-2:] == (None, [])  # sem mapa: `page_map_status` nulo e nenhum aviso (page-provenance)
 
 
 def test_failure_after_state_change_propagates_so_the_transaction_rolls_back():

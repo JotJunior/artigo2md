@@ -16,6 +16,9 @@ Código Python em `src/artigo2md/`:
 - `engines.py` — adaptadores e ficha (`ENGINE_INFO`) dos motores; pymupdf4llm é import opcional,
   o MinerU é chamado como processo externo (`mineru`, só 3.x).
 - `router.py` — plano de motores, avaliação de qualidade e fallback.
+- `pagemap.py` — marcadores de página no Markdown (`<!-- artigo2md:page=N -->`) e mapa de páginas do resultado
+  (página de origem de cada trecho; offsets em code points; reserva por texto do pypdfium2 quando o motor não informa;
+  página desconhecida nunca é inventada). Produzido pelo worker, gravado pela API (`page_maps` no store).
 - `cli.py` — `artigo2md convert | serve | doctor | worker`.
 - `web.py` + `static/index.html` — interface web (FastAPI, uma conversão por vez).
 - `worker.py` — processo auxiliar de conversão que se encerra após `--idle-timeout` s ocioso

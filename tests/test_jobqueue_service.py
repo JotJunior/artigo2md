@@ -245,3 +245,31 @@ def test_reconnecting_slot_with_low_memory_follows_the_gate_rule_and_idle_conver
     finally:
         converter.kill()
         converter.shutdown()
+
+
+def test_queue_worker_main_process_does_not_import_the_engines():
+    """O processo principal do worker da fila não importa docling/pymupdf4llm/pypdfium2 (FR-008, page-provenance)."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, artigo2md.pagemap, artigo2md.jobqueue.service, artigo2md.jobqueue.slot;"
+        "print(sorted(m for m in ('docling','pymupdf4llm','markitdown','torch') if m in sys.modules))"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
+    assert out == "[]"
+
+
+def test_worker_side_modules_do_not_import_the_database_or_external_network_clients():
+    """O worker produz o mapa mas não grava no banco nem fala com rede externa (FR-008, page-provenance 4.2.4)."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, artigo2md.worker, artigo2md.pagemap, artigo2md.jobqueue.service, artigo2md.jobqueue.slot;"
+        "banned = ('psycopg', 'psycopg2', 'psycopg_pool', 'asyncpg', 'sqlalchemy', 'artigo2md.store', 'artigo2md.api',"
+        " 'requests', 'httpx', 'urllib3', 'aiohttp', 'fastapi');"
+        "print(sorted(m for m in sys.modules if m in banned or m.split('.')[0] in banned))"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
+    assert out == "[]"

@@ -221,7 +221,7 @@ def test_unknown_fields_in_a_valid_event_are_ignored(world):
         (b"nao e json", "fora-do-contrato"),
         (b"[]", "fora-do-contrato"),
         (b'{"type": "job"}', "fora-do-contrato"),
-        (b"x" * (schema.MAX_BODY_BYTES + 1), "corpo-grande"),
+        (b"x" * (schema.MAX_EVENT_BYTES + 1), "corpo-grande"),
         (b'{"a":' * (schema.MAX_JSON_DEPTH + 2) + b"1" + b"}" * (schema.MAX_JSON_DEPTH + 2), "json-profundo"),
     ],
 )
@@ -304,3 +304,141 @@ def test_unexpected_failure_is_logged_without_details_and_discarded(world, caplo
         outcome = world.handle(schema.build_progress(str(job.id), 1, "ok"))
     assert outcome.reason == "erro-inesperado"
     assert "segredo" not in caplog.text
+
+
+# ── page_map no evento `result` (page-provenance, 5.2) ──────────────────────────────────────────────────
+def _page_map(**over):
+    base = {
+        "format_version": 1, "status": "present", "page_count": 2,
+        "entries": [
+            {"start": 26, "end": 121, "pages": [1], "kind": "content", "source": "engine"},
+            {"start": 147, "end": 147, "pages": [2], "kind": "empty_page", "source": "fallback"},
+        ],
+        "unlocated_pages": [], "warnings": [],
+    }
+    base.update(over)
+    return base
+
+
+def _with_map(job, page_map, **kw):
+    event = result_event(job, **kw)
+    event["page_map"] = page_map
+    return event
+
+
+def test_result_with_valid_page_map_is_stored_with_entries_in_order(world):
+    job = world.make_job(start=True)
+    outcome = world.handle(_with_map(job, _page_map(warnings=["aviso do mapa"])))
+    assert outcome.applied and world.job(job.id).status == "succeeded"
+    result = run(world.store.get_result(job.id))
+    assert result.page_map_status == "present"
+    assert [(e.start, e.end, e.pages, e.kind, e.source) for e in result.page_map.entries] == [
+        (26, 121, (1,), "content", "engine"), (147, 147, (2,), "empty_page", "fallback")]
+    assert result.page_map.page_count == 2 and result.page_map_warnings == ("aviso do mapa",)
+    assert result.warnings == result.quality.issues  # os avisos de qualidade seguem à parte dos do mapa
+
+
+def test_redelivered_result_with_page_map_does_not_duplicate_anything(world):
+    job = world.make_job(start=True)
+    event = _with_map(job, _page_map())
+    assert world.handle(event).applied
+    again = world.handle(event)
+    assert not again.applied and again.reason == "job-final"
+    result = run(world.store.get_result(job.id))
+    assert len(result.page_map.entries) == 2
+    kinds = [e.event_type for e in world.events(job.project_id)]
+    assert kinds.count("job_succeeded") == 1
+
+
+def test_result_from_an_old_worker_without_the_field_is_stored_with_null_status(world):
+    job = world.make_job(start=True)
+    event = result_event(job)
+    assert "page_map" not in event
+    assert world.handle(event).applied
+    result = run(world.store.get_result(job.id))
+    assert result.page_map_status is None and result.page_map is None and result.page_map_warnings == ()
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda m: m.update(page_count=3),  # diferente de report.analysis.pages (2)
+    lambda m: m["entries"][0].update(pages=[9]),
+    lambda m: m["entries"].reverse(),
+    lambda m: m.update(format_version=7),
+    lambda m: m.update(entries="lixo"),
+    lambda m: m["entries"][0].update(start=200, end=100),
+])
+def test_invalid_page_map_is_stored_as_unavailable_and_the_job_result_is_kept(world, mutate):
+    job = world.make_job(start=True)
+    page_map = _page_map()
+    mutate(page_map)
+    assert world.handle(_with_map(job, page_map)).applied
+    assert world.job(job.id).status == "succeeded"
+    result = run(world.store.get_result(job.id))
+    assert result.page_map_status == "unavailable" and result.page_map is None
+    assert len(result.page_map_warnings) == 1
+    assert result.page_map_warnings[0].startswith("Mapa de páginas recebido do worker é inválido")
+    assert "lixo" not in result.page_map_warnings[0] and "9]" not in result.page_map_warnings[0]
+
+
+def test_page_map_over_the_numeric_limits_becomes_unavailable_with_the_fixed_warning(world):
+    job = world.make_job(start=True)
+    assert world.handle(_with_map(job, _page_map(warnings=["a"] * (schema.MAX_PAGE_MAP_WARNINGS + 1)))).applied
+    result = run(world.store.get_result(job.id))
+    assert result.page_map_status == "unavailable"
+    assert result.page_map_warnings == (schema.WARN_LIMITS,)
+    assert result.warnings == result.quality.issues
+
+
+def test_page_map_warnings_are_truncated_and_cleaned(world):
+    job = world.make_job(start=True)
+    long = "x" * (MAX_TEXT_CHARS + 500)
+    assert world.handle(_with_map(job, _page_map(warnings=[long, "a\x00b"]))).applied
+    result = run(world.store.get_result(job.id))
+    assert all(len(w) <= MAX_TEXT_CHARS for w in result.page_map_warnings)
+    assert result.page_map_warnings[1] == "ab"
+
+
+def test_unavailable_page_map_from_the_worker_is_kept_with_its_warnings(world):
+    job = world.make_job(start=True)
+    unavailable = schema.unavailable_page_map(2, "O mapa de páginas não foi gerado por uma falha interna.")
+    assert world.handle(_with_map(job, unavailable)).applied
+    result = run(world.store.get_result(job.id))
+    assert result.page_map_status == "unavailable" and result.page_map is None
+    assert result.page_map_warnings == ("O mapa de páginas não foi gerado por uma falha interna.",)
+
+
+def test_event_with_page_map_above_the_old_16k_limit_is_accepted_up_to_max_event_bytes(world):
+    job = world.make_job(start=True)
+    entries = [{"start": 10 * i, "end": 10 * i + 5, "pages": [1], "kind": "content", "source": "engine"}
+               for i in range(1000)]
+    event = _with_map(job, _page_map(entries=entries, page_count=2, unlocated_pages=[2]))
+    assert schema.MAX_BODY_BYTES < len(schema.encode(event)) < schema.MAX_EVENT_BYTES
+    assert world.handle(event).applied
+    assert len(run(world.store.get_result(job.id)).page_map.entries) == 1000
+
+
+def test_database_refusal_of_the_map_keeps_the_job_result(world):
+    job = world.make_job(start=True)
+    world.store._state.fail_page_map_write = True
+    assert world.handle(_with_map(job, _page_map())).applied
+    assert world.job(job.id).status == "succeeded"
+    result = run(world.store.get_result(job.id))
+    assert result.page_map_status == "unavailable" and result.page_map is None
+
+
+def test_events_with_a_page_map_can_pass_the_16k_limit_of_a_previous_api_so_the_api_goes_first(world):
+    """Caracteriza o risco de implantação (dec-023; tarefa 5.4.3): uma API anterior descartava eventos acima de
+    `MAX_BODY_BYTES` (16384). Com mapa grande o evento passa disso; por isso a API é atualizada antes do worker."""
+    job = world.make_job(start=True)
+    entries = [{"start": 10 * i, "end": 10 * i + 5, "pages": [1], "kind": "content", "source": "engine"}
+               for i in range(400)]
+    big = _with_map(job, _page_map(entries=entries, unlocated_pages=[2]))
+    assert len(schema.encode(big)) > schema.MAX_BODY_BYTES == 16384  # a API anterior o descartaria
+    assert world.handle(big).applied  # a API nova (limite `MAX_EVENT_BYTES`) o grava
+
+
+def test_old_worker_event_is_valid_for_the_new_api(world):
+    job = world.make_job(start=True)
+    event = result_event(job)  # sem `page_map`: exatamente o evento de um worker anterior
+    assert "page_map" not in event and len(schema.encode(event)) <= schema.MAX_BODY_BYTES
+    assert world.handle(event).applied

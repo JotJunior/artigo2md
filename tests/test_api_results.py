@@ -14,13 +14,13 @@ from fastapi.testclient import TestClient
 from artigo2md.api import export as export_module
 from artigo2md.api.app import create_app
 from artigo2md.api.settings import ApiSettings
-from artigo2md.store.models import QualityRecord
+from artigo2md.store.models import PageMapEntryRecord, PageMapRecord, QualityRecord
 from fake_store import FakeStore
 
 HOST = "/host/data"
 QUALITY = QualityRecord(87.5, True, 2, 3, 1234.5, ("tabela partida", "fórmula simplificada"))
 LOW = QualityRecord(40.0, False, 0, 1, 100.0, ("pouco texto",))
-RESULT_FIELDS = {"job_id", "markdown_path", "engine", "quality", "warnings", "created_at"}
+RESULT_FIELDS = {"job_id", "markdown_path", "engine", "quality", "warnings", "created_at", "page_map"}
 QUALITY_FIELDS = {"score", "accepted", "tables_found", "tables_expected", "chars_per_page", "issues"}
 EVENT_FIELDS = {"id", "project_id", "document_id", "job_id", "event_type", "occurred_at", "message"}
 
@@ -50,7 +50,7 @@ class World:
         return run(go())
 
     def conclude(self, document, *, name="a.md", content: bytes | None = b"# Titulo\n", engine="docling",
-                 quality=QUALITY, write=True, markdown_path=None, attempts=True):
+                 quality=QUALITY, write=True, markdown_path=None, attempts=True, page_map=None):
         """Cria um job concluído e (opcionalmente) grava o arquivo como o worker: `<data_dir>/<job_id>/<name>`."""
 
         async def go():
@@ -60,7 +60,7 @@ class World:
                 await self.store.record_attempt(job.id, "pymupdf", 0.5, LOW, None)
                 await self.store.record_attempt(job.id, engine, 1.5, quality, None)
             host_path = markdown_path or f"{HOST}/{job.id}/{name}"
-            await self.store.complete_job(job.id, host_path, engine, quality, "ok")
+            await self.store.complete_job(job.id, host_path, engine, quality, "ok", page_map)
             return job, host_path
 
         job, host_path = run(go())
@@ -540,3 +540,122 @@ def test_export_of_many_documents_is_a_valid_zip(world):
         world.conclude(world.document(project, f"/Users/a/{n:03d}.pdf"), name=f"{n:03d}.md", content=b"x" * n)
     archive = read_zip(world.client.get(f"/v1/projects/{project.id}/export"))
     assert len(archive.namelist()) == 60 and archive.read("059.md") == b"x" * 59
+
+
+# ── page-provenance 5.3: `page_map` na consulta de resultado ──────────────────────────────────────────────
+PRESENT = PageMapRecord(
+    "present", 3,
+    (PageMapEntryRecord(26, 121, (1,), "content", "engine"),
+     PageMapEntryRecord(147, 147, (2,), "empty_page", "fallback"),
+     PageMapEntryRecord(173, 263, (3,), "content", "engine")),
+    (), ("um aviso do mapa",),
+)
+
+
+def test_result_without_map_reports_none_and_never_an_empty_map(world):
+    document = world.document(world.project())
+    job, _ = world.conclude(document)
+    body = world.client.get(f"/v1/jobs/{job.id}/result").json()
+    assert body["page_map"] == {"status": "none", "warnings": [], "map": None}  # SC-006: resultado antigo
+
+
+def test_result_with_present_map_returns_it_as_stored_and_identical_on_every_read(world):
+    document = world.document(world.project())
+    job, _ = world.conclude(document, page_map=PRESENT)
+    first = world.client.get(f"/v1/jobs/{job.id}/result").json()
+    second = world.client.get(f"/v1/documents/{document.id}/result").json()["result"]
+    assert first["page_map"] == second["page_map"]
+    page_map = first["page_map"]
+    assert page_map["status"] == "present" and page_map["warnings"] == ["um aviso do mapa"]
+    assert set(page_map["map"]) == {"format_version", "page_count", "entries", "unlocated_pages"}
+    assert page_map["map"]["format_version"] == 1 and page_map["map"]["page_count"] == 3
+    assert page_map["map"]["entries"] == [
+        {"start": 26, "end": 121, "pages": [1], "kind": "content", "source": "engine"},
+        {"start": 147, "end": 147, "pages": [2], "kind": "empty_page", "source": "fallback"},
+        {"start": 173, "end": 263, "pages": [3], "kind": "content", "source": "engine"}]
+    assert first["warnings"] == list(QUALITY.issues)  # `warnings` segue sendo os avisos de qualidade
+
+
+def test_result_with_unavailable_map_reports_the_warnings_and_no_map(world):
+    document = world.document(world.project())
+    job, _ = world.conclude(document, page_map=PageMapRecord("unavailable", 3, warnings=("não gerado",)))
+    page_map = world.client.get(f"/v1/jobs/{job.id}/result").json()["page_map"]
+    assert page_map == {"status": "unavailable", "warnings": ["não gerado"], "map": None}
+
+
+def test_reprocessing_creates_a_new_result_with_map_and_leaves_the_previous_job_intact(world):
+    document = world.document(world.project())
+    old_job, _ = world.conclude(document)  # resultado antigo, sem mapa
+    new_job, _ = world.conclude(document, page_map=PRESENT)
+    old = world.client.get(f"/v1/jobs/{old_job.id}/result").json()
+    new = world.client.get(f"/v1/jobs/{new_job.id}/result").json()
+    assert old["page_map"]["status"] == "none"
+    assert new["page_map"]["status"] == "present" and new["job_id"] != old["job_id"]
+    current = world.client.get(f"/v1/documents/{document.id}/result").json()["result"]
+    assert current["job_id"] == new_job.id and current["page_map"]["status"] == "present"  # FR-011
+
+
+# ── page-provenance 7.3: mapa de pior caso (~1 MiB) pela camada de resultado e pelo consumo (prefetch 16) ────
+def _worst_case_event_map():
+    """Mapa no teto dos limites (data-model.md): 9000 entradas, 2999 páginas não localizadas, 20 avisos de 2000."""
+    from artigo2md.jobqueue import schema
+
+    entries = [{"start": 10 * i, "end": 10 * i + 5, "pages": [1], "kind": "content", "source": "engine"}
+               for i in range(schema.MAX_PAGE_MAP_ENTRIES)]
+    return {"format_version": 1, "status": "present", "page_count": schema.MAX_PAGE_MAP_PAGES, "entries": entries,
+            "unlocated_pages": list(range(2, schema.MAX_PAGE_MAP_PAGES + 1)),  # a página 1 já tem entrada
+            "warnings": ["\U0001F600" * 2000] * schema.MAX_PAGE_MAP_WARNINGS}
+
+
+def test_worst_case_map_is_read_through_the_result_route_within_budget(world, capsys):
+    import json
+    import time
+    import tracemalloc
+
+    from artigo2md.api import consumer
+
+    event_map = _worst_case_event_map()
+    record = PageMapRecord(
+        "present", event_map["page_count"],
+        tuple(PageMapEntryRecord(e["start"], e["end"], tuple(e["pages"]), e["kind"], e["source"])
+              for e in event_map["entries"]),
+        tuple(event_map["unlocated_pages"]), tuple(event_map["warnings"]),
+    )
+    document = world.document(world.project())
+    job, _ = world.conclude(document, page_map=record)
+    tracemalloc.start()
+    started = time.perf_counter()
+    response = world.client.get(f"/v1/jobs/{job.id}/result")
+    seconds = time.perf_counter() - started
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    body = response.json()
+    assert response.status_code == 200 and body["page_map"]["status"] == "present"
+    assert len(body["page_map"]["map"]["entries"]) == 9000
+    size = len(json.dumps(body, ensure_ascii=False).encode("utf-8"))
+    with capsys.disabled():
+        print(f"\n[7.3] resposta da rota: {size} bytes, {seconds * 1000:.0f} ms, pico {peak / 2**20:.1f} MiB")
+    assert size < 2 * 1024 * 1024 and seconds < 5.0 and peak < 256 * 2**20
+    assert consumer.schema.MAX_EVENT_BYTES >= 1024 * 1024
+
+
+def test_sixteen_worst_case_events_in_flight_stay_within_memory_budget(capsys):
+    """`prefetch_count` 16 (`broker.CONSUMER_PREFETCH`): 16 eventos de pior caso validados e convertidos juntos."""
+    import time
+    import tracemalloc
+
+    from artigo2md.api import consumer
+    from artigo2md.jobqueue import schema
+
+    report = {"analysis": {"pages": schema.MAX_PAGE_MAP_PAGES}}
+    event_map = _worst_case_event_map()
+    tracemalloc.start()
+    started = time.perf_counter()
+    records = [consumer._page_map_record({"report": report, "page_map": event_map}) for _ in range(16)]
+    seconds = time.perf_counter() - started
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert all(r is not None and r.status == "present" for r in records)
+    with capsys.disabled():
+        print(f"\n[7.3] 16 eventos em voo: {seconds * 1000:.0f} ms, pico {peak / 2**20:.1f} MiB")
+    assert seconds < 30.0 and peak < 512 * 2**20

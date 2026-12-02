@@ -93,7 +93,8 @@ def real_main_slow_convert(conn) -> None:
     def slow_convert(path, engine="auto", progress=None):
         progress("convertendo")
         time.sleep(1.5)
-        return types.SimpleNamespace(markdown="# concluído", engine=engine, report=lambda: {"pid": os.getpid()})
+        return types.SimpleNamespace(markdown="# concluído", engine=engine, page_map=None,
+                                     report=lambda: {"pid": os.getpid()})
 
     router.convert = slow_convert
     worker._child_main(conn)

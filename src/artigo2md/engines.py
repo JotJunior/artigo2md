@@ -18,8 +18,11 @@ import subprocess
 import sys
 import tempfile
 import threading
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .pagemap import PageSignals
 
 # Nada sai da máquina: desliga a telemetria do Hugging Face Hub, que o Docling usa para
 # baixar modelos. O hub lê a variável ao ser importado, por isso ela é definida aqui,
@@ -33,6 +36,8 @@ class EngineOutput:
     markdown: str
     tables: int | None = None  # tabelas estruturadas pelo motor (None = não informado)
     extra: dict = field(default_factory=dict)
+    # Páginas que o motor informa para trechos do Markdown (None = não informou; o mapa sai da reserva).
+    pages: PageSignals | None = None
 
 
 class EngineUnavailable(RuntimeError):
@@ -225,12 +230,66 @@ def run_docling(path: Path, ocr: bool = False) -> EngineOutput:
                 >= len(result.document.export_to_markdown())):
             result, cpu = cpu_result, True
     doc = result.document
+    markdown, pages = docling_markdown_with_pages(doc)
     return EngineOutput(
         engine="docling" + ("+ocr" if ocr else "") + ("+cpu" if cpu else ""),
-        markdown=doc.export_to_markdown(),
+        markdown=markdown,
         tables=len(doc.tables),
         extra={"status": str(result.status), "gpu_fallback": cpu},
+        pages=pages,
     )
+
+
+_PAGE_BREAK_JOIN = "\n\n"
+
+
+def docling_markdown_with_pages(doc) -> tuple[str, PageSignals | None]:
+    """Markdown do Docling (idêntico ao de `export_to_markdown()`) e as páginas de cada segmento.
+
+    O Markdown sai uma vez com uma sentinela aleatória no lugar da quebra de página: o texto entre duas
+    sentinelas é um segmento, e as páginas dele são a união dos `prov[].page_no` dos itens daquele trecho
+    (um item que atravessa páginas liga o segmento a todas). Qualquer inconsistência (contagem de quebras,
+    Markdown diferente do original) descarta o sinal: o documento vai inteiro para a reserva.
+    """
+    plain = doc.export_to_markdown()
+    try:
+        return plain, _docling_signals(doc, plain)
+    except Exception:  # noqa: BLE001 - sem sinal confiável, vale a reserva (research, Decision 1)
+        return plain, None
+
+
+def _docling_signals(doc, plain: str) -> PageSignals | None:
+    # Transições: mesma regra pública do serializador (maior `prov[0].page_no` visto até ali).
+    segments_pages: list[set[int]] = [set()]
+    prev_page: int | None = None
+    for item, _level in doc.iterate_items():
+        prov = getattr(item, "prov", None)
+        if not prov:
+            continue
+        first = prov[0].page_no
+        if prev_page is not None and first > prev_page:
+            segments_pages.append(set())
+        if prev_page is None or first > prev_page:
+            prev_page = first
+        segments_pages[-1].update(p.page_no for p in prov)
+    sentinel = uuid.uuid4().hex
+    if sentinel in plain:
+        return None
+    marked = doc.export_to_markdown(page_break_placeholder=sentinel)
+    joiner = _PAGE_BREAK_JOIN + sentinel + _PAGE_BREAK_JOIN
+    parts = marked.split(joiner)
+    if len(parts) != len(segments_pages) or sentinel in "".join(parts):
+        return None
+    if _PAGE_BREAK_JOIN.join(parts) != plain:
+        return None
+    segments: list[tuple[int, int, list[int]]] = []
+    pos = 0
+    for part, pages in zip(parts, segments_pages):
+        end = pos + len(part)
+        if pages and part:
+            segments.append((pos, end, sorted(pages)))
+        pos = end + len(_PAGE_BREAK_JOIN)
+    return PageSignals(segments, "docling-prov") if segments else None
 
 
 # ── MarkItDown ───────────────────────────────────────────────────────────────
@@ -242,8 +301,41 @@ def run_markitdown(path: Path) -> EngineOutput:
             f"MarkItDown não está instalado. Rode: {install_hint('markitdown')}"
         ) from exc
 
-    text = MarkItDown(enable_plugins=False).convert(str(path)).text_content
-    return EngineOutput(engine="markitdown", markdown=text or "")
+    text = MarkItDown(enable_plugins=False).convert(str(path)).text_content or ""
+    return EngineOutput(engine="markitdown", markdown=text, pages=markitdown_page_signals(path, text))
+
+
+def markitdown_page_signals(path: Path, text: str) -> PageSignals | None:
+    """Páginas pelo `\\f` que o pdfminer escreve no fim de cada página (só no caminho de prosa).
+
+    Vale só quando o número de `\\f` é N-1 ou N (N = páginas do PDF); em qualquer outra contagem (caminho do
+    pdfplumber, que não escreve `\\f`, ou página engolida pelo `rstrip()`) o sinal não é confiável e o
+    documento vai para a reserva (research, Decision 2). O `\\f` permanece no texto.
+    """
+    try:
+        import pypdfium2 as pdfium
+
+        pdf = pdfium.PdfDocument(str(path))
+        try:
+            total = len(pdf)
+        finally:
+            pdf.close()
+    except Exception:  # noqa: BLE001 - sem a contagem de páginas não há como validar o sinal
+        return None
+    breaks = [i for i, ch in enumerate(text) if ch == "\f"]
+    if total < 1 or len(breaks) not in (total - 1, total):
+        return None
+    cuts = [0, *breaks, len(text)]
+    if len(breaks) == total and text[breaks[-1] + 1 :].strip():
+        return None  # texto depois do último `\f`: contagem enganosa
+    segments: list[tuple[int, int, list[int]]] = []
+    for page in range(1, total + 1):
+        start, end = cuts[page - 1], cuts[page]
+        if text[start:end].strip():
+            segments.append((start, end, [page]))
+        else:  # página sem conteúdo: o motor a informou, sem texto
+            segments.append((start, start, [page]))
+    return PageSignals(segments, "pdfminer-formfeed")
 
 
 # ── pymupdf4llm (opcional, AGPL) ─────────────────────────────────────────────
@@ -266,7 +358,30 @@ def run_pymupdf(path: Path) -> EngineOutput:
         raise EngineUnavailable(
             f"pymupdf4llm não está instalado (opcional). Rode: {install_hint('pymupdf')}"
         ) from exc
-    return EngineOutput(engine="pymupdf", markdown=pymupdf4llm.to_markdown(str(path)))
+    markdown = pymupdf4llm.to_markdown(str(path))
+    return EngineOutput(engine="pymupdf", markdown=markdown, pages=pymupdf_page_signals(pymupdf4llm, path, markdown))
+
+
+def pymupdf_page_signals(pymupdf4llm, path: Path, markdown: str) -> PageSignals | None:
+    """Páginas exatas do pymupdf4llm (`page_chunks=True`), só se a junção dos pedaços for igual ao Markdown.
+
+    Se `join(chunks) != to_markdown()` (por exemplo no caminho antigo, sem `pymupdf_layout`) ou o formato
+    dos pedaços não for o esperado, volta ao caminho de hoje, sem sinal (research, Decision 3).
+    """
+    try:
+        chunks = pymupdf4llm.to_markdown(str(path), page_chunks=True)
+        texts = [chunk["text"] for chunk in chunks]
+        numbers = [int(chunk["metadata"]["page_number"]) for chunk in chunks]
+    except Exception:  # noqa: BLE001 - sem o sinal, vale a reserva
+        return None
+    if "".join(texts) != markdown or numbers != sorted(set(numbers)):
+        return None
+    segments: list[tuple[int, int, list[int]]] = []
+    pos = 0
+    for text, number in zip(texts, numbers):
+        segments.append((pos, pos + len(text), [number]))
+        pos += len(text)
+    return PageSignals(segments, "pymupdf-chunks") if segments else None
 
 
 # ── MinerU (opcional, processo externo) ──────────────────────────────────────

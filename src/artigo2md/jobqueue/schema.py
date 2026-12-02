@@ -17,6 +17,20 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
+# Limites do mapa de páginas: constantes únicas de `pagemap` (só biblioteca padrão; o pypdfium2 é sob demanda).
+from ..pagemap import (
+    FORMAT_VERSION as PAGE_MAP_FORMAT_VERSION,
+    MAX_PAGE_MAP_ENTRIES,
+    MAX_PAGE_MAP_PAGES,
+    MAX_PAGE_MAP_UNLOCATED,
+    MAX_PAGE_MAP_WARNINGS,
+    WARN_LIMITS,
+    PageMap,
+    PageMapEntry,
+    PageMapError,
+    _validate as _validate_page_map_coverage,
+)
+
 # Cópia literal de `router.ENGINES` (igualdade conferida em tests/test_jobqueue_schema.py).
 ENGINES = ("auto", "docling", "pymupdf", "mineru", "markitdown")
 
@@ -26,6 +40,12 @@ CONTENT_TYPE = "application/json"
 
 MAX_BODY_BYTES = 16384  # 16 KiB (queue-messages.md, "Limites de entrada")
 MAX_JSON_DEPTH = 8
+# Eventos (progress/result/error) com `page_map`: verificado contra o broker da stack (16 MiB; research, Decision 8).
+MAX_EVENT_BYTES = 1048576  # 1 MiB (queue-result-event.md, "Limite de tamanho")
+_MAX_INT32 = 2**31 - 1
+
+WARN_EVENT_TOO_BIG = "O mapa de páginas ficou grande demais para a mensagem da fila e não foi gravado."
+WARN_PAGE_MAP_INVALID = "Mapa de páginas recebido do worker é inválido e foi descartado: {reason}."
 
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 _EMITTED_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
@@ -216,14 +236,32 @@ def build_progress(job_id: str, attempt: int, message: str, now: datetime | None
 
 
 def build_result(
-    job_id: str, attempt: int, markdown_path: str, engine: str, report: dict, now: datetime | None = None
+    job_id: str,
+    attempt: int,
+    markdown_path: str,
+    engine: str,
+    report: dict,
+    now: datetime | None = None,
+    page_map: dict | None = None,
 ) -> dict:
-    return {
+    """Evento `result`. `page_map` (opcional) é validado e rebaixado a `unavailable` se estourar os limites,
+    se for inválido ou se o evento passar de `MAX_EVENT_BYTES` (FR-013: o resultado do job nunca se perde)."""
+    event = {
         **_base(TYPE_RESULT, job_id, attempt, now),
         "markdown_path": markdown_path,
         "engine": engine,
         "report": report,
     }
+    if page_map is None:
+        return event
+    report_pages = None
+    if isinstance(report, dict) and isinstance(report.get("analysis"), dict):
+        report_pages = report["analysis"].get("pages")
+    fitted = fit_page_map(page_map, report_pages=report_pages)
+    event["page_map"] = fitted
+    if len(encode(event)) > MAX_EVENT_BYTES:
+        event["page_map"] = unavailable_page_map(fitted.get("page_count"), WARN_EVENT_TOO_BIG)
+    return event
 
 
 def build_error(
@@ -340,6 +378,100 @@ def validate_report(report: Any) -> None:
     "Evolução"). Campo obrigatório ausente ou com tipo errado continua recusado. O job segue estrito."""
     _check_object(report, REPORT_KINDS, "report", allow_extra=True)
     _check_object(report["analysis"], ANALYSIS_KINDS, "report.analysis", allow_extra=True)
+
+
+# ── mapa de páginas (page-provenance) ──────────────────────────────────────────
+_PAGE_MAP_ENTRY_KEYS = ("start", "end", "pages", "kind", "source")
+_PAGE_MAP_KEYS = ("format_version", "status", "page_count", "entries", "unlocated_pages", "warnings")
+
+
+def unavailable_page_map(page_count: Any, *warnings: str) -> dict:
+    """Mapa `unavailable` vazio. `page_count` é mantido só se for inteiro em 1..2^31-1; senão vira 0."""
+    count = page_count if _is_int(page_count) and 1 <= page_count <= _MAX_INT32 else 0
+    return {
+        "format_version": PAGE_MAP_FORMAT_VERSION,
+        "status": "unavailable",
+        "page_count": count,
+        "entries": [],
+        "unlocated_pages": [],
+        "warnings": list(warnings),
+    }
+
+
+def _all_ints(values: Any) -> bool:
+    return isinstance(values, list) and all(_is_int(v) for v in values)
+
+
+def check_page_map(page_map: Any, *, report_pages: Any = None, markdown_length: int | None = None) -> str | None:
+    """Validação estrutural do `page_map` (worker e API usam a mesma): devolve `None` se válido ou o motivo.
+
+    O motivo vem de uma lista fixa em português e NUNCA ecoa valores recebidos. Confere tipos, enums,
+    `format_version`, limites numéricos, `page_count == report_pages` (quando informado) e os invariantes 1 a 4
+    do data-model (ordem, sem sobreposição, cobertura de páginas). `markdown_length` opcional (em code points)
+    limita `end`. Campos desconhecidos são tolerados (evolução compatível)."""
+    if not isinstance(page_map, dict):
+        return "o mapa não é um objeto"
+    missing = [k for k in _PAGE_MAP_KEYS if k not in page_map]
+    if missing:
+        return "campos obrigatórios ausentes"
+    if not _is_int(page_map["format_version"]) or page_map["format_version"] != PAGE_MAP_FORMAT_VERSION:
+        return "versão de formato não suportada"
+    status = page_map["status"]
+    if status not in ("present", "unavailable"):
+        return "estado do mapa desconhecido"
+    count = page_map["page_count"]
+    entries, unlocated, warnings = page_map["entries"], page_map["unlocated_pages"], page_map["warnings"]
+    if not _is_int(count) or count < 0 or count > _MAX_INT32:
+        return "total de páginas inválido"
+    if not isinstance(entries, list) or not _all_ints(unlocated):
+        return "tipos de entradas ou de páginas não localizadas inválidos"
+    if not isinstance(warnings, list) or not all(isinstance(w, str) for w in warnings):
+        return "avisos inválidos"
+    if (
+        count > MAX_PAGE_MAP_PAGES
+        or len(entries) > MAX_PAGE_MAP_ENTRIES
+        or len(unlocated) > MAX_PAGE_MAP_UNLOCATED
+        or len(warnings) > MAX_PAGE_MAP_WARNINGS
+    ):
+        return "limites de tamanho excedidos"
+    if _is_int(report_pages) and count != report_pages:
+        return "total de páginas diferente do relatório"
+    if status == "unavailable":
+        return None if not entries and not unlocated else "mapa indisponível com conteúdo"
+    if count < 1:
+        return "total de páginas inválido"
+    parsed: list[PageMapEntry] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or any(k not in entry for k in _PAGE_MAP_ENTRY_KEYS):
+            return "entrada malformada"
+        start, end, pages = entry["start"], entry["end"], entry["pages"]
+        if not _is_int(start) or not _is_int(end) or start < 0 or end < start or end > _MAX_INT32 * 4:
+            return "posição de entrada inválida"
+        if not _all_ints(pages):
+            return "páginas de entrada inválidas"
+        if entry["kind"] not in ("content", "empty_page") or entry["source"] not in ("engine", "fallback", "unknown"):
+            return "tipo ou procedência de entrada desconhecidos"
+        parsed.append(PageMapEntry(start, end, list(pages), entry["kind"], entry["source"]))
+    candidate = PageMap("present", count, parsed, list(unlocated), list(warnings))
+    try:
+        _validate_page_map_coverage(candidate, markdown_length if markdown_length is not None else _MAX_INT32 * 4)
+    except PageMapError as exc:
+        return str(exc)
+    return None
+
+
+def fit_page_map(page_map: Any, *, report_pages: Any = None, markdown_length: int | None = None) -> dict:
+    """Devolve o mapa pronto para o evento: o próprio mapa se válido, senão `unavailable` com aviso fixo.
+
+    Estouro de limite numérico => aviso `WARN_LIMITS`; qualquer outra invalidez => `WARN_PAGE_MAP_INVALID`
+    (com o motivo da lista fixa de `check_page_map`). `page_count` só é mantido se for inteiro em 1..2^31-1."""
+    reason = check_page_map(page_map, report_pages=report_pages, markdown_length=markdown_length)
+    if reason is None:
+        return page_map
+    count = page_map.get("page_count") if isinstance(page_map, dict) else None
+    if reason == "limites de tamanho excedidos":
+        return unavailable_page_map(count, WARN_LIMITS)
+    return unavailable_page_map(count, WARN_PAGE_MAP_INVALID.format(reason=reason))
 
 
 def validate_event(event: Any) -> dict:

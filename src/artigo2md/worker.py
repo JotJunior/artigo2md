@@ -59,8 +59,9 @@ def _child_main(conn) -> None:
         path, engine = msg
         try:
             result = convert(path, engine=engine, progress=lambda m: conn.send(("progress", m)))
+            # `page_map` vai ao lado do `report` (que continua sem ele) para o evento `result` da fila.
             conn.send(("done", {"markdown": result.markdown, "engine": result.engine,
-                                "report": result.report()}))
+                                "report": result.report(), "page_map": result.page_map}))
         except InvalidPdfError as exc:
             conn.send(("invalid_pdf", str(exc)[:800]))
         except Exception as exc:

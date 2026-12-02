@@ -69,7 +69,7 @@ trazem texto próprio em português (`repository.md`, "Hierarquia de exceções"
 | `Job` | `id`, `project_id`, `document_id`, `requested_engine`, `status`, `requested_at`, `started_at`\|null, `finished_at`\|null, `error_summary` str\|null |
 | `Quality` | `score` number, `accepted` bool, `tables_found` int, `tables_expected` int, `chars_per_page` number, `issues` list[str] (`QualityRecord`) |
 | `Attempt` | `id`, `job_id`, `position` int, `engine`, `seconds` number, `quality` `Quality`\|null, `error` str\|null, `created_at` |
-| `Result` | `job_id`, `markdown_path`, `engine`, `quality` `Quality`, `warnings` list[str] (= `quality.issues`, propriedade `Result.warnings`), `created_at` |
+| `Result` | `job_id`, `markdown_path`, `engine`, `quality` `Quality`, `warnings` list[str] (= `quality.issues`, propriedade `Result.warnings`), `created_at`, `page_map` object (`status` `present`\|`unavailable`\|`none`, `warnings` list[str], `map` objeto\|null; feature page-provenance, ver `docs/specs/page-provenance/contracts/http-result.md`) |
 | `HistoryEvent` | `id`, `project_id`, `document_id`\|null, `job_id`\|null, `event_type` str, `occurred_at`, `message` str |
 
 `published_at` (extensão, [store-extensions.md](store-extensions.md)) **não** é exposto.

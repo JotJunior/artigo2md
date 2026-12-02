@@ -362,3 +362,163 @@ def test_docling_real_conversion_does_not_contact_the_hub_when_cached(article_pd
 
     assert "randomized trial" in result.markdown
     assert lookups == []
+
+
+# ── page-provenance: sinais de página dos adaptadores (FR-004) ───────────────
+def _page_pdf(path, pages):
+    fpdf = pytest.importorskip("fpdf")
+    pdf = fpdf.FPDF()
+    for lines in pages:
+        pdf.add_page()
+        pdf.set_font("Helvetica", size=11)
+        for line in lines:
+            pdf.cell(0, 6, line, new_x="LMARGIN", new_y="NEXT")
+    pdf.output(str(path))
+    return path
+
+
+def _docling_doc(items):
+    """DoclingDocument montado à mão (sem modelos): `items` = lista de (texto, páginas do prov)."""
+    from docling_core.types.doc import BoundingBox, DocItemLabel, DoclingDocument, ProvenanceItem, Size
+
+    doc = DoclingDocument(name="teste")
+    for number in range(1, 8):
+        doc.add_page(page_no=number, size=Size(width=100, height=100))
+    for text, pages in items:
+        prov = [ProvenanceItem(page_no=p, bbox=BoundingBox(l=0, t=0, r=1, b=1), charspan=(0, len(text))) for p in pages]
+        doc.add_text(label=DocItemLabel.PARAGRAPH, text=text, prov=prov[0])
+        doc.texts[-1].prov = prov
+    return doc
+
+
+def test_docling_signals_keep_markdown_identical_and_give_pages():
+    doc = _docling_doc([("alfa um", [1]), ("beta dois", [1]), ("gama tres", [2]), ("delta", [3])])
+    markdown, pages = engines.docling_markdown_with_pages(doc)
+    assert markdown == doc.export_to_markdown()  # FR-001: o texto do motor não muda
+    assert pages is not None and pages.origin == "docling-prov"
+    assert [p for _, _, p in pages.segments] == [[1], [2], [3]]
+    for (start, end, _), expected in zip(pages.segments, ["alfa um\n\nbeta dois", "gama tres", "delta"]):
+        assert markdown[start:end] == expected
+
+
+def test_docling_item_crossing_pages_links_to_all_of_them():
+    doc = _docling_doc([("antes", [1]), ("paragrafo longo", [2, 2, 3, 3, 4])])
+    markdown, pages = engines.docling_markdown_with_pages(doc)
+    assert [p for _, _, p in pages.segments] == [[1], [2, 3, 4]]
+    start, end, _ = pages.segments[1]
+    assert markdown[start:end] == "paragrafo longo"
+
+
+def test_docling_without_prov_gives_no_signal():
+    doc = _docling_doc([("sem pagina", [1])])
+    doc.texts[0].prov = []
+    markdown, pages = engines.docling_markdown_with_pages(doc)
+    assert markdown == doc.export_to_markdown()
+    assert pages is None
+
+
+def test_docling_planted_sentinel_cannot_split_segments(monkeypatch):
+    doc = _docling_doc([("alfa", [1]), ("beta", [2])])
+    plain = doc.export_to_markdown()
+    # sentinela previsível já presente no texto: o sinal é descartado em vez de aceitar uma divisão forjada
+    monkeypatch.setattr(engines.uuid, "uuid4", lambda: type("U", (), {"hex": "alfa"})())
+    markdown, pages = engines.docling_markdown_with_pages(doc)
+    assert markdown == plain
+    assert pages is None
+
+
+def test_docling_signal_failure_falls_back_to_plain_markdown():
+    class Broken:
+        def export_to_markdown(self, **kwargs):
+            return "texto"
+
+        def iterate_items(self):
+            raise RuntimeError("boom")
+
+    assert engines.docling_markdown_with_pages(Broken()) == ("texto", None)
+
+
+def test_markitdown_formfeed_gives_one_page_per_form_feed(tmp_path):
+    pdf = _page_pdf(tmp_path / "a.pdf", [["pagina um texto"], ["pagina dois texto"], ["pagina tres texto"]])
+    text = "pagina um texto\n\n\fpagina dois texto\n\n\fpagina tres texto"
+    pages = engines.markitdown_page_signals(pdf, text)
+    assert pages is not None and pages.origin == "pdfminer-formfeed"
+    assert [p for _, _, p in pages.segments] == [[1], [2], [3]]
+    assert text[pages.segments[1][0]] == "\f"
+
+
+def test_markitdown_inconsistent_formfeed_count_gives_no_signal(tmp_path):
+    pdf = _page_pdf(tmp_path / "a.pdf", [["um"], ["dois"], ["tres"]])
+    assert engines.markitdown_page_signals(pdf, "um\n\ndois\n\ntres") is None  # caminho sem \f
+    assert engines.markitdown_page_signals(pdf, "um\n\f dois\n\f tres\n\f quatro") is None  # \f demais
+
+
+def test_markitdown_blank_page_is_reported_as_empty_segment(tmp_path):
+    pdf = _page_pdf(tmp_path / "a.pdf", [["um texto"], [], ["tres texto"]])
+    text = "um texto\n\n\f\n\n\ftres texto"
+    pages = engines.markitdown_page_signals(pdf, text)
+    assert [p for _, _, p in pages.segments] == [[1], [2], [3]]
+    assert pages.segments[1][0] == pages.segments[1][1]  # página sem conteúdo
+
+
+def test_markitdown_end_to_end_signal_matches_page_count(tmp_path):
+    pdf = _page_pdf(tmp_path / "a.pdf", [["pagina um"], ["pagina dois"]])
+    out = engines.run_markitdown(pdf)
+    assert out.pages is not None  # caminho de prosa do pdfminer (`\f` por página)
+    assert [p for _, _, p in out.pages.segments] == [[1], [2]]
+
+
+class _FakeMupdf:
+    def __init__(self, chunks, plain):
+        self._chunks, self._plain = chunks, plain
+
+    def to_markdown(self, path, page_chunks=False):
+        return self._chunks if page_chunks else self._plain
+
+
+def test_pymupdf_chunks_give_exact_pages_when_join_equals_markdown():
+    chunks = [
+        {"text": "pagina um\n\n", "metadata": {"page_number": 1}},
+        {"text": "", "metadata": {"page_number": 2}},
+        {"text": "pagina tres\n\n", "metadata": {"page_number": 3}},
+    ]
+    plain = "".join(c["text"] for c in chunks)
+    pages = engines.pymupdf_page_signals(_FakeMupdf(chunks, plain), "x.pdf", plain)
+    assert pages is not None and pages.origin == "pymupdf-chunks"
+    assert pages.segments == [(0, 11, [1]), (11, 11, [2]), (11, 24, [3])]
+
+
+def test_pymupdf_join_different_from_markdown_gives_no_signal():
+    chunks = [{"text": "a", "metadata": {"page_number": 1}}]
+    assert engines.pymupdf_page_signals(_FakeMupdf(chunks, "outro"), "x.pdf", "outro") is None
+
+
+def test_pymupdf_unexpected_chunk_format_gives_no_signal():
+    assert engines.pymupdf_page_signals(_FakeMupdf([{"texto": "a"}], "a"), "x.pdf", "a") is None
+    assert engines.pymupdf_page_signals(_FakeMupdf("a", "a"), "x.pdf", "a") is None
+
+
+@pytest.mark.skipif(not engines.pymupdf_available(), reason="pymupdf4llm não instalado")
+def test_pymupdf_real_join_equals_markdown_and_pages_match(tmp_path):
+    pdf = _page_pdf(tmp_path / "a.pdf", [["pagina um com texto"], ["pagina dois com texto"], ["pagina tres com texto"]])
+    out = engines.run_pymupdf(pdf)
+    assert out.pages is not None
+    assert [p for _, _, p in out.pages.segments] == [[1], [2], [3]]
+    assert "".join(out.markdown[s:e] for s, e, _ in out.pages.segments) == out.markdown
+
+
+def test_mineru_has_no_page_signal(monkeypatch, tmp_path):
+    monkeypatch.setattr(engines, "mineru_status", lambda: (True, "versão 3.4.5"))
+    monkeypatch.setattr(engines, "release_gpu_memory", lambda: None)
+    monkeypatch.setattr(engines, "_mineru_exe", lambda: "/bin/true")
+
+    def fake_run(cmd, **kwargs):
+        out = Path(cmd[cmd.index("-o") + 1]) / "x" / "a.md"
+        out.parent.mkdir(parents=True)
+        out.write_text("# texto\n", encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(engines.subprocess, "run", fake_run)
+    out = engines.run_mineru(tmp_path / "a.pdf")
+    assert out.markdown == "# texto\n"
+    assert out.pages is None

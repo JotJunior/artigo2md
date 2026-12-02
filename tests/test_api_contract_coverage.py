@@ -204,7 +204,7 @@ def build_samples():
 
 SAMPLES = build_samples()
 # Campos da dataclass que o contrato diz NÃO expor, ou propriedades que ele acrescenta.
-NOT_EXPOSED = {"Job": {"published_at"}}
+NOT_EXPOSED = {"Job": {"published_at"}, "Result": {"page_map_status", "page_map_warnings"}}  # `page_map` os agrega
 EXTRA_PROPERTIES = {"Result": {"warnings"}}
 
 
@@ -247,6 +247,8 @@ def assert_matches_representation(name: str, payload: dict) -> None:
             assert isinstance(value, (int, float)) and not isinstance(value, bool), f"{name}.{field}"
         elif description.startswith("bool"):
             assert isinstance(value, bool), f"{name}.{field}"
+        elif description.startswith("object"):
+            assert isinstance(value, dict), f"{name}.{field}"
         elif description.startswith("list[str]"):
             assert isinstance(value, list) and all(isinstance(item, str) for item in value), f"{name}.{field}"
         elif "`" in description and description.split("`")[1] in representations():

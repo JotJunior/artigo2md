@@ -383,7 +383,8 @@ class Slot:
             self._fail(delivery_tag, body, job.job_id, job.attempt, exc.code, exc.reason, job=job)
             return "done"
         self._publish_event(contract.build_result(
-            job.job_id, job.attempt, str(path), payload["engine"], payload["report"]))
+            job.job_id, job.attempt, str(path), payload["engine"], payload["report"],
+            page_map=payload.get("page_map")))
         self._channel.basic_ack(delivery_tag=delivery_tag)
         return "done"
 

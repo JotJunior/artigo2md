@@ -125,6 +125,36 @@ class Attempt:
     created_at: datetime
 
 
+PAGE_MAP_STATUSES = ("present", "unavailable")
+
+
+@dataclass(frozen=True)
+class PageMapEntryRecord:
+    """Um trecho do mapa de páginas (data-model.md, `PageMapEntry`); offsets em code points do Markdown gravado."""
+
+    start: int
+    end: int
+    pages: tuple[int, ...]
+    kind: str  # "content" | "empty_page"
+    source: str  # "engine" | "fallback" | "unknown"
+
+
+@dataclass(frozen=True)
+class PageMapRecord:
+    """Mapa de páginas de um resultado (feature page-provenance).
+
+    `status = "present"`: `entries`/`unlocated_pages` valem e o mapa é gravado em `job_page_maps`.
+    `status = "unavailable"`: só `warnings` valem (o mapa não foi gerado ou foi descartado).
+    """
+
+    status: str
+    page_count: int = 0
+    entries: tuple[PageMapEntryRecord, ...] = ()
+    unlocated_pages: tuple[int, ...] = ()
+    warnings: tuple[str, ...] = ()
+    format_version: int = 1
+
+
 @dataclass(frozen=True)
 class Result:
     job_id: int
@@ -132,6 +162,10 @@ class Result:
     engine: str
     quality: QualityRecord
     created_at: datetime
+    # `None` = resultado sem mapa de páginas (anterior à feature ou de worker antigo); nunca "mapa vazio".
+    page_map_status: str | None = None
+    page_map_warnings: tuple[str, ...] = ()
+    page_map: PageMapRecord | None = None
 
     @property
     def warnings(self) -> tuple[str, ...]:

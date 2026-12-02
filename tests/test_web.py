@@ -257,3 +257,22 @@ def test_job_fails_clearly_when_converter_process_dies(tmp_path, article_pdf, mo
     monkeypatch.setattr(worker, "_child_main", real_child)
     recovered = _wait(client, _upload(client, article_pdf)["id"])
     assert recovered["status"] == "done"
+
+
+def test_web_markdown_has_page_markers_and_no_map_is_stored(tmp_path, article_pdf):
+    from artigo2md import pagemap
+
+    client = TestClient(create_app(tmp_path / "dados"))
+    created = client.post(
+        "/api/jobs",
+        files=[("files", ("artigo.pdf", article_pdf.read_bytes(), "application/pdf"))],
+        data={"engine": "markitdown"},
+    ).json()
+    job = _wait(client, created[0]["id"])
+    assert job["status"] == "done", job
+
+    text = client.get(f"/api/jobs/{job['id']}/markdown").text
+    assert pagemap.contains_marker_line(text)  # a web legada devolve o Markdown com marcadores
+    assert "page_map" not in job
+    stored = [p.name for p in (tmp_path / "dados").rglob("*") if p.is_file()]
+    assert not any("map" in name for name in stored)

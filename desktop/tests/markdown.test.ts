@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
+// Fonte Python da expressão, lida como texto no teste de paridade (tipos mínimos em tests/node-fs.d.ts).
+import { readFileSync } from "node:fs";
 import {
   classifyImageSrc,
   classifyLink,
   createMarkdown,
   decodeReference,
   KATEX_OPTIONS,
+  MARKER_RE_SOURCE,
   renderMarkdown,
+  stripPageMarkers,
 } from "../src/lib/markdown";
 
 function dom(html: string): HTMLElement {
@@ -179,5 +183,68 @@ describe("imagens (FR-013, FR-016, FR-032)", () => {
     expect(classifyImageSrc("imagens/figura1.png")).toBe("local");
     expect(classifyImageSrc("../../segredo.png")).toBe("local"); // o confinamento é do Rust (FR-032)
     expect(classifyImageSrc("imagens/f%C3%ADgura.png")).toBe("local");
+  });
+});
+
+describe("marcadores de página (FR-016, contracts/page-markers.md)", () => {
+  const VALID = [
+    "<!-- artigo2md:page=1 -->",
+    "<!-- artigo2md:page=42 -->",
+    "<!-- artigo2md:page=unknown -->",
+    "<!-- artigo2md:pages=2-5 -->",
+  ];
+  const INVALID = [
+    "<!-- artigo2md:page=0 -->",
+    "<!-- artigo2md:page=01 -->",
+    "<!-- artigo2md:page=-1 -->",
+    "<!-- artigo2md:page= -->",
+    "<!-- artigo2md:pages=2 -->",
+    "<!-- artigo2md:pages=0-3 -->",
+    "<!-- artigo2md:pages=2-unknown -->",
+    "<!--artigo2md:page=1 -->",
+    "<!-- artigo2md:page=1  -->",
+    " <!-- artigo2md:page=1 -->",
+    "<!-- artigo2md:page=1 --> texto",
+    "<!-- artigo2md:page=UNKNOWN -->",
+    "<!-- artigo2md:page=١ -->",
+    "<!-- outro:page=1 -->",
+  ];
+
+  it("a expressão espelha exatamente MARKER_RE_SOURCE de pagemap.py (paridade)", () => {
+    // O Vitest roda com a pasta `desktop/` como diretório de trabalho (`npm test`).
+    const python = readFileSync("../src/artigo2md/pagemap.py", "utf8");
+    const block = /MARKER_RE_SOURCE = \(\s*([\s\S]*?)\n\)/.exec(python);
+    expect(block).not.toBeNull();
+    const literals = [...block![1]!.matchAll(/r"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+    expect(literals.join("")).toBe(MARKER_RE_SOURCE);
+  });
+
+  it("casos válidos e inválidos (mesma lista dos testes Python) se comportam como no Python", () => {
+    for (const line of VALID) expect(stripPageMarkers(`a\n${line}\nb`)).toBe("a\nb");
+    for (const line of INVALID) expect(stripPageMarkers(`a\n${line}\nb`)).toBe(`a\n${line}\nb`);
+  });
+
+  it("remove a linha de marcador junto do \\n e preserva o resto byte a byte", () => {
+    const md = "<!-- artigo2md:page=1 -->\n# Título\n\ntexto\n<!-- artigo2md:pages=2-3 -->\nmais\n";
+    expect(stripPageMarkers(md)).toBe("# Título\n\ntexto\nmais\n");
+    expect(stripPageMarkers("sem marcador\n")).toBe("sem marcador\n");
+  });
+
+  it("variantes com \\r e espaço não separável permanecem (quase-acertos visíveis)", () => {
+    const crlf = "a\r\n<!-- artigo2md:page=1 -->\r\nb";
+    expect(stripPageMarkers(crlf)).toBe(crlf);
+    const nbsp = "a\n<!-- artigo2md:page=1 -->\u00a0\nb";
+    expect(stripPageMarkers(nbsp)).toBe(nbsp);
+    const nbspInside = "a\n<!--\u00a0artigo2md:page=1 -->\nb";
+    expect(stripPageMarkers(nbspInside)).toBe(nbspInside);
+  });
+
+  it("renderMarkdown não exibe o marcador, mas mantém quase-acertos como texto", () => {
+    const html = renderMarkdown("<!-- artigo2md:page=1 -->\n\nolá\n\n<!-- artigo2md:page=0 -->\n");
+    expect(html).not.toContain("page=1");
+    expect(html).toContain("olá");
+    expect(html).toContain("page=0"); // html:false -> aparece como texto escapado
+    expect(html).toContain("&lt;!--");
+    expect(createMarkdown().options.html).toBe(false);
   });
 });

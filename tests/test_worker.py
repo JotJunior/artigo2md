@@ -237,3 +237,36 @@ def test_child_that_ignores_sigint_is_still_stopped_by_shutdown_and_kill(make_wo
     child = w._proc
     w.kill()
     assert not child.is_alive()
+
+
+# ── page-provenance 4.2.1: o filho envia `page_map` ao lado do `report` ─────────────────────────────────
+class _Pipe:
+    def __init__(self, messages):
+        self.inbox = list(messages)
+        self.sent = []
+
+    def recv(self):
+        return self.inbox.pop(0)
+
+    def send(self, message):
+        self.sent.append(message)
+
+
+def test_child_sends_page_map_next_to_the_report(monkeypatch):
+    from types import SimpleNamespace
+
+    from artigo2md import router
+
+    page_map = {"format_version": 1, "status": "unavailable", "page_count": 2, "entries": [],
+                "unlocated_pages": [], "warnings": ["aviso"]}
+    result = SimpleNamespace(markdown="# t", engine="docling", page_map=page_map,
+                             report=lambda: {"engine": "docling"})
+    monkeypatch.setattr(router, "convert", lambda path, engine, progress: result)
+    monkeypatch.setattr(signal, "signal", lambda *a, **k: None)  # não ignorar o SIGINT do processo de teste
+    pipe = _Pipe([("/x/a.pdf", "auto"), None])
+    worker_mod._child_main(pipe)
+    kind, payload = pipe.sent[-1]
+    assert kind == "done"
+    assert payload["page_map"] == page_map
+    assert payload["report"] == {"engine": "docling"} and "page_map" not in payload["report"]
+    assert payload["markdown"] == "# t"
