@@ -33,9 +33,11 @@ class ErrorSpec:
     message: str  # mensagem padrão, em português
 
 
-# Tabela "Corpo de erro" de contracts/http-api.md (código -> status e mensagem padrão).
+# Tabela "Corpo de erro" de contracts/http-api.md (código -> status e mensagem padrão). Os códigos do assistente
+# (`ASSISTANT_ERROR_CODES`) vêm de docs/specs/llm-providers/contracts/assistant-http.md.
 ERRORS: dict[str, ErrorSpec] = {
     "invalid_request": ErrorSpec(400, "A requisição é inválida."),
+    "app_token_invalid": ErrorSpec(401, "O pedido não veio do app do artigo2md."),
     "origin_not_allowed": ErrorSpec(403, "Origem não autorizada para acessar esta API."),
     "path_not_allowed": ErrorSpec(403, "O caminho informado está fora da pasta de dados permitida."),
     "not_found": ErrorSpec(404, "Recurso não encontrado."),
@@ -47,6 +49,9 @@ ERRORS: dict[str, ErrorSpec] = {
     "payload_too_large": ErrorSpec(413, "O conteúdo enviado ou solicitado excede o limite permitido."),
     "unsupported_media_type": ErrorSpec(415, "O corpo da requisição precisa ser enviado como application/json."),
     "validation_failed": ErrorSpec(422, "Algum valor está fora do domínio aceito."),
+    "credential_invalid": ErrorSpec(
+        422, "A chave informada é inválida: ela não pode ficar vazia, passar de 512 bytes nem ter caracteres de controle."
+    ),
     "too_many_streams": ErrorSpec(503, "Há conexões de acompanhamento demais abertas; feche alguma e tente de novo."),
     "database_unavailable": ErrorSpec(
         503, "O banco de dados não está disponível ou não foi migrado. Suba a stack com: sh stack/up.sh"
@@ -62,8 +67,13 @@ ERRORS: dict[str, ErrorSpec] = {
     "data_dir_unavailable": ErrorSpec(
         503, "A pasta de dados não está configurada ou é inválida. Confira ARTIGO2MD_DATA_DIR em stack/.env."
     ),
+    "assistant_not_configured": ErrorSpec(
+        503, "O assistente não está configurado nesta API. Suba a stack com o app, que gera o token: sh stack/up.sh"
+    ),
     "internal_error": ErrorSpec(500, "Erro interno da API. Tente de novo; se persistir, consulte o log."),
 }
+
+ASSISTANT_ERROR_CODES = frozenset({"app_token_invalid", "assistant_not_configured", "credential_invalid"})
 
 # Fora da tabela do contrato: método HTTP não permitido numa rota existente (resposta padrão do Starlette).
 METHOD_NOT_ALLOWED = "method_not_allowed"

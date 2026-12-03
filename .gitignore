@@ -16,3 +16,7 @@ desktop/node_modules/
 desktop/src-tauri/target/
 desktop/dist/
 desktop/src-tauri/gen/
+
+# Ferramental de execução do Claude Code (cstk): logs com chaves e tokens fictícios de teste e estado das features.
+.claude/enforcement-log.jsonl
+.claude/feature-00c-state/

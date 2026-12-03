@@ -21,6 +21,7 @@ use crate::stack::env_file::{
 use crate::stack::instance_lock::InstanceGate;
 use crate::stack::locate::{Located, Locator, Retry};
 use crate::stack::repo;
+use crate::stack::secret::Secret;
 use crate::stack::stack_settings::{GuideProgress, StackSettings, StackSettingsStore};
 
 /// Estado da feature de infraestrutura, gerenciado pelo Tauri ao lado do `AppState`.
@@ -132,6 +133,68 @@ fn ports_of(env: &EnvFile) -> AppResult<Ports> {
     })
 }
 
+/// Porta da API e token do app (`ARTIGO2MD_API_APP_TOKEN`) lidos do `stack/.env` (llm-providers). Sem `.env`
+/// a porta é a padrão e não há token; token ausente ou vazio também é `None` (assistente desligado).
+pub fn api_port_and_token(ctx: &StackContext) -> AppResult<(u16, Option<Secret>)> {
+    let settings = ctx.settings.load().settings;
+    let Some(env) = read_env(&settings)? else {
+        return Ok((env_file::DEFAULT_API_PORT, None));
+    };
+    let port = ports_of(&env)?.api;
+    let token = env
+        .secret(env_file::KEY_API_APP_TOKEN)
+        .filter(|t| !t.is_empty())
+        .cloned();
+    Ok((port, token))
+}
+
+/// Porta do Ollama no Mac (llm-providers, dec-047), lida de `ARTIGO2MD_OLLAMA_PORT` em `stack/.env`. Sem
+/// repositório, sem `.env` ou com a chave ausente ou vazia vale a padrão (11434); valor inválido é erro
+/// (`invalidParams`, como as outras portas do `.env`) em vez de cair em silêncio numa porta que o usuário não escolheu.
+pub fn ollama_port(ctx: &StackContext) -> AppResult<u16> {
+    let settings = ctx.settings.load().settings;
+    let Some(env) = read_env(&settings)? else {
+        return Ok(env_file::DEFAULT_OLLAMA_PORT);
+    };
+    env.ollama_port()
+        .ok_or_else(|| EnvIssue::BadPort(env_file::KEY_OLLAMA_PORT.to_string()).into_error())
+}
+
+/// Existe `stack/.env` para gravar a porta do Ollama? Sem ele a porta fica no padrão e não é editável.
+pub fn ollama_port_editable(ctx: &StackContext) -> bool {
+    let settings = ctx.settings.load().settings;
+    matches!(read_env(&settings), Ok(Some(_)))
+}
+
+/// Grava a porta do Ollama (só a porta; inteiro de 1 a 65535) no `stack/.env`, reescrevendo só a linha
+/// dela. Recusa fora da faixa (`invalidParams`), sem `.env` (`invalidStackSettings`) e durante operação
+/// em andamento. A API só lê o valor ao iniciar: a interface avisa para reiniciar a infraestrutura.
+pub fn save_ollama_port(ctx: &StackContext, port: i64) -> AppResult<u16> {
+    let port = u16::try_from(port)
+        .ok()
+        .filter(|p| *p >= 1)
+        .ok_or_else(|| AppError::new(ErrorCode::InvalidParams, "porta do Ollama fora de 1 a 65535"))?;
+    ctx.gate.ensure_idle()?;
+    let settings = ctx.settings.load().settings;
+    let Some(env) = read_env(&settings)? else {
+        return Err(invalid_settings(
+            "stack/.env ainda não existe: a porta do Ollama não tem onde ser gravada",
+        ));
+    };
+    if env.ollama_port() != Some(port) {
+        let repo = repo_path_of(&settings)
+            .ok_or_else(|| invalid_settings("repositório não indicado"))?;
+        env_file::edit(
+            &env_file::env_path(&repo),
+            &EnvEdits {
+                ollama_port: Some(port),
+                ..EnvEdits::default()
+            },
+        )?;
+    }
+    ollama_port(ctx)
+}
+
 /// `get_stack_settings`: as configurações e as portas lidas do `.env`. O `.env` é a fonte da
 /// pasta de dados depois de existir: o espelho `dataDir` é atualizado a partir dele.
 pub fn get_stack_settings(ctx: &StackContext) -> AppResult<StackSettingsResponse> {
@@ -182,7 +245,7 @@ pub fn save_stack_settings(
                     rabbitmq_port: (current.rabbitmq != new_ports.rabbitmq)
                         .then_some(new_ports.rabbitmq),
                     api_port: (current.api != new_ports.api).then_some(new_ports.api),
-                    data_dir: None,
+                    ..EnvEdits::default()
                 };
                 let repo = repo_path_of(&incoming)
                     .ok_or_else(|| invalid_settings("repositório não indicado"))?;
@@ -331,6 +394,84 @@ mod tests {
 
     fn ui_settings(f: &Fx) -> Value {
         serde_json::to_value(f.ctx.settings.load().settings).unwrap()
+    }
+
+    #[test]
+    fn the_ollama_port_defaults_without_repo_env_or_key_and_reads_the_configured_one() {
+        let f = fixture();
+        assert_eq!(ollama_port(&f.ctx).unwrap(), 11434);
+        assert!(!ollama_port_editable(&f.ctx));
+        pick_repo(&f);
+        assert_eq!(ollama_port(&f.ctx).unwrap(), 11434);
+        assert!(!ollama_port_editable(&f.ctx));
+        write_env(&f, &env_text(&f.data));
+        assert_eq!(ollama_port(&f.ctx).unwrap(), 11434);
+        assert!(ollama_port_editable(&f.ctx));
+        write_env(&f, &format!("{}ARTIGO2MD_OLLAMA_PORT=12345\n", env_text(&f.data)));
+        assert_eq!(ollama_port(&f.ctx).unwrap(), 12345);
+        write_env(&f, &format!("{}ARTIGO2MD_OLLAMA_PORT=\n", env_text(&f.data)));
+        assert_eq!(ollama_port(&f.ctx).unwrap(), 11434);
+        write_env(&f, &format!("{}ARTIGO2MD_OLLAMA_PORT=0.0.0.0\n", env_text(&f.data)));
+        assert_eq!(
+            ollama_port(&f.ctx).unwrap_err().code,
+            ErrorCode::InvalidParams
+        );
+    }
+
+    #[test]
+    fn save_ollama_port_persists_only_that_line_and_is_read_back() {
+        let f = fixture();
+        pick_repo(&f);
+        let original = env_text(&f.data);
+        write_env(&f, &original);
+        assert_eq!(save_ollama_port(&f.ctx, 12345).unwrap(), 12345);
+        let after = fs::read_to_string(f.repo.join("stack/.env")).unwrap();
+        assert_eq!(after, format!("{original}ARTIGO2MD_OLLAMA_PORT=12345\n"));
+        assert_eq!(ollama_port(&f.ctx).unwrap(), 12345);
+        // Voltar ao padrão grava a linha com 11434 (explícito; o `up.sh` repassa à API).
+        assert_eq!(save_ollama_port(&f.ctx, 11434).unwrap(), 11434);
+        assert_eq!(
+            fs::read_to_string(f.repo.join("stack/.env")).unwrap(),
+            format!("{original}ARTIGO2MD_OLLAMA_PORT=11434\n")
+        );
+        // As outras portas e as credenciais seguem como estavam.
+        let ports = get_stack_settings(&f.ctx).unwrap().ports.unwrap();
+        assert_eq!((ports.postgres, ports.rabbitmq, ports.api), (5432, 5672, 8778));
+    }
+
+    #[test]
+    fn save_ollama_port_refuses_out_of_range_values_without_touching_the_env() {
+        let f = fixture();
+        pick_repo(&f);
+        let original = env_text(&f.data);
+        write_env(&f, &original);
+        for bad in [0_i64, -1, 65536, 100_000, i64::MAX, i64::MIN] {
+            assert_eq!(
+                save_ollama_port(&f.ctx, bad).unwrap_err().code,
+                ErrorCode::InvalidParams,
+                "{bad}"
+            );
+        }
+        assert_eq!(fs::read_to_string(f.repo.join("stack/.env")).unwrap(), original);
+    }
+
+    #[test]
+    fn save_ollama_port_needs_the_env_and_an_idle_gate() {
+        let f = fixture();
+        pick_repo(&f);
+        // Sem stack/.env: não há onde gravar.
+        assert_eq!(
+            save_ollama_port(&f.ctx, 12345).unwrap_err().code,
+            ErrorCode::InvalidStackSettings
+        );
+        write_env(&f, &env_text(&f.data));
+        let guard = f.ctx.gate.begin(OperationKind::StartStack).unwrap();
+        assert_eq!(
+            save_ollama_port(&f.ctx, 12345).unwrap_err().code,
+            ErrorCode::OperationInProgress
+        );
+        drop(guard);
+        assert_eq!(save_ollama_port(&f.ctx, 12345).unwrap(), 12345);
     }
 
     #[test]

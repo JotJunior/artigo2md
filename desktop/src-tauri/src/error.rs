@@ -51,11 +51,13 @@ pub enum ErrorCode {
     SelectionExpired,
     InvalidName,
     ProjectArchived,
+    // llm-providers (contracts/desktop-assistant.md): chave do assistente no Keychain.
+    KeychainUnavailable,
 }
 
 impl ErrorCode {
     /// Todos os códigos, na ordem de `ERROR_CODES` em `desktop/src/lib/types.ts`.
-    pub const ALL: [ErrorCode; 36] = [
+    pub const ALL: [ErrorCode; 37] = [
         ErrorCode::NoFolderOpen,
         ErrorCode::FolderUnavailable,
         ErrorCode::PermissionDenied,
@@ -92,6 +94,7 @@ impl ErrorCode {
         ErrorCode::SelectionExpired,
         ErrorCode::InvalidName,
         ErrorCode::ProjectArchived,
+        ErrorCode::KeychainUnavailable,
     ];
 
     /// Nome camelCase do código, para o log.
@@ -133,6 +136,7 @@ impl ErrorCode {
             ErrorCode::SelectionExpired => "selectionExpired",
             ErrorCode::InvalidName => "invalidName",
             ErrorCode::ProjectArchived => "projectArchived",
+            ErrorCode::KeychainUnavailable => "keychainUnavailable",
         }
     }
 }

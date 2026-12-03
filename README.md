@@ -307,6 +307,52 @@ Os testes do worker rodam em `uv run pytest` sem Docker (com um canal AMQP falso
 `ARTIGO2MD_STACK=1 uv run pytest tests/test_jobqueue_integration.py` exercita um broker real. O formato das
 mensagens e a topologia estão em `docs/specs/conversion-queue/contracts/`.
 
+## Assistente (camada de LLM)
+
+A camada `artigo2md.llm` (`src/artigo2md/llm/`) é o único ponto por onde o assistente do acervo fala com um modelo
+de linguagem. Ela vive na imagem da API da `stack/` e só é importada pela API: `convert`, `serve`, `doctor` e
+`worker` nunca a carregam. Conversão, OCR, embeddings, índice e busca continuam 100% locais; esta camada é a
+exceção A do princípio I da constitution. Spec e contratos em `docs/specs/llm-providers/`.
+
+**O que sai da máquina e o que não sai.** No modo remoto (Claude Haiku pela API da Anthropic, destino fixo
+`api.anthropic.com`), saem somente a pergunta digitada, o histórico da conversa e os trechos dos documentos
+recuperados do índice local para responder. Não saem o arquivo original dos documentos nem o Markdown completo de
+qualquer documento. O pedido só é feito depois de a pessoa aceitar o aviso (versão do aviso em
+`src/artigo2md/llm/notice.py`); sem aceite ou sem chave a camada recusa antes de abrir qualquer conexão. A tela do
+aviso e a da chave ficam na feature `desktop-chat`; esta feature entrega a camada e os comandos que ela usará.
+
+**Onde a chave vive.** A chave da Anthropic é da própria pessoa. No app ela fica no Keychain do macOS e é entregue
+à API por loopback (`127.0.0.1`) com o token do app; na API ela existe só em memória. Nunca é gravada em arquivo, no
+banco, em log, em argumento de processo nem em variável de ambiente persistida. O token do app
+(`ARTIGO2MD_API_APP_TOKEN`) é gerado pelo `sh stack/up.sh` na primeira subida e vai para o `stack/.env` com
+permissão 0600; não o versione.
+
+**Custo por mensagem.** O custo é calculado a partir do uso que a própria API da Anthropic devolve em cada
+resposta e da tabela de preços `src/artigo2md/llm/pricing.json`, cujas entradas registram a fonte oficial e a data.
+Quando o uso é parcial, o modelo está fora da tabela ou a faixa de serviço não tem preço registrado, o custo sai
+como "desconhecido" ou "indisponível", nunca como um valor estimado. No modo local o custo é zero (`local_zero`).
+
+**Modo local (Ollama).** O Ollama é opcional. O app só verifica se ele está instalado, em execução e com modelos
+(Configurações > Assistente local), mostra os passos oficiais para chegar lá e deixa escolher o modelo local; não
+inicia, não baixa e não instala nada. A API alcança o Ollama do seu Mac em `host.docker.internal`, na porta 11434 (a padrão) ou na que você
+informar no campo "Porta do Ollama" das Configurações (só a porta; o endereço é fixo e não pode ser trocado; a API usa a nova
+porta depois de reiniciar a infraestrutura; a variável `ARTIGO2MD_OLLAMA_PORT` em `stack/.env` guarda o valor). Mantenha o
+Ollama só neste computador (`127.0.0.1`); o projeto não pede nem orienta expô-lo à rede. O diagnóstico consulta só a
+porta configurada: se o Ollama estiver aberto em outra, o app mostra "instalado e parado" e lembra de conferir a porta. Se o
+runtime de containers não alcançar o Ollama, o modo local fica indisponível, com a mensagem em português.
+
+**Variáveis de ambiente.** Ajustes da API (todas opcionais): `ARTIGO2MD_LLM_CONNECT_TIMEOUT_S` (padrão 10),
+`ARTIGO2MD_LLM_READ_TIMEOUT_S` (60), `ARTIGO2MD_LLM_MAX_REQUEST_CHARS` (200000) e `ARTIGO2MD_LLM_MAX_TOKENS_CAP`
+(teto de `max_tokens`: padrão e máximo 16384, a variável só pode baixá-lo; o `max_tokens` padrão do pedido é 4096). Opt-in de testes que exigem recursos reais: `ARTIGO2MD_STACK=1` (stack no ar, inclusive o
+roundtrip das rotas do assistente em `tests/test_api_assistant.py`) e, em `desktop/src-tauri`,
+`ARTIGO2MD_KEYCHAIN=1` (teste do Keychain real, pede acesso ao Keychain). As variáveis `ARTIGO2MD_ANTHROPIC=1` e
+`ARTIGO2MD_OLLAMA=1` descritas em `docs/specs/llm-providers/quickstart.md` (cenário 13) são para a conferência
+manual do operador; nenhum teste automatizado as lê hoje.
+
+**Aviso sobre diagnóstico.** `ARTIGO2MD_LLM_DEBUG=1` liga o logger `artigo2md.llm.debug`, que **grava o conteúdo**
+dos pedidos e das respostas (com a chave sempre mascarada) no log do container, e o runtime de containers guarda
+esse log. Vem desligado; ligue só para investigar um problema e desligue depois.
+
 ## Desenvolvimento
 
 ```bash

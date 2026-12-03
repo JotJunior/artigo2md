@@ -28,13 +28,16 @@ def create_app(
     broker: Any | None = None,
     store_factory: Any | None = None,
     consumer: Any | None = None,
+    llm_probe: Any | None = None,
+    llm_client: Any | None = None,
     background: bool | None = None,
     background_options: dict[str, Any] | None = None,
 ) -> FastAPI:
     """Monta a aplicação. `settings=None` lê o ambiente (nunca levanta: erro de configuração só afeta a área
     correspondente, FR-032). `store`/`broker` injetam o repositório e a publicadora (testes com fakes);
     `store_factory` (`async (settings) -> Store`) substitui a abertura real do banco, ainda sob demanda; `consumer`
-    injeta a consumidora de eventos (só o estado em memória dela é exposto em `GET /v1/status`).
+    injeta a consumidora de eventos (só o estado em memória dela é exposto em `GET /v1/status`); `llm_probe` e
+    `llm_client` injetam a sonda do Ollama e o cliente HTTP da camada de LLM (testes do assistente, sem rede).
 
     `background` liga os serviços de fundo no `lifespan` (publicadora, consumidora, migração/reconexão do banco e
     republicação de jobs, `api/background.py`). `None` = liga só quando NADA foi injetado (execução real, `app`); os
@@ -46,9 +49,12 @@ def create_app(
     from .settings import ApiSettings
 
     effective = settings if settings is not None else ApiSettings.from_env()
-    services = Services(effective, store=store, broker=broker, store_factory=store_factory, consumer=consumer)
+    services = Services(
+        effective, store=store, broker=broker, store_factory=store_factory, consumer=consumer, llm_probe=llm_probe,
+        llm_client=llm_client,
+    )
     if background is None:
-        background = all(item is None for item in (store, broker, store_factory, consumer))
+        background = all(item is None for item in (store, broker, store_factory, consumer, llm_probe, llm_client))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

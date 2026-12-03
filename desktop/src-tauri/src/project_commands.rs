@@ -164,7 +164,10 @@ pub async fn check_api(
         Ok(cfg) => cfg.api_port,
         Err(e) => return state.logged(Err(e)),
     };
-    Ok(check_api_with(&ApiClient::new(port), port).await)
+    let status = check_api_with(&ApiClient::new(port), port).await;
+    // llm-providers: com a API no ar, confere a chave do Keychain contra a memória da API a cada /health ok e só entrega se divergir.
+    crate::assistant::commands::after_health_check(&state, &stack, status.reachable).await;
+    Ok(status)
 }
 
 #[tauri::command]
@@ -592,6 +595,72 @@ mod tests {
         );
     }
 
+    const FORBIDDEN_COMMAND_WORDS: [&str; 9] = [
+        "delete",
+        "remove",
+        "cancel",
+        "retry",
+        "reprocess",
+        "engine",
+        "history",
+        "events",
+        "stream",
+    ];
+
+    /// Texto do registro que o guarda confere: sem `cancel_operation` e sem as linhas da área de processamento;
+    /// só a linha cujo comando é exatamente `assistant_key_remove` sai da conferência.
+    fn guard_registry(handlers: &str) -> String {
+        handlers
+            .replace("cancel_operation", "")
+            .lines()
+            .filter(|line| !line.contains("processing_commands::"))
+            .map(|line| {
+                // Exceção por nome EXATO do comando (o token inteiro da linha), nunca por trecho do nome.
+                let exact = line
+                    .trim()
+                    .strip_prefix("assistant::commands::")
+                    .map(|name| name.trim_end_matches(','));
+                if exact == Some("assistant_key_remove") {
+                    String::new()
+                } else {
+                    line.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn forbidden_words_in(registered: &str) -> Vec<&'static str> {
+        FORBIDDEN_COMMAND_WORDS
+            .into_iter()
+            .filter(|word| registered.contains(word))
+            .collect()
+    }
+
+    #[test]
+    fn the_command_guard_exempts_only_the_literal_assistant_key_remove() {
+        let guarded = |text: &str| forbidden_words_in(&guard_registry(text));
+        // a exceção declarada (dec-038) passa
+        assert!(guarded("assistant::commands::assistant_key_remove,").is_empty());
+        // os demais comandos do assistente seguem sujeitos a todas as palavras proibidas
+        assert_eq!(guarded("assistant::commands::assistant_key_delete,"), ["delete"]);
+        assert_eq!(guarded("assistant::commands::assistant_settings_remove,"), ["remove"]);
+        assert_eq!(guarded("assistant::commands::assistant_cancel,"), ["cancel"]);
+        assert_eq!(guarded("assistant::commands::assistant_retry,"), ["retry"]);
+        assert_eq!(guarded("assistant::commands::assistant_reprocess,"), ["reprocess"]);
+        assert_eq!(guarded("assistant::commands::assistant_engine_set,"), ["engine"]);
+        assert_eq!(guarded("assistant::commands::assistant_history,"), ["history"]);
+        assert_eq!(guarded("assistant::commands::assistant_events,"), ["events"]);
+        assert_eq!(guarded("assistant::commands::assistant_stream,"), ["stream"]);
+        // a isenção não se estende a um nome parecido nem a outra palavra no mesmo comando
+        assert_eq!(guarded("assistant::commands::assistant_key_remove_all,"), ["remove"]);
+        assert_eq!(guarded("assistant::commands::assistant_key_remove,\nassistant::commands::assistant_key_delete,"), ["delete"]);
+        // fora do assistente, `assistant_key_remove` não tem isenção
+        assert_eq!(guarded("commands::assistant_key_remove,"), ["remove"]);
+        // a área de processamento continua isenta por linha
+        assert!(guarded("processing_commands::retry_job,").is_empty());
+    }
+
     #[test]
     fn commands_exist_only_for_the_allowed_operations() {
         // FR-020 e FR-035: nenhum comando de exclusão, cancelamento de job, nova tentativa, escolha de
@@ -602,29 +671,16 @@ mod tests {
         let start = lib.find("generate_handler![").unwrap();
         let end = start + lib[start..].find("])").unwrap();
         // Os comandos da área de processamento (desktop-processing) são o escopo de outra feature e têm a própria
-        // lista fechada em `processing_commands`; a proibição vale para todo o resto do registro.
-        let registered = lib[start..end]
-            .replace("cancel_operation", "")
-            .lines()
-            .filter(|line| !line.contains("processing_commands::"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        for forbidden in [
-            "delete",
-            "remove",
-            "cancel",
-            "retry",
-            "reprocess",
-            "engine",
-            "history",
-            "events",
-            "stream",
-        ] {
-            assert!(
-                !registered.contains(forbidden),
-                "comando proibido registrado: {forbidden}"
-            );
-        }
+        // lista fechada em `processing_commands`. Os do assistente (llm-providers) têm a lista fechada em
+        // `assistant::commands` (teste `registered_assistant_commands_are_exactly_the_contract_list`) e valem as
+        // mesmas palavras proibidas, com UMA exceção: o literal `assistant_key_remove` (dec-038), que apaga a chave
+        // do Keychain (FR-004) e nunca dado de projeto, isento só da palavra `remove`.
+        let registered = guard_registry(&lib[start..end]);
+        assert!(
+            forbidden_words_in(&registered).is_empty(),
+            "comando proibido registrado: {:?}",
+            forbidden_words_in(&registered)
+        );
         for required in [
             "check_api",
             "list_projects",

@@ -242,3 +242,90 @@ mod tests {
         );
     }
 }
+
+// ---- Rotas `/v1/assistant` (llm-providers; contracts/assistant-http.md) ----
+//
+// Campos que a API sempre envia, inclusive os que aceitam `null`, são obrigatórios aqui: campo ausente é
+// corpo inesperado (erro), nunca um valor assumido (Constitution VI). A chave nunca aparece em resposta.
+
+fn required<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer)
+}
+
+/// `PUT`/`DELETE`/`GET /v1/assistant/credential`: presença e 4 últimos caracteres, nunca a chave.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CredentialStatus {
+    pub present: bool,
+    #[serde(deserialize_with = "required")]
+    pub suffix: Option<String>,
+    #[serde(deserialize_with = "required")]
+    pub delivered_at: Option<String>,
+}
+
+/// `GET /v1/assistant/notice` e resposta de `PUT /v1/assistant/notice-acceptance`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct NoticeInfo {
+    pub version: i64,
+    pub leaves_machine: Vec<String>,
+    pub stays_local: Vec<String>,
+    pub accepted: bool,
+    #[serde(deserialize_with = "required")]
+    pub accepted_at: Option<String>,
+}
+
+/// `GET`/`PUT /v1/assistant/settings`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct AssistantSettings {
+    pub provider: String,
+    pub remote_model: String,
+    #[serde(deserialize_with = "required")]
+    pub local_model: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RemoteAvailability {
+    pub credential_present: bool,
+    pub notice_accepted: bool,
+}
+
+/// `local.*` é `null` quando a sonda não rodou (provedor remoto escolhido).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct LocalAvailability {
+    #[serde(deserialize_with = "required")]
+    pub reachable: Option<bool>,
+    #[serde(deserialize_with = "required")]
+    pub model_present: Option<bool>,
+}
+
+/// `GET /v1/assistant/availability`; `state` é `ready` ou `unavailable` e `missing` traz os códigos de
+/// `data-model.md` (por exemplo `credential_not_delivered`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Availability {
+    pub provider: String,
+    pub state: String,
+    pub missing: Vec<String>,
+    pub message: String,
+    pub remote: RemoteAvailability,
+    pub local: LocalAvailability,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ContainerModel {
+    pub name: String,
+    pub tools: String,
+    pub streaming: String,
+}
+
+/// `GET /v1/assistant/local-provider`: sonda feita de dentro do container.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct LocalProviderProbe {
+    pub reachable: bool,
+    #[serde(deserialize_with = "required")]
+    pub version: Option<String>,
+    pub models: Vec<ContainerModel>,
+    pub checked_at: String,
+}

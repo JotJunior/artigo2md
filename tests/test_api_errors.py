@@ -18,6 +18,7 @@ from artigo2md.store import errors as se
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "docs" / "specs" / "project-api" / "contracts" / "http-api.md"
+ASSISTANT_CONTRACT = ROOT / "docs" / "specs" / "llm-providers" / "contracts" / "assistant-http.md"
 REPOSITORY = ROOT / "src" / "artigo2md" / "store" / "repository.py"
 
 SECRET = "senha-super-secreta-123"
@@ -66,8 +67,26 @@ def contract_rows() -> dict[str, int]:
     return {code: int(status) for status, code in re.findall(r"^\| (\d{3}) \| `([a-z_]+)` \|", section, re.M)}
 
 
+def assistant_contract_rows() -> dict[str, int]:
+    """Códigos novos do assistente, no formato "`codigo` (status)" do contrato assistant-http.md."""
+    text = ASSISTANT_CONTRACT.read_text(encoding="utf-8")
+    section = text.split("Códigos de erro novos em", 1)[1].split("## `PUT /v1/assistant/credential`", 1)[0]
+    return {code: int(status) for code, status in re.findall(r"`([a-z_]+)` \((\d{3})[,)]", section)}
+
+
 def test_error_table_equals_the_contract_table():
-    assert {code: spec.status for code, spec in ERRORS.items()} == contract_rows()
+    base = {code: spec.status for code, spec in ERRORS.items() if code not in errors.ASSISTANT_ERROR_CODES}
+    assert base == contract_rows()
+
+
+def test_assistant_codes_equal_the_assistant_contract():
+    """llm-providers 4.2.2: `app_token_invalid` (401), `assistant_not_configured` (503), `credential_invalid` (422)."""
+    expected = {"app_token_invalid": 401, "assistant_not_configured": 503, "credential_invalid": 422}
+    assert errors.ASSISTANT_ERROR_CODES == frozenset(expected)
+    assert {code: ERRORS[code].status for code in expected} == expected
+    documented = assistant_contract_rows()
+    assert {code: documented[code] for code in expected} == expected
+    assert ERRORS["app_token_invalid"].message == "O pedido não veio do app do artigo2md."
 
 
 def test_data_dir_permission_denied_is_in_the_table():

@@ -419,3 +419,97 @@ def test_license_registry_covers_every_compose_image_and_api_dependency():
     for name, version in registered.items():
         if name in by_name:
             assert version in {p["version"] for p in by_name[name]}, f"{name} {version} fora do uv.lock"
+
+
+# ── token do app (feature llm-providers, tarefa 4.6.4) ───────────────────────────
+def test_api_service_receives_the_app_token_variable_without_extra_hosts_or_a_public_port(compose):
+    api = compose["services"]["api"]
+    assert api["environment"]["ARTIGO2MD_API_APP_TOKEN"] == "${ARTIGO2MD_API_APP_TOKEN:-}"  # vazio = assistente desligado
+    assert "extra_hosts" not in api  # research D7: nenhum acesso do container ao host além da rede da stack
+    assert api["ports"] == ["127.0.0.1:${ARTIGO2MD_API_PORT:?defina ARTIGO2MD_API_PORT em stack/.env}:8000"]
+    for name in ("postgres", "rabbitmq"):
+        assert "ARTIGO2MD_API_APP_TOKEN" not in str(compose["services"][name].get("environment", {}))
+
+
+def test_env_example_documents_the_app_token_without_a_value():
+    text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    assert "# ARTIGO2MD_API_APP_TOKEN=\n" in text  # comentada e sem valor
+    assert "ARTIGO2MD_API_APP_TOKEN" not in _env_pairs()  # o up.sh o gera; não é parâmetro obrigatório
+    for fragment in ("up.sh", "0600", "16 ou mais caracteres", "assistente", "Nunca versione"):
+        assert fragment in text, fragment
+
+
+def test_no_versioned_file_carries_a_value_for_the_app_token():
+    import subprocess
+
+    listed = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True
+    )
+    if listed.returncode != 0:
+        pytest.skip("git indisponível")
+    pattern = re.compile(r"ARTIGO2MD_API_APP_TOKEN\s*[=:]\s*[\"']?[A-Za-z0-9_\-]{8,}")
+    offenders = []
+    for name in listed.stdout.splitlines():
+        path = ROOT / name
+        if not path.is_file() or path.suffix in {".png", ".icns", ".ico", ".lock", ".pdf", ".zip", ".dmg"}:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        if pattern.search(text):
+            offenders.append(name)
+    assert offenders == [], f"valor do token em arquivo versionável: {offenders}"
+
+
+# ── limites e diagnóstico do LLM (feature llm-providers, tarefas 8.1.1 e 8.2.1) ────────────────────────────────
+LLM_API_VARIABLES = (
+    "ARTIGO2MD_LLM_CONNECT_TIMEOUT_S",
+    "ARTIGO2MD_LLM_READ_TIMEOUT_S",
+    "ARTIGO2MD_LLM_MAX_REQUEST_CHARS",
+    "ARTIGO2MD_LLM_MAX_TOKENS_CAP",
+    "ARTIGO2MD_LLM_DEBUG",
+)
+
+
+def test_api_service_forwards_the_llm_limit_and_debug_variables_with_an_empty_default(compose):
+    env = compose["services"]["api"]["environment"]
+    for name in LLM_API_VARIABLES:
+        assert env[name] == "${" + name + ":-}", name  # vazio = padrão da API; nenhum valor fixo novo
+    for service in ("postgres", "rabbitmq"):
+        assert "ARTIGO2MD_LLM" not in str(compose["services"][service].get("environment", {}))
+
+
+def test_every_llm_variable_the_api_reads_is_forwarded_by_compose(compose):
+    from artigo2md.api import settings as api_settings
+
+    read_by_api = {v for k, v in vars(api_settings).items() if k.startswith("LLM_") and k.endswith("_VAR")}
+    assert read_by_api == set(LLM_API_VARIABLES)
+    assert read_by_api <= set(compose["services"]["api"]["environment"])
+
+
+def test_env_example_documents_the_llm_variables_commented_out_with_no_value():
+    text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    for name in LLM_API_VARIABLES:
+        assert f"# {name}=\n" in text, name
+        assert name not in _env_pairs(), name  # desligadas/padrão por omissão
+    assert "log do" in text and "container" in text  # o aviso do diagnóstico
+
+
+# ── porta do Ollama (feature llm-providers, tarefa 8.4.1, dec-047) ───────────────────────────────────────────────
+def test_api_service_forwards_only_the_ollama_port_with_an_empty_default(compose):
+    env = compose["services"]["api"]["environment"]
+    assert env["ARTIGO2MD_OLLAMA_PORT"] == "${ARTIGO2MD_OLLAMA_PORT:-}"  # vazio = 11434 (padrão da API)
+    from artigo2md.api import settings as api_settings
+
+    assert api_settings.OLLAMA_PORT_VAR == "ARTIGO2MD_OLLAMA_PORT"
+    # Só a porta chega ao container: não existe variável de host do Ollama nem `extra_hosts` (research D7).
+    assert not [k for k in env if "OLLAMA" in k and k != "ARTIGO2MD_OLLAMA_PORT"]
+    assert "extra_hosts" not in compose["services"]["api"]
+
+
+def test_env_example_documents_the_ollama_port_commented_out_and_says_the_host_is_fixed():
+    text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    assert "# ARTIGO2MD_OLLAMA_PORT=\n" in text
+    assert "ARTIGO2MD_OLLAMA_PORT" not in _env_pairs()  # padrão por omissão
+    assert "host.docker.internal" in text and "11434" in text

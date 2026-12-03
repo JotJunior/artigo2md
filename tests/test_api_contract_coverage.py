@@ -34,6 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS = ROOT / "docs" / "specs" / "project-api" / "contracts"
 HTTP_API = CONTRACTS / "http-api.md"
 LIVE_EVENTS = CONTRACTS / "live-events.md"
+# Rotas do assistente (feature llm-providers, tarefa 4.5.4): o contrato próprio entra na mesma comparação.
+ASSISTANT_HTTP = ROOT / "docs" / "specs" / "llm-providers" / "contracts" / "assistant-http.md"
 
 METHODS = ("GET", "POST", "PATCH", "PUT", "DELETE")
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
@@ -41,6 +43,9 @@ NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
 # Linha de tabela cuja primeira coluna é "MÉTODO /rota" (com ou sem acento grave e com ou sem querystring).
 ROUTE_ROW = re.compile(r"^\|\s*`?(" + "|".join(METHODS) + r")\s+(/[^\s`|?]*)(?:\?[^\s`|]*)?`?")
 HEADING_ROUTE = re.compile(r"^##\s+(" + "|".join(METHODS) + r")\s+(/\S+)\s*$")
+# Título do contrato do assistente: um ou mais "`MÉTODO /rota`" (ex.: "## `GET /v1/assistant/settings` e `PUT ...`").
+ASSISTANT_HEADING = re.compile(r"^##\s")
+ASSISTANT_ROUTE = re.compile(r"`(" + "|".join(METHODS) + r")\s+(/v1/[^\s`]+)`")
 
 
 def bare_settings() -> ApiSettings:
@@ -57,6 +62,9 @@ def documented_routes() -> set[tuple[str, str]]:
         match = HEADING_ROUTE.match(line)
         if match:
             found.add((match.group(1), match.group(2)))
+    for line in ASSISTANT_HTTP.read_text(encoding="utf-8").splitlines():
+        if ASSISTANT_HEADING.match(line):
+            found.update((m.group(1), m.group(2)) for m in ASSISTANT_ROUTE.finditer(line))
     return found
 
 
@@ -80,6 +88,13 @@ def test_the_parser_finds_the_documented_routes():
     assert ("GET", "/v1/status") in documented
     assert ("GET", "/v1/projects/{project_id}/export") in documented
     assert len(documented) >= 25
+    assert {
+        ("PUT", "/v1/assistant/credential"), ("DELETE", "/v1/assistant/credential"),
+        ("GET", "/v1/assistant/credential"), ("GET", "/v1/assistant/notice"),
+        ("PUT", "/v1/assistant/notice-acceptance"), ("GET", "/v1/assistant/settings"),
+        ("PUT", "/v1/assistant/settings"), ("GET", "/v1/assistant/availability"),
+        ("GET", "/v1/assistant/local-provider"),
+    } <= documented
 
 
 def test_registered_routes_are_exactly_the_documented_ones():
@@ -106,7 +121,10 @@ def test_no_route_is_hidden_from_the_schema_used_by_the_comparison():
 
 def test_every_documented_route_is_listed_in_the_status_column_of_the_contract():
     """Cada rota documentada aparece em linha de tabela ou título — sem rota só no texto corrido."""
-    text = HTTP_API.read_text(encoding="utf-8") + LIVE_EVENTS.read_text(encoding="utf-8")
+    text = (
+        HTTP_API.read_text(encoding="utf-8") + LIVE_EVENTS.read_text(encoding="utf-8")
+        + ASSISTANT_HTTP.read_text(encoding="utf-8")
+    )
     for method, path in documented_routes():
         assert f"{method} {path}" in text
 

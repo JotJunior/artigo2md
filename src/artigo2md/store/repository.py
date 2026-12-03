@@ -38,12 +38,16 @@ from .errors import (
     StoreValidationError,
 )
 from .models import (
+    ASSISTANT_PROVIDERS,
+    DEFAULT_ASSISTANT_PROVIDER,
+    DEFAULT_REMOTE_MODEL,
     EVENT_TYPES,
     NOT_PROCESSED,
     REQUESTED_ENGINES,
     SOURCE_KINDS,
     SOURCE_MODES,
     ArchiveOutcome,
+    AssistantSettings,
     Attempt,
     Document,
     DocumentStatus,
@@ -52,6 +56,7 @@ from .models import (
     PAGE_MAP_STATUSES,
     PageMapEntryRecord,
     PageMapRecord,
+    NoticeAcceptance,
     Project,
     QualityRecord,
     Result,
@@ -276,6 +281,25 @@ def _row_to_event(row: Any) -> HistoryEvent:
         id=row["id"], project_id=row["project_id"], document_id=row["document_id"], job_id=row["job_id"],
         event_type=row["event_type"], occurred_at=row["occurred_at"], message=row["message"],
     )
+
+
+def _row_to_assistant_settings(row: Any) -> AssistantSettings:
+    return AssistantSettings(
+        provider=row["provider"], remote_model=row["remote_model"], local_model=row["local_model"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _row_to_notice_acceptance(row: Any) -> NoticeAcceptance:
+    return NoticeAcceptance(
+        id=row["id"], notice_version=row["notice_version"], accepted_at=row["accepted_at"],
+    )
+
+
+def _version(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 2**31:
+        raise StoreValidationError("A versão do aviso precisa ser um inteiro positivo.")
+    return value
 
 
 # --- Execução de SQL (ponto único) ----------------------------------------------------------------------
@@ -857,6 +881,49 @@ class StoreSession:
             )
         return [_row_to_event(row) for row in rows]
 
+    # -- Assistente (migração 0004) --
+
+    async def get_assistant_settings(self) -> AssistantSettings:
+        """Configuração gravada; sem linha, o padrão (`anthropic`, `claude-haiku-5-5`) sem escolher nada (FR-025)."""
+        row = await self._db.fetchrow("SELECT * FROM assistant_settings WHERE id = 1")
+        if row is None:
+            return AssistantSettings(DEFAULT_ASSISTANT_PROVIDER, DEFAULT_REMOTE_MODEL, None, None)
+        return _row_to_assistant_settings(row)
+
+    async def save_assistant_settings(
+        self, provider: str, remote_model: str, local_model: str | None = None
+    ) -> AssistantSettings:
+        """Grava a linha única (upsert). Só o operador chama: nenhuma falha troca o provedor sozinha (FR-025)."""
+        _choice(provider, ASSISTANT_PROVIDERS, "provider")
+        remote = _text(remote_model, "remote_model").strip()
+        local = None if local_model is None else _text(local_model, "local_model").strip()
+        row = await self._db.fetchrow(
+            "INSERT INTO assistant_settings (id, provider, remote_model, local_model) VALUES (1, $1, $2, $3) "
+            "ON CONFLICT (id) DO UPDATE SET provider = EXCLUDED.provider, remote_model = EXCLUDED.remote_model, "
+            "local_model = EXCLUDED.local_model, updated_at = now() RETURNING *",
+            provider, remote, local,
+        )
+        return _row_to_assistant_settings(row)
+
+    async def list_notice_acceptances(self) -> list[NoticeAcceptance]:
+        """Aceites gravados, por versão crescente. Erros do banco propagam; quem lê decide "não aceito" (FR-006)."""
+        rows = await self._db.fetch("SELECT * FROM assistant_notice_acceptances ORDER BY notice_version")
+        return [_row_to_notice_acceptance(row) for row in rows]
+
+    async def accept_notice(self, notice_version: int) -> NoticeAcceptance:
+        """Registra o aceite da versão; repetir a mesma versão devolve o aceite original (idempotente)."""
+        version = _version(notice_version)
+        row = await self._db.fetchrow(
+            "INSERT INTO assistant_notice_acceptances (notice_version) VALUES ($1) "
+            "ON CONFLICT (notice_version) DO NOTHING RETURNING *",
+            version,
+        )
+        if row is None:
+            row = await self._db.fetchrow(
+                "SELECT * FROM assistant_notice_acceptances WHERE notice_version = $1", version
+            )
+        return _row_to_notice_acceptance(row)
+
 
 # Operações públicas replicadas em `Store` (cada uma numa transação curta).
 _OPERATIONS = (
@@ -868,6 +935,8 @@ _OPERATIONS = (
     "mark_job_published", "list_unpublished_jobs",
     # project-api (fluxo ao vivo)
     "list_open_jobs",
+    # llm-providers (migração 0004)
+    "get_assistant_settings", "save_assistant_settings", "list_notice_acceptances", "accept_notice",
 )
 
 

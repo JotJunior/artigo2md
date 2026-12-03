@@ -21,6 +21,7 @@ serde_json = "=1.0.154"
 thiserror = "=2.0.21"
 reqwest = { version = "=0.13.5", default-features = false, features = ["json"] }
 libc = "=0.2.191"
+security-framework = "=3.7.0"
 
 [dev-dependencies]
 tempfile = "=3.27.0"

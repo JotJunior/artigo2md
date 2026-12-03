@@ -68,6 +68,20 @@ services:
       ARTIGO2MD_DATA_DIR_HOST: "${ARTIGO2MD_DATA_DIR}"
       ARTIGO2MD_DATA_DIR_MOUNT: "/data"
       ARTIGO2MD_API_ALLOW_DEV_ORIGIN: "${ARTIGO2MD_API_ALLOW_DEV_ORIGIN:-}"
+      # Token do app (feature llm-providers): autoriza as rotas /v1/assistant. O `up.sh` o gera na primeira subida;
+      # vazio = o assistente fica desligado (503) e o resto da API segue normal. Sem `extra_hosts` (research D7).
+      ARTIGO2MD_API_APP_TOKEN: "${ARTIGO2MD_API_APP_TOKEN:-}"
+      # Tempos-limite e tetos da camada de LLM e modo de diagnóstico (llm-providers; FR-009, FR-012). Vazio = padrão da
+      # API (10 s de conexão, 60 s de leitura, 200 000 caracteres por pedido, teto de 16 384 tokens, diagnóstico
+      # desligado); valor inválido cai no padrão com aviso no log. Nenhum valor fixo novo aqui.
+      ARTIGO2MD_LLM_CONNECT_TIMEOUT_S: "${ARTIGO2MD_LLM_CONNECT_TIMEOUT_S:-}"
+      ARTIGO2MD_LLM_READ_TIMEOUT_S: "${ARTIGO2MD_LLM_READ_TIMEOUT_S:-}"
+      ARTIGO2MD_LLM_MAX_REQUEST_CHARS: "${ARTIGO2MD_LLM_MAX_REQUEST_CHARS:-}"
+      ARTIGO2MD_LLM_MAX_TOKENS_CAP: "${ARTIGO2MD_LLM_MAX_TOKENS_CAP:-}"
+      ARTIGO2MD_LLM_DEBUG: "${ARTIGO2MD_LLM_DEBUG:-}"
+      # Porta do Ollama no seu Mac (llm-providers, dec-047): só a porta; o host é fixo (host.docker.internal) e não há
+      # variável para trocá-lo. Vazio = 11434 (padrão do Ollama); valor inválido cai no padrão com aviso no log.
+      ARTIGO2MD_OLLAMA_PORT: "${ARTIGO2MD_OLLAMA_PORT:-}"
       ARTIGO2MD_POSTGRES_HOST: "postgres"
       ARTIGO2MD_POSTGRES_PORT: "5432"
       POSTGRES_USER: "${POSTGRES_USER:?defina POSTGRES_USER em stack/.env}"

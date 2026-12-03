@@ -51,6 +51,31 @@ arquivo PDF a um projeto (indicando no lugar ou copiando para `<pasta de dados>/
 vigente; e acionar "Processar" no projeto ou em um documento (sempre com o motor `auto`). O app não tem comando de
 exclusão, de escolha de motor, de cancelamento nem de acompanhamento de fila.
 
+## Assistente local (spec `docs/specs/llm-providers/`)
+
+**Configurações > Assistente local** mostra se o Ollama, o modelo de linguagem local opcional do assistente, está pronto
+neste computador. O app só verifica, em `http://127.0.0.1:<porta>` (porta 11434 por padrão, ou a do campo abaixo) e em até 5 s; não inicia, não baixa e não instala
+nada e não abre navegador. A seção mostra:
+
+- o campo "Porta do Ollama": só a porta (inteiro de 1 a 65535, padrão 11434); o endereço é sempre `127.0.0.1` e não
+  pode ser trocado. A porta fica em `stack/.env` (`ARTIGO2MD_OLLAMA_PORT`) e a API a usa depois de reiniciar a
+  infraestrutura. O diagnóstico consulta só essa porta: com ela sem resposta e o executável presente, mostra "instalado
+  e parado" e lembra de conferir a porta;
+- o estado do diagnóstico: não instalado, instalado e parado, em execução sem modelos, pronto ou sem resposta
+  esperada, com o runtime de containers em uso e se o container da API alcança o Ollama (a falha da consulta à stack
+  não apaga o resultado local);
+- a lista de modelos com as capacidades (ferramentas e streaming) e o seletor do modelo local, habilitado só quando
+  o estado é "pronto" (grava `local_model` por `PUT /v1/assistant/settings`);
+- o passo do guia que corresponde à situação, com fonte oficial; endereços e comandos ficam em campo
+  somente-leitura com botão "Copiar";
+- o botão "Verificar de novo"; a verificação também roda quando a janela volta ao foco, sem atualização por intervalo.
+
+Comandos Tauri do assistente (código em `src-tauri/src/assistant/`, saídas em `snake_case`): `assistant_key_save`,
+`assistant_key_remove`, `assistant_key_status`, `ollama_diagnose`, `ollama_guide`, `assistant_settings_get`,
+`assistant_local_model_set`, `assistant_ollama_port_get` e `assistant_ollama_port_set`. Nenhuma saída devolve a chave da Anthropic, que fica no Keychain do macOS; a tela de
+chave e o aviso são da feature `desktop-chat`. O teste do Keychain real é opt-in e pede acesso ao Keychain:
+`ARTIGO2MD_KEYCHAIN=1 cargo test` em `src-tauri`.
+
 ## Comandos (em `desktop/`)
 
 | Para | Comando |

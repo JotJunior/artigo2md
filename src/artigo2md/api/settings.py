@@ -30,6 +30,23 @@ DATA_DIR_MOUNT_VAR = "ARTIGO2MD_DATA_DIR_MOUNT"
 ALLOW_DEV_ORIGIN_VAR = "ARTIGO2MD_API_ALLOW_DEV_ORIGIN"
 RABBITMQ_HOST_VAR = "ARTIGO2MD_RABBITMQ_HOST"
 
+# Assistente (feature llm-providers). O token do app autoriza as rotas `/v1/assistant`; sem ele, elas ficam em 503.
+APP_TOKEN_VAR = "ARTIGO2MD_API_APP_TOKEN"
+LLM_CONNECT_TIMEOUT_VAR = "ARTIGO2MD_LLM_CONNECT_TIMEOUT_S"
+LLM_READ_TIMEOUT_VAR = "ARTIGO2MD_LLM_READ_TIMEOUT_S"
+LLM_MAX_REQUEST_CHARS_VAR = "ARTIGO2MD_LLM_MAX_REQUEST_CHARS"
+LLM_MAX_TOKENS_CAP_VAR = "ARTIGO2MD_LLM_MAX_TOKENS_CAP"
+LLM_DEBUG_VAR = "ARTIGO2MD_LLM_DEBUG"
+# Porta do Ollama no Mac (llm-providers, dec-047): só a porta é configurável; o host é fixo (`host.docker.internal`).
+OLLAMA_PORT_VAR = "ARTIGO2MD_OLLAMA_PORT"
+DEFAULT_OLLAMA_PORT = 11434  # S11: "Ollama binds 127.0.0.1 port 11434 by default."
+DEFAULT_LLM_CONNECT_TIMEOUT_S = 10.0
+DEFAULT_LLM_READ_TIMEOUT_S = 60.0
+DEFAULT_LLM_MAX_REQUEST_CHARS = 200_000
+DEFAULT_LLM_MAX_TOKENS = 4096  # `max_tokens` padrão do pedido (research D2; escolha de design, não configurável)
+LLM_MAX_TOKENS_CEILING = 16_384  # teto de `max_tokens` (plan SEC-04); a variável só pode baixá-lo, nunca ultrapassá-lo
+MAX_APP_TOKEN_CHARS = 512
+
 # Lista de origens FIXA (decisão do operador sobre a tarefa 13.9): a de produção do app desktop (confirmada em
 # block-001/dec-023) e, só com `ARTIGO2MD_API_ALLOW_DEV_ORIGIN`, a de desenvolvimento (FR-028). Não há variável
 # que troque a lista.
@@ -71,6 +88,98 @@ def _parse_port(raw: str) -> int | None:
         return None
     port = int(text)
     return port if 1 <= port <= 65535 else None
+
+
+# ── assistente ──────────────────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class AssistantConfig:
+    """Configuração do assistente na API. O token do app nunca aparece em `repr`, mensagem nem log."""
+
+    app_token: str | None = field(default=None, repr=False)
+    connect_timeout_s: float = DEFAULT_LLM_CONNECT_TIMEOUT_S
+    read_timeout_s: float = DEFAULT_LLM_READ_TIMEOUT_S
+    max_request_chars: int = DEFAULT_LLM_MAX_REQUEST_CHARS
+    max_tokens_cap: int = LLM_MAX_TOKENS_CEILING
+    debug: bool = False
+    ollama_port: int = DEFAULT_OLLAMA_PORT
+
+    @property
+    def default_max_tokens(self) -> int:
+        """`max_tokens` padrão do pedido: 4 096, ou o teto, se o operador o baixou para menos que isso."""
+        return min(DEFAULT_LLM_MAX_TOKENS, self.max_tokens_cap)
+
+    @property
+    def configured(self) -> bool:
+        """`True` quando há token: sem ele, toda rota de `/v1/assistant` responde 503 (FR-024)."""
+        return bool(self.app_token)
+
+    def __repr__(self) -> str:
+        state = "configurado" if self.configured else "ausente"
+        return (
+            f"AssistantConfig(token={state}, connect_timeout_s={self.connect_timeout_s}, "
+            f"read_timeout_s={self.read_timeout_s}, max_request_chars={self.max_request_chars}, "
+            f"max_tokens_cap={self.max_tokens_cap}, debug={self.debug}, ollama_port={self.ollama_port})"
+        )
+
+
+def _positive_number(
+    env: Mapping[str, str], var: str, default: float, *, integer: bool, ceiling: float | None, warnings: list[str]
+) -> float | int:
+    """Número positivo da variável; ausente = padrão; inválido ou acima do teto = padrão, com aviso que cita só o nome."""
+    raw = env.get(var, "").strip()
+    if raw == "":
+        return default
+    try:
+        value: float = int(raw) if integer else float(raw)
+    except ValueError:
+        value = float("nan")
+    if not (value == value and 0 < value < float("inf")) or (ceiling is not None and value > ceiling):
+        limit = f" e no máximo {ceiling:g}" if ceiling is not None else ""
+        warnings.append(f"Valor inválido em {var}: use um número maior que zero{limit}. Vale o padrão {default:g}.")
+        return default
+    return value
+
+
+def _ollama_port(env: Mapping[str, str], warnings: list[str]) -> int:
+    """Porta do Ollama: inteiro de 1 a 65535; ausente ou vazia = padrão; inválida = padrão, com aviso que cita só o
+    nome da variável. Host nunca é aceito: a variável carrega só a porta."""
+    raw = env.get(OLLAMA_PORT_VAR, "").strip()
+    if raw == "":
+        return DEFAULT_OLLAMA_PORT
+    port = _parse_port(raw)
+    if port is None:
+        warnings.append(
+            f"Valor inválido em {OLLAMA_PORT_VAR}: use um número inteiro de 1 a 65535 (só a porta, sem endereço). "
+            f"Vale o padrão {DEFAULT_OLLAMA_PORT}."
+        )
+        return DEFAULT_OLLAMA_PORT
+    return port
+
+
+def _load_assistant(env: Mapping[str, str], warnings: list[str]) -> AssistantConfig:
+    raw_token = env.get(APP_TOKEN_VAR, "").strip()
+    token: str | None = raw_token or None
+    if token is not None and (len(token) > MAX_APP_TOKEN_CHARS or any(ord(ch) < 32 or ord(ch) == 127 for ch in token)):
+        warnings.append(f"Valor inválido em {APP_TOKEN_VAR}: as rotas do assistente ficam desligadas até corrigir.")
+        token = None
+    return AssistantConfig(
+        app_token=token,
+        connect_timeout_s=float(_positive_number(
+            env, LLM_CONNECT_TIMEOUT_VAR, DEFAULT_LLM_CONNECT_TIMEOUT_S, integer=False, ceiling=None, warnings=warnings
+        )),
+        read_timeout_s=float(_positive_number(
+            env, LLM_READ_TIMEOUT_VAR, DEFAULT_LLM_READ_TIMEOUT_S, integer=False, ceiling=None, warnings=warnings
+        )),
+        max_request_chars=int(_positive_number(
+            env, LLM_MAX_REQUEST_CHARS_VAR, DEFAULT_LLM_MAX_REQUEST_CHARS, integer=True, ceiling=None, warnings=warnings
+        )),
+        max_tokens_cap=int(_positive_number(
+            env, LLM_MAX_TOKENS_CAP_VAR, LLM_MAX_TOKENS_CEILING, integer=True, ceiling=LLM_MAX_TOKENS_CEILING,
+            warnings=warnings,
+        )),
+        debug=env.get(LLM_DEBUG_VAR, "").strip() == "1",
+        ollama_port=_ollama_port(env, warnings),
+    )
 
 
 # ── broker ──────────────────────────────────────────────────────────────────────
@@ -165,6 +274,7 @@ class ApiSettings:
     broker_error: str | None = None
     db_error: str | None = None
     warnings: tuple[str, ...] = ()
+    assistant: AssistantConfig = field(default_factory=AssistantConfig)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> "ApiSettings":
@@ -180,6 +290,7 @@ class ApiSettings:
         data_host, data_mount, data_error = _load_data_dir(env)
         broker, broker_error = _load_broker(env, cwd)
         db, db_error = _load_db(env, cwd)
+        assistant = _load_assistant(env, warnings)
         for message in (data_error, broker_error, db_error):
             if message:
                 warnings.append(message)
@@ -196,4 +307,5 @@ class ApiSettings:
             broker_error=broker_error,
             db_error=db_error,
             warnings=tuple(warnings),
+            assistant=assistant,
         )

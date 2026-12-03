@@ -34,6 +34,10 @@ EVENT_TYPES = (
     "job_cancelled",
     "project_renamed",
 )
+# Assistente (migração 0004): iguais ao CHECK de `assistant_settings.provider` e ao padrão sem linha (FR-025).
+ASSISTANT_PROVIDERS = ("anthropic", "ollama")
+DEFAULT_ASSISTANT_PROVIDER = "anthropic"
+DEFAULT_REMOTE_MODEL = "claude-haiku-5-5"
 NOT_PROCESSED = "not_processed"
 DOCUMENT_STATUSES = (NOT_PROCESSED,) + JOB_STATUSES
 
@@ -210,3 +214,22 @@ class DocumentStatus:
 class ArchiveOutcome:
     project: Project
     cancelled_job_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class AssistantSettings:
+    """Configuração do assistente (migração 0004). `updated_at` é `None` quando vale o padrão, sem linha gravada."""
+
+    provider: str
+    remote_model: str
+    local_model: str | None
+    updated_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class NoticeAcceptance:
+    """Aceite de uma versão do aviso da Exceção A (migração 0004)."""
+
+    id: int
+    notice_version: int
+    accepted_at: datetime

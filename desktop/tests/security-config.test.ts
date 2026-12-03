@@ -160,9 +160,36 @@ describe("desktop-projects: controles de código da superfície de segurança (t
 
   it("nenhum comando registrado no Tauri exclui ou remove dado (FR-020: sem comando de exclusão)", () => {
     const handlers = /generate_handler!\[([\s\S]*?)\]/.exec(libSource)?.[1] ?? "";
+    // Os comandos do assistente (llm-providers) têm lista fechada própria, fixada abaixo e em `assistant::commands`
+    // (`registered_assistant_commands_are_exactly_the_contract_list`). A ÚNICA exceção ao `remove` é o nome exato
+    // `assistant_key_remove` (dec-038), que apaga a chave do Keychain (FR-004) e nunca dado de projeto.
+    const assistantPrefix = /^assistant::commands::/;
+    const keyRemoval = "assistant::commands::assistant_key_remove";
     const names = handlers.split(",").map((n) => n.trim()).filter(Boolean);
     expect(names.length).toBeGreaterThan(10);
-    for (const name of names) expect(name, name).not.toMatch(/delete|remove|exclu|unlink|trash|purge/i);
+    for (const name of names.filter((n) => !assistantPrefix.test(n))) {
+      expect(name, name).not.toMatch(/delete|remove|exclu|unlink|trash|purge/i);
+    }
+    const assistantNames = names.filter((n) => assistantPrefix.test(n));
+    expect([...assistantNames].sort()).toEqual(
+      [
+        "assistant::commands::assistant_key_remove",
+        "assistant::commands::assistant_key_save",
+        "assistant::commands::assistant_key_status",
+        "assistant::commands::assistant_local_model_set",
+        "assistant::commands::assistant_ollama_port_get",
+        "assistant::commands::assistant_ollama_port_set",
+        "assistant::commands::assistant_settings_get",
+        "assistant::commands::ollama_diagnose",
+        "assistant::commands::ollama_guide",
+      ].sort(),
+    );
+    const violates = (n: string) => n !== keyRemoval && /delete|remove|exclu|unlink|trash|purge/i.test(n);
+    for (const name of assistantNames) expect(violates(name), name).toBe(false);
+    // o guarda não é decorativo: a isenção é só do nome exato, nunca de outro comando nem de nome parecido
+    expect(violates("assistant::commands::assistant_settings_remove")).toBe(true);
+    expect(violates("assistant::commands::assistant_key_remove_all")).toBe(true);
+    expect(violates("assistant::commands::assistant_key_delete")).toBe(true);
   });
 
   it("o cliente HTTP da API não tem rota nem método DELETE", () => {

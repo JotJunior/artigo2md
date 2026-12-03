@@ -22,18 +22,23 @@ from typing import Any
 
 from artigo2md.store import errors
 from artigo2md.store.models import (
+    ASSISTANT_PROVIDERS,
+    DEFAULT_ASSISTANT_PROVIDER,
+    DEFAULT_REMOTE_MODEL,
     EVENT_TYPES,
     NOT_PROCESSED,
     REQUESTED_ENGINES,
     SOURCE_KINDS,
     SOURCE_MODES,
     ArchiveOutcome,
+    AssistantSettings,
     Attempt,
     Document,
     DocumentStatus,
     HistoryEvent,
     Job,
     PageMapRecord,
+    NoticeAcceptance,
     Project,
     QualityRecord,
     Result,
@@ -50,6 +55,7 @@ from artigo2md.store.repository import (
     _choice,
     _id,
     _text,
+    _version,
     name_key,
 )
 
@@ -61,7 +67,7 @@ class _State:
 
     def __init__(self) -> None:
         self.clock = 0
-        self.ids = {"project": 0, "source": 0, "document": 0, "job": 0, "attempt": 0, "event": 0}
+        self.ids = {"project": 0, "source": 0, "document": 0, "job": 0, "attempt": 0, "event": 0, "notice": 0}
         self.projects: dict[int, Project] = {}
         self.name_keys: dict[int, str] = {}
         self.sources: dict[int, Source] = {}
@@ -71,6 +77,8 @@ class _State:
         self.results: dict[int, Result] = {}
         self.fail_page_map_write = False  # teste: simula o banco recusando a gravação do mapa
         self.events: list[HistoryEvent] = []
+        self.assistant_settings: AssistantSettings | None = None
+        self.notice_acceptances: dict[int, NoticeAcceptance] = {}
 
     def snapshot(self) -> "_State":
         """Ponto de retorno da transação: copia só os contêineres (os registros são `frozen`, logo imutáveis), o que
@@ -507,6 +515,35 @@ class FakeStoreSession:
             events = [e for e in self._s.events if e.document_id == wanted]
         events.sort(key=lambda e: (e.occurred_at, e.id))
         return events[offset : offset + limit]
+
+    # -- Assistente (migração 0004) --
+
+    async def get_assistant_settings(self) -> AssistantSettings:
+        if self._s.assistant_settings is None:
+            return AssistantSettings(DEFAULT_ASSISTANT_PROVIDER, DEFAULT_REMOTE_MODEL, None, None)
+        return self._s.assistant_settings
+
+    async def save_assistant_settings(
+        self, provider: str, remote_model: str, local_model: str | None = None
+    ) -> AssistantSettings:
+        _choice(provider, ASSISTANT_PROVIDERS, "provider")
+        remote = _text(remote_model, "remote_model").strip()
+        local = None if local_model is None else _text(local_model, "local_model").strip()
+        self._s.assistant_settings = AssistantSettings(provider, remote, local, self._s.now())
+        return self._s.assistant_settings
+
+    async def list_notice_acceptances(self) -> list[NoticeAcceptance]:
+        return [self._s.notice_acceptances[v] for v in sorted(self._s.notice_acceptances)]
+
+    async def accept_notice(self, notice_version: int) -> NoticeAcceptance:
+        version = _version(notice_version)
+        new_id = self._s.next_id("notice")  # INSERT ... ON CONFLICT DO NOTHING consome o valor da sequência
+        existing = self._s.notice_acceptances.get(version)
+        if existing is not None:
+            return existing
+        acceptance = NoticeAcceptance(new_id, version, self._s.now())
+        self._s.notice_acceptances[version] = acceptance
+        return acceptance
 
 
 class FakeStore:

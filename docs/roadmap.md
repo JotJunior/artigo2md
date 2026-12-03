@@ -136,6 +136,7 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 - **short-name**: `llm-providers`
 - **ordem**: 11
 - **depende-de**: -
+- **status**: implementada na branch `llm-providers`, com os gates verdes em 2026-12-02 (`uv run pytest`, `cargo test --locked`, `npm test`); migração do assistente renumerada para `0004_assistant.sql` depois da `page-provenance`; pendentes a conferência manual com provedores reais e os itens `{humano}` de `docs/specs/llm-providers/closing.md`.
 
 **Descricao**: Criar a camada única de LLM usada pelo assistente. O padrão é o Claude Haiku pela API da Anthropic, com a chave do próprio usuário e um aviso aceito antes do primeiro uso; o Ollama local é opcional, e o app detecta se ele existe e guia a instalação quando o usuário quiser o modo local. A camada cobre respostas em streaming, uso de ferramentas e custo real por mensagem, calculado a partir do uso devolvido pela API e de preços com fonte oficial registrada no plan (Princípio V). A chave nunca fica em texto claro no repositório nem no banco. Licenças do SDK e do Ollama são confirmadas no plan (Princípio II).
 
@@ -157,7 +158,7 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 - **ordem**: 13
 - **depende-de**: `llm-providers`, `document-index`
 
-**Descricao**: Implementar o assistente na project-api. As conversas e mensagens ficam no Postgres, com escopo por projeto ou todos os projetos, e as respostas chegam em streaming por SSE. O modelo usa ferramentas para buscar trechos, consultar as estatísticas do acervo e ler o trecho vizinho, e o custo é registrado por conversa. As citações são conferidas no servidor: toda citação aponta para um trecho que foi de fato recuperado na conversa, e números sobre o acervo só vêm da ferramenta de estatísticas (Princípio V). Ações sugeridas pelo modelo, como converter ou reprocessar um documento, viram propostas e só executam com confirmação do usuário. As rotas novas são documentadas em contrato, como as atuais.
+**Descricao**: Implementar o assistente na project-api. As conversas e mensagens ficam no Postgres, com escopo por projeto ou todos os projetos, e as respostas chegam em streaming por SSE. O modelo usa ferramentas para buscar trechos, consultar as estatísticas do acervo e ler o trecho vizinho, e o custo é registrado por conversa. As citações são conferidas no servidor: toda citação aponta para um trecho que foi de fato recuperado na conversa, e números sobre o acervo só vêm da ferramenta de estatísticas (Princípio V). Ações sugeridas pelo modelo, como converter ou reprocessar um documento, viram propostas e só executam com confirmação do usuário. As rotas novas são documentadas em contrato, como as atuais. Obrigações herdadas de `llm-providers` (plan SEC-06): validar os argumentos de cada chamada de ferramenta contra o `input_schema` antes de executá-la, tratar os trechos recuperados como conteúdo não confiável (injeção indireta de instruções) e limitar o número de rodadas de ferramenta por resposta.
 
 **Justificativa**: É o núcleo compartilhado entre o chat do app e o acesso externo; a conferência de citações responde ao risco de dado inventado registrado no briefing.
 

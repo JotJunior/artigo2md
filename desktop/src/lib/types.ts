@@ -38,6 +38,7 @@ export const ERROR_CODES = [
   "selectionExpired",
   "invalidName",
   "projectArchived",
+  "keychainUnavailable",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

@@ -8,7 +8,7 @@ local em containers; a CLI e a interface web (`serve`, legado) continuam dispon�
   `desktop/src/`). `desktop/README.md` tem comandos, build do `.app`/`.dmg` e Gatekeeper.
 - `stack/` — infraestrutura local em containers (`compose.yaml`, `up.sh`, `down.sh`): Postgres, RabbitMQ e a API
   do app, com portas só em `127.0.0.1`.
-- `docs/` — `briefing.md`, `constitution.md` (versão 1.2.0) e `specs/<feature>/` (spec, plano, tarefas).
+- `docs/` — `briefing.md`, `constitution.md` (versão 2.0.0) e `specs/<feature>/` (spec, plano, tarefas).
 
 Código Python em `src/artigo2md/`:
 
@@ -35,6 +35,13 @@ Código Python em `src/artigo2md/`:
   `tools/measure_worker_ram.py`), `contract.py` (mensagens, `schema_version` 1), `topology.py`, `amqp.py`,
   `slot.py`, `memory.py` (proteção de RAM), `output.py` (destino confinado e gravação atômica) e `service.py`.
   Os testes usam um canal AMQP falso (`tests/fake_amqp.py`); o broker real só com `ARTIGO2MD_STACK=1`.
+- `llm/` — camada única de LLM do assistente (`artigo2md.llm`, feature `llm-providers`): provedores Anthropic
+  (Claude Haiku, destino fixo `api.anthropic.com`) e Ollama local (`host.docker.internal`, porta 11434 ou a configurada em `ARTIGO2MD_OLLAMA_PORT`; só a porta é configurável), cofre da chave
+  só em memória, aviso aceito, disponibilidade, streaming, ferramentas e custo real (`pricing.json` com fonte).
+  **Só é importado pela API** (`api/`): `convert`, `serve`, `doctor` e `worker` nunca a importam, nem o `httpx`
+  (teste `tests/test_llm_isolation.py`). A chave nunca vai a arquivo, banco, log nem argumento. Os testes usam
+  servidores falsos (`tests/fake_llm.py`) e o guarda de rede `tests/network_guard.py`; contra provedores reais só
+  por conferência manual do operador.
 
 ## Quando o usuário pedir para instalar
 
