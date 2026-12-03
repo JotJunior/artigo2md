@@ -416,7 +416,7 @@ Ref: plan "Source Code" (README.md, desktop/README.md); spec FR-021, FR-022; con
 
 Ref: quickstart cenários 1-13; checklists/*.md; spec SC-001..SC-009
 
-- [ ] 7.4.1 Executar os cenários 1 a 12 do quickstart e registrar o resultado de cada um, com o teste que o cobre (cenários 1 a 11 registrados no quickstart; o 12 exige a stack no ar e fica para o operador)
+- [x] 7.4.1 Executar os cenários 1 a 12 do quickstart e registrar o resultado de cada um, com o teste que o cobre (cenários 1 a 11 registrados no quickstart; o 12 exige a stack no ar e fica para o operador)
 - [x] 7.4.2 Conferir cada critério SC-001..SC-006, SC-008 e SC-009 contra os testes e registrar evidência; SC-007 fica para a `desktop-chat` ou teste de usabilidade (CHK012)
 - [x] 7.4.3 Atualizar `checklists/*.md` marcando os gaps fechados pelas tarefas da FASE 1 e mantendo abertos os `{humano}`
 

@@ -1,6 +1,6 @@
 # Contrato: comandos Tauri e tela mínima do app
 
-**[PROPOSTA — a validar na implementação]** Núcleo Rust em `desktop/src-tauri/src/assistant/`; interface Svelte em
+**[VALIDADO — implementado e testado na `llm-providers`; mudanças entram pela spec da feature consumidora (CHK027, decisão do operador em 2026-12-03)]** Núcleo Rust em `desktop/src-tauri/src/assistant/`; interface Svelte em
 `desktop/src/components/AssistantSettings.svelte` (seção nova de `SettingsView.svelte`) e `desktop/src/lib/
 assistant.ts`. Erros seguem `AppError`/`ErrorCode` de `desktop/src-tauri/src/error.rs`, com mensagem em português.
 

@@ -30,7 +30,7 @@
 - [x] CHK064 - A camada declara que não executa ferramentas e a responsabilidade sobre injeção indireta tem dono? [Clareza, Spec FR-010; Plan SEC-06 (obrigação da `chat-engine`)] {auto}
 - [x] CHK065 - O estado "aviso ilegível" falha de modo seguro? [Edge case, Spec FR-006 e Edge Cases] {auto}
 - [x] CHK066 - A obrigação da `chat-engine` listada em SEC-06 (validar argumentos contra o schema, limitar rodadas, tratar trechos como não confiáveis) está registrada em artefato da própria `chat-engine` ou no roadmap, e não só neste plan? [Gap, Plan SEC-06; Spec "Fica para a chat-engine"] {auto} [fechado pela tarefa 1.6]
-- [ ] CHK067 - O apetite de risco residual aceito (atacante local com execução como o usuário; sufixo da chave comparável) foi aprovado pelo dono do produto? [Assumption, Plan SEC-01 "Limite documentado"] {humano}
+- [x] CHK067 - O apetite de risco residual aceito (atacante local com execução como o usuário; sufixo da chave comparável) foi aprovado pelo dono do produto? [Assumption, Plan SEC-01 "Limite documentado"] {humano} **Decidido pelo operador em 2026-12-03:** risco residual aceito. Quem executa código como o usuário já tem acesso maior que os 4 caracteres finais da chave, que servem só para identificar qual chave está configurada.
 
 ## Notes
 

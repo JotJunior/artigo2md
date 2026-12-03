@@ -199,13 +199,16 @@ lista.
 | `key_missing` | chave ausente / não entregue à API | não |
 | `no_connection` | sem conexão | não |
 | `rate_limited` | limite atingido (429 `rate_limit_error`; `retry_after_s` quando há cabeçalho) | não |
+| `insufficient_credit` | conta sem saldo (402 `billing_error`; CHK034) | não |
+| `permission_denied` | chave sem permissão (403 `permission_error`; CHK034) | não |
+| `provider_overloaded` | serviço sobrecarregado (529 `overloaded_error`; CHK034) | não |
 | `context_exceeded` | contexto excedido (research D2) | não |
 | `interrupted` | geração interrompida | não |
 | `local_unavailable` | provedor local indisponível | não |
 | `tools_not_supported` | modelo sem suporte a ferramentas | não |
 | `invalid_tool_call` | chamada de ferramenta inválida | não |
 | `timeout` | tempo esgotado | não |
-| `provider_error` | erro do provedor (demais códigos de S6, mensagem mascarada) | não |
+| `provider_error` | erro do provedor (demais códigos de S6 fora desta tabela, mensagem mascarada) | não |
 | `non_text_content` | conteúdo não textual recusado | não |
 | `request_too_large` | pedido acima do teto de texto ou de `max_tokens` (plan, SEC-04) | não |
 

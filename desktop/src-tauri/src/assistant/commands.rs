@@ -639,12 +639,25 @@ mod tests {
         log: &CaptureLog,
         reported: &AtomicBool,
     ) -> Option<AppError> {
-        reconcile_after_health(true, store, api, &token(), &mut Masker::new(), log, reported).await
+        reconcile_after_health(
+            true,
+            store,
+            api,
+            &token(),
+            &mut Masker::new(),
+            log,
+            reported,
+        )
+        .await
     }
 
     #[test]
     fn api_restart_without_a_failed_health_is_redelivered_on_the_next_healthy_check() {
-        let (store, log, reported) = (MemoryKeyStore::new(), CaptureLog::default(), AtomicBool::new(false));
+        let (store, log, reported) = (
+            MemoryKeyStore::new(),
+            CaptureLog::default(),
+            AtomicBool::new(false),
+        );
         store.store(&Secret::new(KEY)).unwrap();
         let key_in_api = Arc::new(Mutex::new(None::<String>));
         let server = credential_server(Arc::clone(&key_in_api));
@@ -663,12 +676,19 @@ mod tests {
             );
         });
         let lines = log.0.lock().unwrap().clone();
-        assert!(lines.iter().all(|l| !l.contains(KEY) && !l.contains(TOKEN)), "{lines:?}");
+        assert!(
+            lines.iter().all(|l| !l.contains(KEY) && !l.contains(TOKEN)),
+            "{lines:?}"
+        );
     }
 
     #[test]
     fn suffix_swapped_mid_session_is_restored_on_the_next_healthy_check() {
-        let (store, log, reported) = (MemoryKeyStore::new(), CaptureLog::default(), AtomicBool::new(false));
+        let (store, log, reported) = (
+            MemoryKeyStore::new(),
+            CaptureLog::default(),
+            AtomicBool::new(false),
+        );
         store.store(&Secret::new(KEY)).unwrap();
         let key_in_api = Arc::new(Mutex::new(None::<String>));
         let server = credential_server(Arc::clone(&key_in_api));
@@ -681,15 +701,26 @@ mod tests {
         });
         let lines = log.0.lock().unwrap().clone();
         assert!(
-            lines.iter().any(|l| l.starts_with("assistantKeySuffixMismatch")),
+            lines
+                .iter()
+                .any(|l| l.starts_with("assistantKeySuffixMismatch")),
             "{lines:?}"
         );
-        assert!(lines.iter().all(|l| !l.contains(KEY) && !l.contains(OTHER_KEY)), "{lines:?}");
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.contains(KEY) && !l.contains(OTHER_KEY)),
+            "{lines:?}"
+        );
     }
 
     #[test]
     fn healthy_checks_in_sync_do_not_redeliver_or_log() {
-        let (store, log, reported) = (MemoryKeyStore::new(), CaptureLog::default(), AtomicBool::new(false));
+        let (store, log, reported) = (
+            MemoryKeyStore::new(),
+            CaptureLog::default(),
+            AtomicBool::new(false),
+        );
         store.store(&Secret::new(KEY)).unwrap();
         let key_in_api = Arc::new(Mutex::new(Some(KEY.to_string())));
         let puts = Arc::new(Mutex::new(0usize));
@@ -726,7 +757,11 @@ mod tests {
 
     #[test]
     fn unhealthy_check_does_nothing_and_a_persistent_error_is_reported_only_once() {
-        let (store, log, reported) = (MemoryKeyStore::new(), CaptureLog::default(), AtomicBool::new(false));
+        let (store, log, reported) = (
+            MemoryKeyStore::new(),
+            CaptureLog::default(),
+            AtomicBool::new(false),
+        );
         store.set_available(false); // Keychain bloqueado: erro que não é de transporte
         let server = credential_server(Arc::new(Mutex::new(None)));
         let api = server.client();
@@ -738,9 +773,17 @@ mod tests {
                 "o mesmo problema não é registrado de novo a cada /health"
             );
             // API fora do ar reabre o registro; ao voltar, o erro é relatado outra vez
-            assert!(reconcile_after_health(false, &store, &api, &token(), &mut Masker::new(), &log, &reported)
-                .await
-                .is_none());
+            assert!(reconcile_after_health(
+                false,
+                &store,
+                &api,
+                &token(),
+                &mut Masker::new(),
+                &log,
+                &reported
+            )
+            .await
+            .is_none());
             let again = healthy_check(&store, &api, &log, &reported).await;
             assert_eq!(again.map(|e| e.code), Some(ErrorCode::KeychainUnavailable));
         });
@@ -748,7 +791,11 @@ mod tests {
 
     #[test]
     fn transport_error_after_a_healthy_check_is_reported_every_time() {
-        let (store, log, reported) = (MemoryKeyStore::new(), CaptureLog::default(), AtomicBool::new(false));
+        let (store, log, reported) = (
+            MemoryKeyStore::new(),
+            CaptureLog::default(),
+            AtomicBool::new(false),
+        );
         store.store(&Secret::new(KEY)).unwrap();
         let api = dead_api();
         run(async {
@@ -948,8 +995,8 @@ mod tests {
     // ---- Porta do Ollama (dec-047) ----
 
     fn port_fixture() -> (tempfile::TempDir, StackContext, std::path::PathBuf) {
-        use crate::stack::instance_lock::{self, LockOutcome};
         use crate::stack::instance_lock::InstanceGate;
+        use crate::stack::instance_lock::{self, LockOutcome};
         let tmp = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(tmp.path()).unwrap();
         let home = root.join("home");
@@ -1008,7 +1055,10 @@ mod tests {
         }
         assert_eq!(std::fs::read_to_string(&env).unwrap(), before);
         let json = serde_json::to_value(ollama_port_view(&ctx).unwrap()).unwrap();
-        assert_eq!(json, json!({"port": 12345, "default_port": 11434, "editable": true}));
+        assert_eq!(
+            json,
+            json!({"port": 12345, "default_port": 11434, "editable": true})
+        );
     }
 
     #[test]
@@ -1023,8 +1073,17 @@ mod tests {
         // Porta salva = a do servidor: em execução, sem modelos.
         ollama_port_save(&ctx, i64::from(ollama_up.port)).unwrap();
         let port = ollama_port(&ctx).unwrap();
-        let d = run(diagnose(port, Arc::clone(&installed), None, &dead_api(), None));
-        assert_eq!((d.state, d.port), (OllamaState::RunningNoModels, ollama_up.port));
+        let d = run(diagnose(
+            port,
+            Arc::clone(&installed),
+            None,
+            &dead_api(),
+            None,
+        ));
+        assert_eq!(
+            (d.state, d.port),
+            (OllamaState::RunningNoModels, ollama_up.port)
+        );
         // Porta salva diferente da do servidor (sem resposta): instalado e parado, com a dica da porta.
         let closed = closed_port();
         ollama_port_save(&ctx, i64::from(closed)).unwrap();
@@ -1032,7 +1091,11 @@ mod tests {
         let before = ollama_up.requests().len();
         let d = run(diagnose(port, installed, None, &dead_api(), None));
         assert_eq!((d.state, d.port), (OllamaState::InstalledStopped, closed));
-        assert_eq!(ollama_up.requests().len(), before, "outra porta foi consultada");
+        assert_eq!(
+            ollama_up.requests().len(),
+            before,
+            "outra porta foi consultada"
+        );
         let ids: Vec<&str> = guide_steps(Some(d.state), d.container_reachable)
             .iter()
             .map(|s| s.id)
@@ -1045,7 +1108,9 @@ mod tests {
         // dec-047: o host é sempre 127.0.0.1; os comandos da porta só recebem a porta.
         let source = include_str!("commands.rs");
         let production = source.split("#[cfg(test)]").next().unwrap();
-        let start = production.find("pub fn assistant_ollama_port_set(").unwrap();
+        let start = production
+            .find("pub fn assistant_ollama_port_set(")
+            .unwrap();
         let signature = &production[start..production[start..].find(") ->").unwrap() + start];
         for forbidden in ["host", "url", "address", "endereco", "addr"] {
             assert!(
@@ -1054,8 +1119,11 @@ mod tests {
             );
         }
         assert!(signature.contains("port: i64"));
-        let get_start = production.find("pub fn assistant_ollama_port_get(").unwrap();
-        let get_sig = &production[get_start..production[get_start..].find(") ->").unwrap() + get_start];
+        let get_start = production
+            .find("pub fn assistant_ollama_port_get(")
+            .unwrap();
+        let get_sig =
+            &production[get_start..production[get_start..].find(") ->").unwrap() + get_start];
         assert!(!get_sig.contains("port:"));
     }
 

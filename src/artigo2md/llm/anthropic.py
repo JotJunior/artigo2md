@@ -68,8 +68,19 @@ _FINISH = {
 # `type` do erro da API (S6) -> código tipificado. Todo o resto vira `provider_error`.
 _ERROR_TYPES = {
     "authentication_error": "key_rejected",
+    "billing_error": "insufficient_credit",
+    "permission_error": "permission_denied",
     "rate_limit_error": "rate_limited",
     "timeout_error": "timeout",
+    "overloaded_error": "provider_overloaded",
+}
+
+# Status HTTP (S6: 402 `billing_error`, 403 `permission_error`, 529 `overloaded_error`) -> código tipificado,
+# decidido pelo status mesmo quando o corpo do erro vem ilegível (CHK034, decisão do operador em 2026-12-03).
+_STATUS_CODES = {
+    402: "insufficient_credit",
+    403: "permission_denied",
+    529: "provider_overloaded",
 }
 
 _USAGE_INT_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -301,6 +312,8 @@ class _AnthropicGeneration(BaseGeneration):
             return LLMError(
                 "rate_limited", detail=masked, retry_after_s=_parse_retry_after(response.headers.get("retry-after"))
             )
+        if status in _STATUS_CODES:
+            return LLMError(_STATUS_CODES[status], detail=masked)
         if 300 <= status < 400:
             return LLMError("provider_error", detail=f"HTTP {status}: redirecionamento recusado")
         code = _ERROR_TYPES.get(detail_type or "", "provider_error")

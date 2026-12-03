@@ -1,6 +1,6 @@
 # Contrato: interface única de provedor (`artigo2md.llm`)
 
-**[PROPOSTA — a validar na implementação]** Interface Python consumida pela futura `chat-engine` dentro da API. Os
+**[VALIDADO — implementado e testado na `llm-providers`; mudanças entram pela spec da feature consumidora (CHK027, decisão do operador em 2026-12-03)]** Interface Python consumida pela futura `chat-engine` dentro da API. Os
 tipos estão em [data-model.md](../data-model.md). Os contratos externos (Anthropic, Ollama) usados pelos adaptadores
 estão na [research.md](../research.md), Decisions 2 e 8, com fonte.
 
@@ -67,7 +67,8 @@ Tetos (plan, SEC-03/SEC-04): texto total do pedido até `ARTIGO2MD_LLM_MAX_REQUE
 | `event: error` | `Final(error=...)` mapeado pelo `type` |
 | fim do fluxo sem `message_stop` | `Final(error=interrupted)`, uso `partial`/`absent` |
 
-HTTP antes do fluxo: 401 → `key_rejected`; 429 → `rate_limited` (+ `retry-after`); demais → `provider_error`; falha de
+HTTP antes do fluxo: 401 → `key_rejected`; 402 → `insufficient_credit`; 403 → `permission_denied`; 429 → `rate_limited`
+(+ `retry-after`); 529 → `provider_overloaded`; demais → `provider_error`; falha de
 rede ao conectar → `no_connection`; estouro de tempo → `timeout`. Mensagem do provedor sempre mascarada (FR-012).
 
 ## Mapeamento Ollama → formato único (research D8)

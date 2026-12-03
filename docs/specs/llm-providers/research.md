@@ -253,6 +253,13 @@ S15), e `host-gateway` só está documentado para `docker run --add-host` (S14),
 (`ARTIGO2MD_STACK=1` + `ARTIGO2MD_OLLAMA=1`) registra o resultado observado em cada runtime disponível, sem mudar o
 comportamento.
 
+**Resultado observado (tarefa 7.2.2, parcial, 2026-12-03)**: no Docker Desktop 29.9.2 (contexto `desktop-linux`, macOS,
+Apple Silicon), com a stack no ar, um servidor HTTP de teste escutando **só em `127.0.0.1:11434`** no Mac respondeu ao
+`GET http://host.docker.internal:11434/api/version` feito de dentro do container `api`. Ou seja, nesse runtime o
+`host.docker.internal` da rede padrão do Compose alcança o loopback do Mac. O teste usou um servidor de teste, não o
+Ollama real (não instalado nesta máquina), e OrbStack e colima não estavam instalados: para eles a coluna da tabela
+acima continua "sem fonte".
+
 **Porta configurável (dec-047, tarefa 8.4.1)**: o usuário informa só a porta do Ollama (inteiro de 1 a 65535, padrão
 11434); o host é fixo (`127.0.0.1` no Mac para o app, `host.docker.internal` no container) e nenhuma camada aceita
 host como entrada. Persistência pelo mecanismo que o projeto já usa para portas: a chave opcional

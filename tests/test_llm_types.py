@@ -28,7 +28,7 @@ def user(text: str = "oi") -> Message:
 
 
 def test_quatorze_codigos_em_portugues():
-    assert len(CODES) == 14
+    assert len(CODES) == 17
     assert set(CODES) >= {"key_rejected", "context_exceeded", "request_too_large", "non_text_content"}
     for code, msg in MESSAGES.items():
         assert msg and msg[0].isupper() and msg.endswith(".")

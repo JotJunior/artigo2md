@@ -172,7 +172,18 @@ def test_429_com_e_sem_retry_after_e_sem_nova_tentativa():
     assert run(final_of(sem))[0].error.retry_after_s is None
 
 
-@pytest.mark.parametrize("status", [400, 402, 403, 404, 413, 500, 504, 529])
+@pytest.mark.parametrize(
+    ("status", "code"), [(402, "insufficient_credit"), (403, "permission_denied"), (529, "provider_overloaded")]
+)
+def test_saldo_permissao_e_sobrecarga_tem_codigo_proprio_mascarado(status, code):
+    """CHK034: 402, 403 e 529 viram códigos próprios pelo status, mesmo com `type` genérico ou corpo ilegível."""
+    server = FakeAnthropicServer(status=status, error_body={"type": "error", "error": {"type": "api_error", "message": f"eco da chave {KEY}"}})
+    (final,) = run(final_of(server))
+    assert final.error.code == code and KEY not in str(final.error) and len(server.requests) == 1
+    assert run(final_of(FakeAnthropicServer(status=status, error_body=b"lixo")))[0].error.code == code
+
+
+@pytest.mark.parametrize("status", [400, 404, 413, 500, 504])
 def test_demais_http_vira_provider_error_mascarado(status):
     server = FakeAnthropicServer(status=status, error_body={"type": "error", "error": {"type": "api_error", "message": f"eco da chave {KEY}"}})
     (final,) = run(final_of(server))
@@ -306,7 +317,10 @@ def test_event_error_no_fluxo_mapeado_pelo_type():
     def err(kind, msg="x"):
         return [message_start(), *text_block(0, ["a"])[:2], sse("error", {"type": "error", "error": {"type": kind, "message": msg}})]
 
-    assert run(final_of(FakeAnthropicServer(events=err("overloaded_error"))))[-1].error.code == "provider_error"
+    assert run(final_of(FakeAnthropicServer(events=err("overloaded_error"))))[-1].error.code == "provider_overloaded"
+    assert run(final_of(FakeAnthropicServer(events=err("billing_error"))))[-1].error.code == "insufficient_credit"
+    assert run(final_of(FakeAnthropicServer(events=err("permission_error"))))[-1].error.code == "permission_denied"
+    assert run(final_of(FakeAnthropicServer(events=err("api_error"))))[-1].error.code == "provider_error"
     assert run(final_of(FakeAnthropicServer(events=err("rate_limit_error"))))[-1].error.code == "rate_limited"
     assert run(final_of(FakeAnthropicServer(events=err("authentication_error"))))[-1].error.code == "key_rejected"
     (*_, final) = run(final_of(FakeAnthropicServer(events=err("api_error", f"vazou {KEY}"))))
