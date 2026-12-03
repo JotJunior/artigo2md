@@ -262,3 +262,163 @@ def test_importing_settings_does_not_load_conversion_or_driver_modules():
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == ""
+
+
+# ── assistente (llm-providers 4.2.1) ───────────────────────────────────────────────────────────────────────────
+APP_TOKEN = "tok-segredo-do-app-ZZZ"
+
+
+def test_assistant_defaults_without_variables(env, tmp_path):
+    a = load(env, tmp_path).assistant
+    assert (a.app_token, a.configured) == (None, False)
+    assert (a.connect_timeout_s, a.read_timeout_s, a.max_request_chars, a.max_tokens_cap, a.debug) == (
+        10.0, 60.0, 200_000, 16_384, False
+    )
+
+
+def test_assistant_reads_every_variable(env, tmp_path):
+    env.update({
+        "ARTIGO2MD_API_APP_TOKEN": f"  {APP_TOKEN}  ", "ARTIGO2MD_LLM_CONNECT_TIMEOUT_S": "3.5",
+        "ARTIGO2MD_LLM_READ_TIMEOUT_S": "30", "ARTIGO2MD_LLM_MAX_REQUEST_CHARS": "1000",
+        "ARTIGO2MD_LLM_MAX_TOKENS_CAP": "8192", "ARTIGO2MD_LLM_DEBUG": "1",
+    })
+    s = load(env, tmp_path)
+    a = s.assistant
+    assert (a.app_token, a.configured, a.connect_timeout_s, a.read_timeout_s) == (APP_TOKEN, True, 3.5, 30.0)
+    assert (a.max_request_chars, a.max_tokens_cap, a.default_max_tokens, a.debug) == (1000, 8192, 4096, True)
+    assert s.warnings == ()
+
+
+@pytest.mark.parametrize("raw", ["", "   "])
+def test_empty_token_means_not_configured(env, tmp_path, raw):
+    env["ARTIGO2MD_API_APP_TOKEN"] = raw
+    a = load(env, tmp_path).assistant
+    assert a.app_token is None and a.configured is False
+
+
+@pytest.mark.parametrize("raw", ["com\x01controle", "x" * 513, "com\ntoken"])
+def test_invalid_token_is_dropped_with_a_warning_that_does_not_echo_it(env, tmp_path, raw):
+    env["ARTIGO2MD_API_APP_TOKEN"] = raw
+    s = load(env, tmp_path)
+    assert s.assistant.configured is False
+    assert any("ARTIGO2MD_API_APP_TOKEN" in w for w in s.warnings)
+    assert raw not in " ".join(s.warnings)
+
+
+@pytest.mark.parametrize("var,raw", [
+    ("ARTIGO2MD_LLM_CONNECT_TIMEOUT_S", "0"), ("ARTIGO2MD_LLM_CONNECT_TIMEOUT_S", "-1"),
+    ("ARTIGO2MD_LLM_READ_TIMEOUT_S", "abc"), ("ARTIGO2MD_LLM_READ_TIMEOUT_S", "nan"),
+    ("ARTIGO2MD_LLM_READ_TIMEOUT_S", "inf"), ("ARTIGO2MD_LLM_MAX_REQUEST_CHARS", "1.5"),
+    ("ARTIGO2MD_LLM_MAX_TOKENS_CAP", "0"), ("ARTIGO2MD_LLM_MAX_TOKENS_CAP", "16385"),
+])
+def test_invalid_limits_fall_back_to_the_default_and_warn_by_name(env, tmp_path, var, raw):
+    env[var] = raw
+    s = load(env, tmp_path)
+    defaults = {"CONNECT": 10.0, "READ": 60.0, "REQUEST": 200_000, "TOKENS": 16_384}
+    key = next(k for k in defaults if k in var)
+    value = {"CONNECT": s.assistant.connect_timeout_s, "READ": s.assistant.read_timeout_s,
+             "REQUEST": s.assistant.max_request_chars, "TOKENS": s.assistant.max_tokens_cap}[key]
+    assert value == defaults[key]
+    assert any(var in w for w in s.warnings)
+
+
+def test_max_tokens_cap_is_at_most_16384_and_a_lower_cap_lowers_the_default_too(env, tmp_path):
+    env["ARTIGO2MD_LLM_MAX_TOKENS_CAP"] = "16384"
+    assert load(env, tmp_path).assistant.max_tokens_cap == 16_384 == api_settings.LLM_MAX_TOKENS_CEILING
+    env["ARTIGO2MD_LLM_MAX_TOKENS_CAP"] = "2048"
+    a = load(env, tmp_path).assistant
+    assert (a.max_tokens_cap, a.default_max_tokens) == (2048, 2048)
+
+
+@pytest.mark.parametrize("raw,expected", [("1", True), ("0", False), ("true", False), ("", False)])
+def test_llm_debug_only_with_exactly_one(env, tmp_path, raw, expected):
+    env["ARTIGO2MD_LLM_DEBUG"] = raw
+    assert load(env, tmp_path).assistant.debug is expected
+
+
+def test_app_token_never_appears_in_repr_str_warnings_or_log(env, tmp_path, caplog):
+    env["ARTIGO2MD_API_APP_TOKEN"] = APP_TOKEN
+    env["ARTIGO2MD_LLM_MAX_TOKENS_CAP"] = "999999"  # gera aviso, com o token configurado ao lado
+    with caplog.at_level(logging.DEBUG):
+        s = load(env, tmp_path)
+    blob = " ".join([repr(s), str(s), repr(s.assistant), str(s.assistant), *s.warnings,
+                     *(r.getMessage() for r in caplog.records)])
+    assert APP_TOKEN not in blob
+    assert "configurado" in repr(s.assistant)
+    import dataclasses
+
+    assert APP_TOKEN not in repr(dataclasses.replace(s.assistant, debug=True))
+
+
+# ── diagnóstico do LLM: uma única fonte (AssistantConfig.debug), tarefa 8.2.1 ─────────────────────────────────
+@pytest.fixture
+def clean_llm_debug_logger():
+    from artigo2md.llm._base import configure_debug_logging, debug_log
+
+    configure_debug_logging(False)
+    yield debug_log
+    configure_debug_logging(False)
+
+
+@pytest.mark.parametrize("raw,expected", [("1", True), ("", False)])
+def test_llm_debug_reaches_limits_and_the_debug_logger_only_when_on(env, tmp_path, clean_llm_debug_logger, raw, expected):
+    from artigo2md.api.deps import Services
+
+    env["ARTIGO2MD_LLM_DEBUG"] = raw
+    limits = Services(load(env, tmp_path)).llm_limits()
+    log = clean_llm_debug_logger
+    assert limits.debug is expected
+    assert log.isEnabledFor(logging.DEBUG) is expected  # sem nível próprio, o logger herdaria o WARNING da raiz
+    assert any(getattr(h, "_artigo2md_llm_debug", False) for h in log.handlers) is expected
+    assert log.propagate is (not expected)
+
+
+def test_llm_debug_logger_setup_is_idempotent_and_reversible(clean_llm_debug_logger):
+    from artigo2md.llm._base import configure_debug_logging
+
+    log = clean_llm_debug_logger
+    configure_debug_logging(True)
+    configure_debug_logging(True)
+    assert sum(getattr(h, "_artigo2md_llm_debug", False) for h in log.handlers) == 1
+    configure_debug_logging(False)
+    assert not log.handlers and log.propagate and not log.isEnabledFor(logging.DEBUG)
+
+
+def test_llm_layer_no_longer_reads_the_debug_variable_from_the_environment():
+    from pathlib import Path
+
+    import artigo2md.llm._base as base
+
+    source = Path(base.__file__).read_text(encoding="utf-8")
+    assert "os.environ" not in source and "getenv" not in source
+
+
+# ── porta do Ollama (llm-providers 8.4.1, dec-047) ───────────────────────────────────────────────────────────────
+def test_ollama_port_defaults_to_11434_when_absent_or_empty(env, tmp_path):
+    assert load(env, tmp_path).assistant.ollama_port == 11434 == api_settings.DEFAULT_OLLAMA_PORT
+    env["ARTIGO2MD_OLLAMA_PORT"] = "  "
+    s = load(env, tmp_path)
+    assert s.assistant.ollama_port == 11434 and s.warnings == ()
+
+
+@pytest.mark.parametrize("raw,expected", [("11434", 11434), ("1", 1), ("65535", 65535), (" 12345 ", 12345)])
+def test_ollama_port_accepts_an_integer_from_1_to_65535(env, tmp_path, raw, expected):
+    env["ARTIGO2MD_OLLAMA_PORT"] = raw
+    s = load(env, tmp_path)
+    assert s.assistant.ollama_port == expected and s.warnings == ()
+
+
+@pytest.mark.parametrize("raw", [
+    "0", "65536", "-1", "abc", "11.5", "11434x", "127.0.0.1:11434", "http://host:11434", "host.docker.internal", "0.0.0.0",
+])
+def test_ollama_port_invalid_falls_back_to_the_default_and_warns_by_name_without_echoing_the_value(env, tmp_path, raw):
+    env["ARTIGO2MD_OLLAMA_PORT"] = raw
+    s = load(env, tmp_path)
+    assert s.assistant.ollama_port == 11434
+    assert any("ARTIGO2MD_OLLAMA_PORT" in w for w in s.warnings)
+    assert raw not in " ".join(s.warnings)
+
+
+def test_ollama_port_appears_in_the_assistant_repr(env, tmp_path):
+    env["ARTIGO2MD_OLLAMA_PORT"] = "12345"
+    assert "ollama_port=12345" in repr(load(env, tmp_path).assistant)

@@ -31,6 +31,19 @@ class Publisher(Protocol):
 
 
 StoreFactory = Callable[[ApiSettings], Awaitable[Any]]
+LocalProbe = Callable[[], Awaitable[Any]]
+
+
+class StoreNoticeReader:
+    """`NoticeReader` do assistente sobre o repositório: versões do aviso já aceitas. Erro de leitura propaga; quem
+    lê (`llm.notice.is_notice_accepted`) o trata como "não aceito" (FR-006). Não importa `artigo2md.llm`."""
+
+    def __init__(self, services: "Services") -> None:
+        self._services = services
+
+    async def accepted_versions(self) -> list[int]:
+        store = await self._services.get_store()
+        return [item.notice_version for item in await store.list_notice_acceptances()]
 
 
 async def _open_real_store(settings: ApiSettings) -> Any:
@@ -56,6 +69,8 @@ class Services:
         broker: Publisher | None = None,
         store_factory: StoreFactory | None = None,
         consumer: Any | None = None,
+        llm_probe: LocalProbe | None = None,
+        llm_client: Any | None = None,
     ) -> None:
         self.settings = settings
         self.broker = broker
@@ -63,6 +78,11 @@ class Services:
         self.export_active = False  # uma exportação em zip por vez (S-04)
         self.live = LiveHub()  # fluxo ao vivo por projeto (SSE, `api/live.py`)
         self.consumer = consumer  # `EventConsumer` (fase 7.6); só o estado em memória é lido, por `GET /v1/status`
+        # Assistente (llm-providers): tudo sob demanda; `artigo2md.llm` só é importado quando uma rota do assistente o usa.
+        self._vault: Any | None = None
+        self._llm_probe = llm_probe
+        self._llm_client = llm_client
+        self.notice_reader = StoreNoticeReader(self)
         self._store = store
         self._injected = store is not None
         self._factory = store_factory or _open_real_store
@@ -78,6 +98,64 @@ class Services:
                 self._store = await self._factory(self.settings)
             return self._store
 
+    # -- Assistente --
+
+    @property
+    def vault(self) -> Any:
+        """Cofre da chave do provedor remoto: só memória desta API, criado na primeira necessidade (FR-028)."""
+        if self._vault is None:
+            from ..llm.credentials import CredentialVault
+
+            self._vault = CredentialVault()
+        return self._vault
+
+    def llm_limits(self) -> Any:
+        """Tempos-limite e tetos da camada de LLM a partir da configuração da API."""
+        from ..llm._base import Limits, configure_debug_logging
+
+        config = self.settings.assistant
+        configure_debug_logging(config.debug)
+        return Limits(
+            connect_timeout_s=config.connect_timeout_s,
+            read_timeout_s=config.read_timeout_s,
+            max_request_chars=config.max_request_chars,
+            max_tokens_cap=config.max_tokens_cap,
+            debug=config.debug,
+        )
+
+    def build_llm_provider(self, assistant_settings: Any) -> Any:
+        """Provedor escolhido (fábrica de `llm.provider`). Sem cliente injetado, a fábrica cria o seu e é dona dele:
+        o chamador fecha com `await provider.aclose()`. Consumido pela `chat-engine`; nenhuma rota desta feature gera
+        texto."""
+        from ..llm.provider import LLMDeps, build_provider
+
+        deps = LLMDeps(
+            vault=self.vault, notice_reader=self.notice_reader, limits=self.llm_limits(), client=self._llm_client,
+            ollama_port=self.settings.assistant.ollama_port,
+        )
+        return build_provider(assistant_settings, deps)
+
+    async def probe_local_provider(self) -> Any:
+        """Sonda do Ollama a partir do container (tempo total 4 s). Qualquer falha é `reachable=False`."""
+        if self._llm_probe is not None:
+            return await self._llm_probe()
+        from ..llm._base import new_client
+        from ..llm.ollama import OllamaProvider
+        from ..llm.provider import LLMDeps
+
+        limits = self.llm_limits()
+        owns = self._llm_client is None
+        deps = LLMDeps(
+            vault=self.vault, notice_reader=None, limits=limits,
+            client=new_client(limits) if owns else self._llm_client, owns_client=owns,
+            ollama_port=self.settings.assistant.ollama_port,
+        )
+        provider = OllamaProvider(deps)
+        try:
+            return await provider.probe()
+        finally:
+            await provider.aclose()
+
     def get_broker(self) -> Publisher:
         if self.broker is None:
             raise ApiError("broker_unavailable")
@@ -85,6 +163,8 @@ class Services:
 
     async def close(self) -> None:
         self.live.close_all()  # os fluxos SSE terminam com a API
+        if self._vault is not None:
+            self._vault.clear()  # a chave só existe na memória deste processo
         store, self._store = self._store, None
         if store is not None and not self._injected:
             try:

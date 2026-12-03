@@ -7,8 +7,9 @@
 //! - Criação só quando o arquivo não existe: temporário `.env.<aleatório>.tmp` (`create_new`,
 //!   `0600`, `O_NOFOLLOW`, `fsync`) publicado sem sobrescrever (`link` + `unlink`); se o destino
 //!   surgir no meio, usa-se o existente. Senhas: 32 hexadecimais de 16 bytes de `/dev/urandom`.
-//! - Edição parcial: reescreve só as linhas de `ARTIGO2MD_DATA_DIR` e das três portas editáveis,
-//!   preservando byte a byte as demais, com modo `0600`.
+//! - Edição parcial: reescreve só as linhas de `ARTIGO2MD_DATA_DIR`, das três portas editáveis e da
+//!   porta do Ollama (`ARTIGO2MD_OLLAMA_PORT`, opcional), preservando byte a byte as demais, com modo
+//!   `0600`.
 //! - Validação antes de chamar o `up.sh`, com as mesmas regras dele.
 
 use std::fs::{self, File, OpenOptions};
@@ -25,15 +26,24 @@ pub const KEY_POSTGRES_PORT: &str = "ARTIGO2MD_POSTGRES_PORT";
 pub const KEY_RABBITMQ_PORT: &str = "ARTIGO2MD_RABBITMQ_PORT";
 pub const KEY_RABBITMQ_MANAGEMENT_PORT: &str = "ARTIGO2MD_RABBITMQ_MANAGEMENT_PORT";
 pub const KEY_API_PORT: &str = "ARTIGO2MD_API_PORT";
+/// Porta do Ollama no Mac (llm-providers, dec-047): opcional; só a porta, nunca o endereço. Ausente ou
+/// vazia vale `DEFAULT_OLLAMA_PORT`. A API a recebe pelo `compose.yaml`; o app a usa no diagnóstico.
+pub const KEY_OLLAMA_PORT: &str = "ARTIGO2MD_OLLAMA_PORT";
 pub const KEY_POSTGRES_USER: &str = "POSTGRES_USER";
 pub const KEY_POSTGRES_PASSWORD: &str = "POSTGRES_PASSWORD";
 pub const KEY_POSTGRES_DB: &str = "POSTGRES_DB";
 pub const KEY_RABBITMQ_USER: &str = "RABBITMQ_DEFAULT_USER";
 pub const KEY_RABBITMQ_PASS: &str = "RABBITMQ_DEFAULT_PASS";
+/// Token que autentica o app na API do assistente (llm-providers, FR-028); opcional para o `up.sh`.
+pub const KEY_API_APP_TOKEN: &str = "ARTIGO2MD_API_APP_TOKEN";
 const KEY_HOST_AUTH_METHOD: &str = "POSTGRES_HOST_AUTH_METHOD";
 
-/// Chaves cujo valor é credencial (ficam em `Secret`).
+/// Credenciais obrigatórias do `.env` (validadas como senha).
 const SECRET_KEYS: [&str; 2] = [KEY_POSTGRES_PASSWORD, KEY_RABBITMQ_PASS];
+/// Chaves cujo valor é guardado em `Secret` ao ler: as credenciais e o token do app.
+const PARSED_SECRET_KEYS: [&str; 3] = [KEY_POSTGRES_PASSWORD, KEY_RABBITMQ_PASS, KEY_API_APP_TOKEN];
+/// Bytes aleatórios do token do app (64 hexadecimais, como o `up.sh`: `stack/up.sh:176-188`).
+const APP_TOKEN_BYTES: usize = 32;
 const EXAMPLE_PASSWORD: &str = "troque-esta-senha";
 const MIN_PASSWORD_CHARS: usize = 12;
 
@@ -42,6 +52,8 @@ pub const DEFAULT_POSTGRES_PORT: u16 = 5432;
 pub const DEFAULT_RABBITMQ_PORT: u16 = 5672;
 pub const DEFAULT_RABBITMQ_MANAGEMENT_PORT: u16 = 15672;
 pub const DEFAULT_API_PORT: u16 = 8778;
+/// Porta padrão do Ollama (research S11).
+pub const DEFAULT_OLLAMA_PORT: u16 = 11434;
 pub const DEFAULT_SERVICE_NAME: &str = "artigo2md";
 
 /// Tamanho máximo lido de um `.env` (o real tem menos de 1 KiB).
@@ -156,7 +168,7 @@ impl EnvFile {
             if value.contains('$') {
                 return Err(EnvIssue::DollarInValue(key));
             }
-            let value = if SECRET_KEYS.contains(&key.as_str()) {
+            let value = if PARSED_SECRET_KEYS.contains(&key.as_str()) {
                 Value::Secret(Secret::new(value))
             } else {
                 Value::Plain(value)
@@ -193,6 +205,15 @@ impl EnvFile {
     /// Porta de uma chave (1 a 65535); `None` se ausente ou inválida.
     pub fn port(&self, key: &str) -> Option<u16> {
         parse_port(self.plain(key)?)
+    }
+
+    /// Porta do Ollama: ausente ou vazia é a padrão; `None` só quando o valor presente é inválido.
+    pub fn ollama_port(&self) -> Option<u16> {
+        match self.plain(KEY_OLLAMA_PORT) {
+            None => Some(DEFAULT_OLLAMA_PORT),
+            Some(v) if v.is_empty() => Some(DEFAULT_OLLAMA_PORT),
+            Some(v) => parse_port(v),
+        }
     }
 
     pub fn data_dir(&self) -> Option<&str> {
@@ -235,6 +256,10 @@ impl EnvFile {
             if self.port(name).is_none() {
                 return Err(EnvIssue::BadPort(name.to_string()));
             }
+        }
+        // Porta do Ollama (opcional): o `up.sh` recusa o valor presente que não seja um número de 1 a 65535.
+        if self.ollama_port().is_none() {
+            return Err(EnvIssue::BadPort(KEY_OLLAMA_PORT.to_string()));
         }
         match self.data_dir() {
             Some(dir) if data_dir_is_valid(dir) => Ok(()),
@@ -333,7 +358,12 @@ fn value_is_writable(value: &str) -> bool {
         && !value.contains('$')
 }
 
-fn initial_content(data_dir: &str, postgres_pass: &str, rabbit_pass: &str) -> String {
+fn initial_content(
+    data_dir: &str,
+    postgres_pass: &str,
+    rabbit_pass: &str,
+    app_token: &str,
+) -> String {
     format!(
         "# Criado pelo app artigo2md na primeira inicialização da infraestrutura.\n\
          # As credenciais só valem na primeira inicialização do volume; não as compartilhe.\n\
@@ -346,7 +376,8 @@ fn initial_content(data_dir: &str, postgres_pass: &str, rabbit_pass: &str) -> St
          {KEY_POSTGRES_PASSWORD}={postgres_pass}\n\
          {KEY_POSTGRES_DB}={DEFAULT_SERVICE_NAME}\n\
          {KEY_RABBITMQ_USER}={DEFAULT_SERVICE_NAME}\n\
-         {KEY_RABBITMQ_PASS}={rabbit_pass}\n"
+         {KEY_RABBITMQ_PASS}={rabbit_pass}\n\
+         {KEY_API_APP_TOKEN}={app_token}\n"
     )
 }
 
@@ -395,7 +426,7 @@ fn publish_no_overwrite(temp: &Path, dest: &Path) -> io::Result<bool> {
 /// 2026-11-28). Um valor já presente nunca é trocado aqui: o `.env` segue sendo a fonte.
 pub fn ensure(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
     if fs::symlink_metadata(env).is_ok() {
-        return complete_data_dir(env, data_dir);
+        return complete_existing(env, data_dir);
     }
     if !value_is_writable(data_dir) || !Path::new(data_dir).is_absolute() {
         return Err(AppError::new(
@@ -405,10 +436,12 @@ pub fn ensure(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
     }
     let postgres_pass = Secret::new(random_hex(16)?);
     let rabbit_pass = Secret::new(random_hex(16)?);
+    let app_token = Secret::new(random_hex(APP_TOKEN_BYTES)?);
     let content = Secret::new(initial_content(
         data_dir,
         postgres_pass.expose(),
         rabbit_pass.expose(),
+        app_token.expose(),
     ));
     let temp = write_temp(env, content.expose())?;
     if publish_no_overwrite(&temp, env)? {
@@ -418,26 +451,29 @@ pub fn ensure(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
     }
 }
 
-/// Acrescenta `ARTIGO2MD_DATA_DIR` a um `.env` existente que não a tem. Arquivo ilegível, link,
-/// de outro dono ou com erro de sintaxe fica intocado (`Existing`): quem relata é a validação.
-fn complete_data_dir(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
+/// Completa um `.env` existente: acrescenta `ARTIGO2MD_DATA_DIR` quando ausente ou vazia e
+/// `ARTIGO2MD_API_APP_TOKEN` quando a chave não existe (com valor aleatório; uma linha já presente,
+/// mesmo vazia, é decisão do operador e nunca é trocada). Arquivo ilegível, link, de outro dono ou
+/// com erro de sintaxe fica intocado (`Existing`): quem relata é a validação. Credenciais nunca
+/// são tocadas; o arquivo volta a `0600` quando é reescrito.
+fn complete_existing(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
     let Ok(Some(parsed)) = load(env) else {
         return Ok(EnsureOutcome::Existing);
     };
-    if parsed.data_dir().is_some()
-        || !value_is_writable(data_dir)
-        || !Path::new(data_dir).is_absolute()
+    let mut pairs: Vec<(&'static str, String)> = Vec::new();
+    if parsed.data_dir().is_none()
+        && value_is_writable(data_dir)
+        && Path::new(data_dir).is_absolute()
     {
+        pairs.push((KEY_DATA_DIR, data_dir.to_string()));
+    }
+    if !parsed.has(KEY_API_APP_TOKEN) {
+        pairs.push((KEY_API_APP_TOKEN, random_hex(APP_TOKEN_BYTES)?));
+    }
+    if pairs.is_empty() {
         return Ok(EnsureOutcome::Existing);
     }
-    edit(
-        env,
-        &EnvEdits {
-            data_dir: Some(data_dir.to_string()),
-            ..EnvEdits::default()
-        },
-    )?;
-    Ok(EnsureOutcome::Completed)
+    edit_pairs(env, pairs, current_uid()).map(|_| EnsureOutcome::Completed)
 }
 
 // ── Edição parcial ───────────────────────────────────────────────────────────────
@@ -448,6 +484,8 @@ pub struct EnvEdits {
     pub postgres_port: Option<u16>,
     pub rabbitmq_port: Option<u16>,
     pub api_port: Option<u16>,
+    /// Porta do Ollama (só a porta; o host é fixo). Acrescentada ao fim quando a chave não existe.
+    pub ollama_port: Option<u16>,
     pub data_dir: Option<String>,
 }
 
@@ -464,6 +502,7 @@ impl EnvEdits {
             (KEY_POSTGRES_PORT, self.postgres_port),
             (KEY_RABBITMQ_PORT, self.rabbitmq_port),
             (KEY_API_PORT, self.api_port),
+            (KEY_OLLAMA_PORT, self.ollama_port),
         ] {
             if let Some(p) = port {
                 if p == 0 {
@@ -498,7 +537,11 @@ pub fn edit(env: &Path, edits: &EnvEdits) -> AppResult<EditOutcome> {
 }
 
 fn edit_with_uid(env: &Path, edits: &EnvEdits, uid: u32) -> AppResult<EditOutcome> {
-    let pairs = edits.pairs()?;
+    edit_pairs(env, edits.pairs()?, uid)
+}
+
+/// Núcleo da edição parcial: reescreve ou acrescenta cada `(chave, valor)`.
+fn edit_pairs(env: &Path, pairs: Vec<(&'static str, String)>, uid: u32) -> AppResult<EditOutcome> {
     let meta = lstat_regular_owned(env, uid)?
         .ok_or_else(|| AppError::new(ErrorCode::NotFound, "stack/.env não existe"))?;
     let text = read_text(env, uid)?
@@ -590,6 +633,7 @@ mod tests {
 
     const PG_PASS: &str = "pg-Segredo-Muito-Longo-123";
     const MQ_PASS: &str = "mq-Segredo-Muito-Longo-456";
+    const APP_TOKEN: &str = "tok-ficticio-do-app-0123456789abcdef0123456789abcdef";
 
     fn valid_text(data: &Path) -> String {
         format!(
@@ -604,7 +648,8 @@ mod tests {
              POSTGRES_PASSWORD={PG_PASS}\n\
              POSTGRES_DB=artigo2md\n\
              RABBITMQ_DEFAULT_USER=artigo2md\n\
-             RABBITMQ_DEFAULT_PASS={MQ_PASS}\n",
+             RABBITMQ_DEFAULT_PASS={MQ_PASS}\n\
+             ARTIGO2MD_API_APP_TOKEN={APP_TOKEN}\n",
             data.display()
         )
     }
@@ -788,6 +833,11 @@ mod tests {
             assert!(p.bytes().all(|b| b.is_ascii_hexdigit()));
         }
         assert_ne!(pg, mq);
+        // O token do app nasce junto, aleatório e com o comprimento do `up.sh` (64 hexadecimais).
+        let token = env.secret(KEY_API_APP_TOKEN).unwrap().expose().to_string();
+        assert_eq!(token.len(), 64);
+        assert!(token.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_ne!(token, pg);
         // Só o `.env` ficou na pasta (nenhum temporário).
         let names: Vec<_> = fs::read_dir(&e.stack)
             .unwrap()
@@ -824,6 +874,101 @@ mod tests {
         write_env(&e2, &empty, 0o600);
         assert_eq!(ensure(&e2.env, data2).unwrap(), EnsureOutcome::Completed);
         assert_eq!(fs::read_to_string(&e2.env).unwrap(), valid_text(&e2.data));
+    }
+
+    fn without_token(data: &Path) -> String {
+        valid_text(data).replace(&format!("ARTIGO2MD_API_APP_TOKEN={APP_TOKEN}\n"), "")
+    }
+
+    #[test]
+    fn ensure_appends_the_app_token_to_an_existing_env_without_touching_the_rest() {
+        let e = env_fixture();
+        let data = e.data.to_str().unwrap();
+        let original = without_token(&e.data);
+        assert!(!original.contains(KEY_API_APP_TOKEN));
+        // Mesmo com permissão ampla: o arquivo é reescrito e volta a 0600.
+        write_env(&e, &original, 0o644);
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Completed);
+        let after = fs::read_to_string(&e.env).unwrap();
+        assert!(after.starts_with(&original), "o resto do arquivo mudou");
+        assert_eq!(fs::metadata(&e.env).unwrap().mode() & 0o777, 0o600);
+
+        let parsed = load(&e.env).unwrap().unwrap();
+        parsed.validate().unwrap();
+        let token = parsed
+            .secret(KEY_API_APP_TOKEN)
+            .unwrap()
+            .expose()
+            .to_string();
+        assert_eq!(token.len(), 64);
+        assert!(token.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(
+            parsed.secret(KEY_POSTGRES_PASSWORD).unwrap().expose(),
+            PG_PASS
+        );
+        assert_eq!(parsed.secret(KEY_RABBITMQ_PASS).unwrap().expose(), MQ_PASS);
+
+        // Segunda chamada: o token é preservado.
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Existing);
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), after);
+    }
+
+    #[test]
+    fn ensure_preserves_an_existing_or_deliberately_empty_app_token() {
+        let e = env_fixture();
+        let data = e.data.to_str().unwrap();
+        let original = valid_text(&e.data);
+        write_env(&e, &original, 0o600);
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Existing);
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), original);
+
+        // Linha vazia: o operador desligou as rotas do assistente; o app não a preenche.
+        let e2 = env_fixture();
+        let disabled = without_token(&e2.data) + "ARTIGO2MD_API_APP_TOKEN=\n";
+        write_env(&e2, &disabled, 0o600);
+        assert_eq!(
+            ensure(&e2.env, e2.data.to_str().unwrap()).unwrap(),
+            EnsureOutcome::Existing
+        );
+        assert_eq!(fs::read_to_string(&e2.env).unwrap(), disabled);
+    }
+
+    #[test]
+    fn ensure_completes_data_dir_and_token_in_one_rewrite() {
+        let e = env_fixture();
+        let data = e.data.to_str().unwrap();
+        let original = without_token(&e.data).replace(&format!("ARTIGO2MD_DATA_DIR={data}\n"), "");
+        write_env(&e, &original, 0o600);
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Completed);
+        let parsed = load(&e.env).unwrap().unwrap();
+        assert_eq!(parsed.data_dir(), Some(data));
+        assert!(parsed.secret(KEY_API_APP_TOKEN).is_some());
+        parsed.validate().unwrap();
+    }
+
+    #[test]
+    fn app_token_is_a_secret_masked_and_absent_from_errors_and_debug() {
+        let env = EnvFile::parse(&valid_text(Path::new("/tmp"))).unwrap();
+        assert!(env.plain(KEY_API_APP_TOKEN).is_none());
+        assert_eq!(env.secret(KEY_API_APP_TOKEN).unwrap().expose(), APP_TOKEN);
+        let mut masker = Masker::new();
+        env.register_secrets(&mut masker);
+        let masked = masker.mask(&format!("Authorization: Bearer {APP_TOKEN}"));
+        assert!(!masked.as_str().contains(APP_TOKEN));
+        assert!(masked.as_str().contains("***"));
+
+        // Erros de sintaxe do arquivo citam a variável, nunca o valor do token.
+        let err = EnvFile::parse(&format!("ARTIGO2MD_API_APP_TOKEN={APP_TOKEN}$\n"))
+            .err()
+            .unwrap()
+            .into_error();
+        for text in [
+            format!("{err:?}"),
+            err.detail().to_string(),
+            serde_json::to_string(&err).unwrap(),
+        ] {
+            assert!(!text.contains(APP_TOKEN), "vazou: {text}");
+        }
     }
 
     #[test]
@@ -1020,6 +1165,7 @@ mod tests {
                 postgres_port: Some(15432),
                 rabbitmq_port: None,
                 api_port: Some(9000),
+                ollama_port: None,
                 data_dir: Some(other_dir.to_str().unwrap().to_string()),
             },
         )
@@ -1069,7 +1215,7 @@ mod tests {
         assert_eq!(fs::metadata(&e.env).unwrap().ino(), before);
 
         // Chave ausente e arquivo sem quebra de linha final.
-        let text = valid_text(&e.data).replace("ARTIGO2MD_API_PORT=8778\n", "");
+        let text = without_token(&e.data).replace("ARTIGO2MD_API_PORT=8778\n", "");
         write_env(&e, text.trim_end_matches('\n'), 0o600);
         edit(
             &e.env,
@@ -1184,5 +1330,111 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidParams);
+    }
+    // ── porta do Ollama (llm-providers 8.4.1, dec-047) ───────────────────────────────────────────
+
+    fn with_ollama_port(data: &Path, value: &str) -> String {
+        format!("{}ARTIGO2MD_OLLAMA_PORT={value}\n", valid_text(data))
+    }
+
+    fn load_text(e: &Env, text: &str) -> EnvFile {
+        write_env(e, text, 0o600);
+        load(&e.env).unwrap().unwrap()
+    }
+
+    #[test]
+    fn the_ollama_port_is_optional_and_defaults_to_11434() {
+        let e = env_fixture();
+        let absent = load_text(&e, &valid_text(&e.data));
+        assert_eq!(absent.ollama_port(), Some(DEFAULT_OLLAMA_PORT));
+        assert_eq!(DEFAULT_OLLAMA_PORT, 11434);
+        absent.validate().unwrap();
+        let empty = load_text(&e, &with_ollama_port(&e.data, ""));
+        assert_eq!(empty.ollama_port(), Some(11434));
+        empty.validate().unwrap();
+        let custom = load_text(&e, &with_ollama_port(&e.data, "12345"));
+        assert_eq!(custom.ollama_port(), Some(12345));
+        custom.validate().unwrap();
+        // A porta do Ollama não entra nas três portas publicadas pela stack.
+        assert_eq!(custom.port(KEY_API_PORT), Some(8778));
+    }
+
+    #[test]
+    fn an_invalid_ollama_port_is_refused_by_validation_naming_only_the_variable() {
+        let e = env_fixture();
+        for bad in ["0", "65536", "-1", "abc", "11.5", "127.0.0.1:11434", "0.0.0.0", "host.docker.internal"] {
+            let env = load_text(&e, &with_ollama_port(&e.data, bad));
+            assert_eq!(env.ollama_port(), None, "{bad}");
+            let issue = env.validate().unwrap_err();
+            assert_eq!(issue, EnvIssue::BadPort(KEY_OLLAMA_PORT.to_string()), "{bad}");
+            assert!(!format!("{issue:?}").contains(bad) || bad.is_empty());
+        }
+    }
+
+    #[test]
+    fn edit_writes_only_the_ollama_port_line_and_keeps_the_rest_byte_for_byte() {
+        let e = env_fixture();
+        let original = valid_text(&e.data);
+        write_env(&e, &original, 0o600);
+        // Chave ausente: acrescentada ao fim.
+        let out = edit(
+            &e.env,
+            &EnvEdits {
+                ollama_port: Some(12345),
+                ..EnvEdits::default()
+            },
+        )
+        .unwrap();
+        assert!(out.changed);
+        let after = fs::read_to_string(&e.env).unwrap();
+        assert_eq!(after, format!("{original}ARTIGO2MD_OLLAMA_PORT=12345\n"));
+        assert_eq!(load(&e.env).unwrap().unwrap().ollama_port(), Some(12345));
+        // Chave presente: só a linha dela muda.
+        edit(
+            &e.env,
+            &EnvEdits {
+                ollama_port: Some(11434),
+                ..EnvEdits::default()
+            },
+        )
+        .unwrap();
+        let again = fs::read_to_string(&e.env).unwrap();
+        assert_eq!(again, format!("{original}ARTIGO2MD_OLLAMA_PORT=11434\n"));
+        // Valor igual: nada é reescrito.
+        let same = edit(
+            &e.env,
+            &EnvEdits {
+                ollama_port: Some(11434),
+                ..EnvEdits::default()
+            },
+        )
+        .unwrap();
+        assert!(!same.changed);
+    }
+
+    #[test]
+    fn edit_refuses_port_zero_for_the_ollama_without_touching_the_file() {
+        let e = env_fixture();
+        let original = valid_text(&e.data);
+        write_env(&e, &original, 0o600);
+        let err = edit(
+            &e.env,
+            &EnvEdits {
+                ollama_port: Some(0),
+                ..EnvEdits::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidStackSettings);
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), original);
+    }
+
+    #[test]
+    fn the_example_file_documents_the_ollama_port_commented_out() {
+        let text = include_str!("../../../../stack/.env.example");
+        assert!(text.contains("# ARTIGO2MD_OLLAMA_PORT=\n"));
+        assert!(text.contains("11434"));
+        let example = EnvFile::parse(text).unwrap();
+        assert_eq!(example.ollama_port(), Some(DEFAULT_OLLAMA_PORT));
     }
 }

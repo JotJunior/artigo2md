@@ -610,3 +610,85 @@ def test_fail_job_accepts_pending_and_running_origins():
 def test_job_exposes_published_at():
     session, _ = _session(("fetchrow", {**_job_row(), "published_at": NOW}))
     assert _run(session.mark_job_published(5)).published_at == NOW
+
+
+# --- Assistente (migração 0003, llm-providers) ------------------------------------------------------------
+
+
+def _settings_row(provider="anthropic", remote="claude-haiku-5-5", local=None):
+    return {"provider": provider, "remote_model": remote, "local_model": local, "updated_at": NOW}
+
+
+def test_get_assistant_settings_without_row_returns_the_default_without_choosing_anything():
+    session, db = _session(("fetchrow", None))
+    settings = _run(session.get_assistant_settings())
+    assert (settings.provider, settings.remote_model, settings.local_model, settings.updated_at) == (
+        "anthropic", "claude-haiku-5-5", None, None
+    )
+    assert "FROM assistant_settings WHERE id = 1" in db.calls[0][1]
+    assert models.DEFAULT_ASSISTANT_PROVIDER in models.ASSISTANT_PROVIDERS
+
+
+def test_get_assistant_settings_maps_the_stored_row_and_never_switches_provider():
+    session, _ = _session(("fetchrow", _settings_row("ollama", "claude-haiku-4-5", "llama3.1")))
+    settings = _run(session.get_assistant_settings())
+    assert (settings.provider, settings.remote_model, settings.local_model) == (
+        "ollama", "claude-haiku-4-5", "llama3.1"
+    )
+
+
+def test_save_assistant_settings_validates_before_sql_and_upserts_the_single_row():
+    session = StoreSession(_Boom())
+    for args in (("openai", "m"), ("anthropic", "  "), ("anthropic", "m", "  "), ("ollama", "m", "a\x00b"), (None, "m")):
+        with pytest.raises(errors.StoreValidationError):
+            _run(session.save_assistant_settings(*args))
+    session, db = _session(("fetchrow", _settings_row("ollama", "claude-haiku-5-5", "llama3.1")))
+    saved = _run(session.save_assistant_settings("ollama", " claude-haiku-5-5 ", " llama3.1 "))
+    assert saved.provider == "ollama"
+    assert db.calls[0][2] == ("ollama", "claude-haiku-5-5", "llama3.1")
+    assert "VALUES (1, $1, $2, $3)" in db.calls[0][1] and "ON CONFLICT (id) DO UPDATE" in db.calls[0][1]
+
+
+def test_accept_notice_validates_version_before_sql_and_is_idempotent():
+    session = StoreSession(_Boom())
+    for bad in (0, -1, True, "1", None, 2**31):
+        with pytest.raises(errors.StoreValidationError):
+            _run(session.accept_notice(bad))
+    row = {"id": 3, "notice_version": 1, "accepted_at": NOW}
+    session, db = _session(("fetchrow", row))
+    assert _run(session.accept_notice(1)).notice_version == 1 and len(db.calls) == 1
+    assert "ON CONFLICT (notice_version) DO NOTHING" in db.calls[0][1]
+    session, db = _session(("fetchrow", None), ("fetchrow", row))  # já aceito: devolve o aceite original
+    assert _run(session.accept_notice(1)).id == 3
+    assert "WHERE notice_version = $1" in db.calls[1][1]
+
+
+def test_list_notice_acceptances_maps_rows_and_propagates_database_errors():
+    rows = [{"id": 1, "notice_version": 1, "accepted_at": NOW}, {"id": 2, "notice_version": 2, "accepted_at": NOW}]
+    session, db = _session(("fetch", rows))
+    assert [a.notice_version for a in _run(session.list_notice_acceptances())] == [1, 2]
+    assert "ORDER BY notice_version" in db.calls[0][1]
+    session, _ = _session(("fetch", errors.DatabaseUnavailableError("fora")))
+    with pytest.raises(errors.DatabaseUnavailableError):
+        _run(session.list_notice_acceptances())
+
+
+def test_read_error_of_the_acceptance_becomes_not_accepted_through_the_notice_reader():
+    from artigo2md.llm.notice import is_notice_accepted
+
+    class Reader:
+        def __init__(self, session):
+            self._session = session
+
+        async def accepted_versions(self):
+            return [a.notice_version for a in await self._session.list_notice_acceptances()]
+
+    session, _ = _session(("fetch", errors.DatabaseUnavailableError("fora")))
+    assert _run(is_notice_accepted(Reader(session))) is False
+    session, _ = _session(("fetch", [{"id": 1, "notice_version": 1, "accepted_at": NOW}]))
+    assert _run(is_notice_accepted(Reader(session))) is True
+
+
+def test_assistant_operations_are_replicated_on_store():
+    for name in ("get_assistant_settings", "save_assistant_settings", "list_notice_acceptances", "accept_notice"):
+        assert name in repository._OPERATIONS and hasattr(Store, name) and hasattr(StoreSession, name)

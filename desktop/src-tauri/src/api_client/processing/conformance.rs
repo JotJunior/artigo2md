@@ -534,7 +534,11 @@ fn production_code_builds_http_clients_only_without_proxy_and_without_redirects(
                 "{name} constrói um cliente HTTP sem `.no_proxy()`"
             );
         }
-        assert!(!code.contains("https://"), "{name} cita um endereço https");
+        // `assistant/guide.rs` é dado do guia do Ollama (endereços oficiais como texto copiável e fontes
+        // citadas): não abre conexão; `the_guide_builds_no_http_client` garante que ele não tem cliente.
+        if name != "assistant/guide.rs" {
+            assert!(!code.contains("https://"), "{name} cita um endereço https");
+        }
         for (at, _) in code.match_indices("http://") {
             assert!(
                 code[at..].starts_with("http://127.0.0.1"),
@@ -557,7 +561,11 @@ fn production_code_builds_http_clients_only_without_proxy_and_without_redirects(
     builders.sort();
     assert_eq!(
         builders,
-        ["api_client.rs", "api_client/processing.rs"],
+        [
+            "api_client.rs",
+            "api_client/processing.rs",
+            "assistant/ollama.rs"
+        ],
         "só o `ApiClient` e o cliente de streaming constroem clientes HTTP"
     );
 }

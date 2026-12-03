@@ -406,6 +406,59 @@ export const messages = {
   toneBad: "com problema",
   toneIdle: "parado",
   tonePending: "pendente",
+
+  // Assistente local (llm-providers; contracts/desktop-assistant.md "Tela mínima")
+  assistantTitle: "Assistente local",
+  assistantIntro:
+    "Mostra se o Ollama está pronto neste computador. O artigo2md só verifica: não inicia, não baixa e não instala nada.",
+  assistantLoading: "Verificando o Ollama…",
+  assistantStackQueryFailed: "Não foi possível consultar o assistente da stack.",
+  assistantRecheck: "Verificar de novo",
+  assistantRechecking: "Verificando…",
+  assistantState_not_installed: "O Ollama não está instalado neste computador.",
+  assistantState_installed_stopped: "O Ollama está instalado, mas não está em execução.",
+  assistantState_running_no_models: "O Ollama está em execução, mas ainda não há modelos baixados.",
+  assistantState_ready: "O Ollama está pronto, com modelos disponíveis.",
+  assistantState_unreachable: "O Ollama não respondeu como esperado.",
+  assistantPortTitle: "Porta do Ollama",
+  assistantPortLabel: "Porta do Ollama",
+  assistantPortHelp:
+    "Só a porta: o endereço é sempre 127.0.0.1, neste computador. Use a porta em que o Ollama atende (a padrão é 11434). O app consulta só essa porta.",
+  assistantPortQueried: "Endereço consultado",
+  assistantPortInvalid: "A porta precisa ser um número inteiro de 1 a 65535.",
+  assistantPortSave: "Salvar porta",
+  assistantPortSaving: "Salvando…",
+  assistantPortSaved:
+    "Porta salva. Para a API usar a nova porta, reinicie a infraestrutura; o diagnóstico acima já usa a nova porta.",
+  assistantPortUnchanged: "A porta já é essa.",
+  assistantPortNoEnv:
+    "A porta fica gravada no arquivo de parâmetros da infraestrutura, que ainda não existe. Inicie a infraestrutura uma vez e volte aqui; até lá vale a porta padrão.",
+  assistantPortStoppedHint:
+    "Se o Ollama já está aberto, confira se a porta acima é a mesma em que ele atende.",
+  assistantProbeLabel: "Alcance a partir do container da API",
+  assistantProbeReachable: "alcançável a partir do runtime",
+  assistantProbeUnreachable: "não alcançável a partir do runtime",
+  assistantProbeUnknown: "não verificado (a stack está fora do ar)",
+  assistantRuntimeLabel: "Runtime de containers",
+  assistantModelsTitle: "Modelos disponíveis",
+  assistantNoModels: "Nenhum modelo baixado.",
+  assistantToolsLabel: "ferramentas",
+  assistantStreamingLabel: "streaming",
+  assistantToolsSupported: "sim",
+  assistantToolsUnsupported: "não",
+  assistantToolsUnknown: "desconhecido",
+  assistantStreamingSupported: "sim",
+  assistantModelSelectLabel: "Modelo local em uso",
+  assistantModelSelectNone: "Escolha um modelo",
+  assistantModelSelectDisabled: "A escolha do modelo fica disponível quando o Ollama está pronto.",
+  assistantModelSaved: "Modelo local salvo.",
+  assistantSettingsUnreadable: "Não foi possível ler a configuração do assistente.",
+  assistantGuideTitle: "Como deixar o modo local pronto",
+  assistantGuideSource: "Fonte oficial",
+  assistantCopy: "Copiar",
+  assistantCopied: "Copiado.",
+  assistantCopyFailed: "Não foi possível copiar; selecione o texto e use Cmd+C.",
+  assistantReadyNote: "Nada a fazer: o modo local está pronto.",
 } as const;
 
 /** Texto de `apiUnavailable`: cita a porta em uso quando conhecida (project-api-usage.md). */
@@ -469,6 +522,8 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
       return messages.nameRequired;
     case "projectArchived":
       return messages.archivedProjectNote;
+    case "keychainUnavailable":
+      return "Não foi possível guardar a chave com segurança.";
     case "io":
       return context === "image" ? messages.imageReadError : messages.ioError;
     case "operationInProgress":

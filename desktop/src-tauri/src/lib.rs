@@ -4,6 +4,7 @@
 pub mod add_commands;
 pub mod api_client;
 pub mod api_types;
+pub mod assistant;
 pub mod cancel;
 pub mod commands;
 pub mod copy;
@@ -238,6 +239,15 @@ pub fn run() {
             processing_commands::retry_document,
             processing_commands::reprocess_document,
             processing_commands::export_project_markdown,
+            assistant::commands::assistant_key_save,
+            assistant::commands::assistant_key_remove,
+            assistant::commands::assistant_key_status,
+            assistant::commands::ollama_diagnose,
+            assistant::commands::ollama_guide,
+            assistant::commands::assistant_settings_get,
+            assistant::commands::assistant_local_model_set,
+            assistant::commands::assistant_ollama_port_get,
+            assistant::commands::assistant_ollama_port_set,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo");

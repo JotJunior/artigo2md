@@ -21,6 +21,8 @@ use crate::limits::{
 
 // Rotas da área de processamento (desktop-processing): `impl ApiClient` num submódulo, sem tocar o restante.
 pub mod processing;
+// Rotas `/v1/assistant` (llm-providers, contracts/assistant-http.md): mesmo padrão, token do app por chamada.
+pub mod assistant;
 /// Reserva para os campos fora da lista `documents` no corpo de um lote (`kind`, `mode`, `path` de até
 /// 1 024 bytes UTF-8 escapados em JSON, chaves): mantém o corpo inteiro abaixo de `MAX_BATCH_BODY_BYTES`.
 pub const BATCH_ENVELOPE_RESERVE_BYTES: u64 = 16_384;
@@ -135,7 +137,25 @@ impl ApiClient {
         limit: u64,
         overflow: ErrorCode,
     ) -> AppResult<Reply> {
+        self.execute_with(method, path, body, limit, overflow, None)
+            .await
+    }
+
+    /// Como `execute`, com `Authorization: Bearer` opcional (rotas do assistente, llm-providers). O token
+    /// vem por chamada e nunca é guardado no cliente (que é `Debug` e `Clone`). Nenhum `Origin` é enviado.
+    async fn execute_with(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        limit: u64,
+        overflow: ErrorCode,
+        bearer: Option<&str>,
+    ) -> AppResult<Reply> {
         let mut request = self.http.request(method, format!("{}{path}", self.base));
+        if let Some(token) = bearer {
+            request = request.bearer_auth(token);
+        }
         if let Some(value) = body {
             // O corpo é medido antes de enviar (research Decision 9).
             let bytes = serde_json::to_vec(value)

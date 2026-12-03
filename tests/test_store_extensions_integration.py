@@ -382,3 +382,47 @@ def test_second_application_of_0002_changes_nothing(empty_database):
 
     first, second = asyncio.run(scenario())
     assert 2 in first.applied and second.applied == ()
+
+
+# --- Assistente (migração 0004, llm-providers) -------------------------------------------------------------------
+
+
+def test_assistant_settings_default_upsert_and_constraints(migrated_database):
+    async def scenario(store):
+        default = await store.get_assistant_settings()
+        saved = await store.save_assistant_settings("ollama", "claude-haiku-5-5", "llama3.1")
+        again = await store.save_assistant_settings("anthropic", "claude-haiku-4-5")
+        return default, saved, again, await store.get_assistant_settings()
+
+    default, saved, again, current = run_store(migrated_database, scenario)
+    assert (default.provider, default.remote_model, default.local_model) == ("anthropic", "claude-haiku-5-5", None)
+    assert saved.provider == "ollama" and saved.local_model == "llama3.1"
+    assert current == again and again.local_model is None
+
+    async def violations():
+        connection = await raw(migrated_database)
+        try:
+            for sql in (
+                "INSERT INTO assistant_settings (id, provider, remote_model) VALUES (2, 'anthropic', 'm')",
+                "UPDATE assistant_settings SET provider = 'openai'",
+                "UPDATE assistant_settings SET remote_model = '  '",
+                "INSERT INTO assistant_notice_acceptances (notice_version) VALUES (0)",
+            ):
+                with pytest.raises(asyncpg.CheckViolationError):
+                    await connection.execute(sql)
+        finally:
+            await connection.close()
+
+    asyncio.run(violations())
+
+
+def test_notice_acceptance_is_idempotent_per_version(migrated_database):
+    async def scenario(store):
+        first = await store.accept_notice(1)
+        second = await store.accept_notice(1)
+        await store.accept_notice(2)
+        return first, second, await store.list_notice_acceptances()
+
+    first, second, listed = run_store(migrated_database, scenario)
+    assert first.id == second.id and first.accepted_at == second.accepted_at
+    assert [a.notice_version for a in listed] == [1, 2]

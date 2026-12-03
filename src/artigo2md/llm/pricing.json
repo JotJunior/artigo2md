@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "currency": "USD",
+  "entries": [
+    {
+      "model": "claude-haiku-5-5",
+      "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "recorded_on": "2026-12-02",
+      "tiers": [
+        {
+          "max_prompt_tokens": 100000,
+          "input": "0.10",
+          "cache_write_5m": "0.125",
+          "cache_write_1h": "0.20",
+          "cache_read": "0.01",
+          "output": "0.50"
+        },
+        {
+          "max_prompt_tokens": null,
+          "input": "0.50",
+          "cache_write_5m": "0.625",
+          "cache_write_1h": "1",
+          "cache_read": "0.05",
+          "output": "2.50"
+        }
+      ]
+    },
+    {
+      "model": "claude-haiku-4-5",
+      "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "recorded_on": "2026-12-02",
+      "tiers": [
+        {
+          "max_prompt_tokens": null,
+          "input": "1",
+          "cache_write_5m": "1.25",
+          "cache_write_1h": "2",
+          "cache_read": "0.10",
+          "output": "5"
+        }
+      ]
+    }
+  ]
+}

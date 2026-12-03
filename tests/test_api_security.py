@@ -384,3 +384,129 @@ def test_security_module_does_not_load_conversion_engines():
     )
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT)
     assert proc.returncode == 0, proc.stdout
+
+
+# ── autorização do assistente (llm-providers 4.2.3 e 4.2.4) ─────────────────────────────────────────────────────
+from artigo2md.api.errors import ApiError  # noqa: E402
+from artigo2md.api.security import require_assistant_read, require_assistant_write, tokens_match  # noqa: E402
+from artigo2md.api.settings import AssistantConfig  # noqa: E402
+from fastapi import Depends  # noqa: E402
+
+APP_TOKEN = "tok-do-app-0123456789"
+
+
+class _Settings:
+    def __init__(self, token):
+        self.assistant = AssistantConfig(app_token=token)
+
+
+def make_assistant_app(token=APP_TOKEN):
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.settings = _Settings(token)
+    install_error_handlers(app)
+    install_security(app, (TAURI,))
+    calls = []
+
+    @app.get("/v1/assistant/thing", dependencies=[Depends(require_assistant_read)])
+    def read():
+        calls.append("get")
+        return {"ok": True}
+
+    @app.put("/v1/assistant/thing", dependencies=[Depends(require_assistant_write)])
+    def write():
+        calls.append("put")
+        return {"ok": True}
+
+    @app.get("/v1/other")
+    def other():
+        return {"other": True}
+
+    return TestClient(app, base_url="http://127.0.0.1"), calls
+
+
+def _code(response):
+    return response.json()["error"]["code"]
+
+
+def test_assistant_token_missing_or_wrong_is_401_without_effect():
+    client, calls = make_assistant_app()
+    for headers in (
+        {}, {"Authorization": "Bearer errado"}, {"Authorization": APP_TOKEN}, {"Authorization": "Basic " + APP_TOKEN},
+        {"Authorization": "Bearer"}, {"Authorization": f"Bearer {APP_TOKEN}x"}, {"Authorization": f"Bearer {APP_TOKEN[:-1]}"},
+    ):
+        for method in ("get", "put"):
+            response = getattr(client, method)("/v1/assistant/thing", headers=headers)
+            assert response.status_code == 401 and _code(response) == "app_token_invalid", (method, headers)
+            assert response.json()["error"]["message"] == "O pedido não veio do app do artigo2md."
+            assert APP_TOKEN not in response.text
+    assert calls == []
+
+
+def test_assistant_correct_token_without_origin_is_accepted_and_scheme_is_case_insensitive():
+    client, calls = make_assistant_app()
+    assert client.get("/v1/assistant/thing", headers={"Authorization": f"Bearer {APP_TOKEN}"}).status_code == 200
+    assert client.put("/v1/assistant/thing", headers={"Authorization": f"bearer {APP_TOKEN}"}).status_code == 200
+    assert calls == ["get", "put"]
+
+
+def test_assistant_writes_refuse_any_origin_even_the_allowed_one_with_the_right_token():
+    client, calls = make_assistant_app()
+    for origin in (TAURI, EVIL, "null"):
+        response = client.put("/v1/assistant/thing", headers={"Authorization": f"Bearer {APP_TOKEN}", "Origin": origin})
+        assert response.status_code == 403 and _code(response) == "origin_not_allowed"
+    assert calls == []
+
+
+def test_assistant_reads_follow_the_general_origin_rule():
+    client, calls = make_assistant_app()
+    ok = client.get("/v1/assistant/thing", headers={"Authorization": f"Bearer {APP_TOKEN}", "Origin": TAURI})
+    assert ok.status_code == 200
+    bad = client.get("/v1/assistant/thing", headers={"Authorization": f"Bearer {APP_TOKEN}", "Origin": EVIL})
+    assert bad.status_code == 403 and _code(bad) == "origin_not_allowed"
+    assert calls == ["get"]
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_assistant_without_configured_token_is_503_and_the_rest_of_the_api_is_normal(token):
+    client, calls = make_assistant_app(token)
+    for headers in ({}, {"Authorization": f"Bearer {APP_TOKEN}"}, {"Authorization": "Bearer "}):
+        for method in ("get", "put"):
+            response = getattr(client, method)("/v1/assistant/thing", headers=headers)
+            assert response.status_code == 503 and _code(response) == "assistant_not_configured"
+    assert client.get("/v1/other").json() == {"other": True}
+    assert calls == []
+
+
+def test_tokens_match_is_constant_time_and_never_matches_empty_or_missing():
+    import inspect
+
+    from artigo2md.api import security
+
+    assert tokens_match("abc", "abc") and not tokens_match("abc", "abd") and not tokens_match("abc", None)
+    assert not tokens_match("", "") and not tokens_match("", None) and not tokens_match("áé", "ae")
+    assert tokens_match("áé", "áé")
+    source = inspect.getsource(security.tokens_match)
+    assert "compare_digest" in source
+
+
+def test_assistant_refusals_never_log_the_token(caplog):
+    import logging
+
+    client, _ = make_assistant_app()
+    with caplog.at_level(logging.DEBUG):
+        client.put("/v1/assistant/thing", headers={"Authorization": "Bearer sentinela-ERRADO-123", "Origin": EVIL})
+        client.get("/v1/assistant/thing", headers={"Authorization": "Bearer sentinela-ERRADO-123"})
+        client.get("/v1/assistant/thing", headers={"Authorization": f"Bearer {APP_TOKEN}"})
+    blob = " ".join(r.getMessage() for r in caplog.records)
+    assert "sentinela-ERRADO-123" not in blob and APP_TOKEN not in blob
+
+
+def test_authorization_is_not_a_cors_request_header_and_is_not_exposed():
+    assert "authorization" not in {h.lower() for h in CORS_REQUEST_HEADERS}
+    assert "authorization" not in {h.lower() for h in CORS_EXPOSED_HEADERS}
+    client, _ = make_assistant_app()
+    response = client.options(
+        "/v1/assistant/thing",
+        headers={"Origin": TAURI, "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "authorization"},
+    )
+    assert response.status_code == 400  # o preflight com `Authorization` é recusado: navegador não chama estas rotas

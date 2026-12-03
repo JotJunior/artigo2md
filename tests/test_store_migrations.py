@@ -22,6 +22,7 @@ from artigo2md.store import errors, migrator, models
 MIGRATIONS_DIR = Path(migrator.__file__).parent / "migrations"
 SQL_0001 = (MIGRATIONS_DIR / "0001_initial.sql").read_text(encoding="utf-8")
 SQL_0002 = (MIGRATIONS_DIR / "0002_project_api.sql").read_text(encoding="utf-8")
+SQL_0004 = (MIGRATIONS_DIR / "0004_assistant.sql").read_text(encoding="utf-8")
 
 
 def _current_check_lists() -> dict[str, tuple[str, ...]]:
@@ -78,6 +79,7 @@ def test_sql_enumerated_values_match_constants_and_router_engines():
     assert lists["history_events_event_type_check"] == models.EVENT_TYPES  # CHECK vigente (0001 + 0002)
     assert "project_renamed" in models.EVENT_TYPES
     assert "project_renamed" not in _check_lists(SQL_0001)["history_events_event_type_check"]
+    assert lists["assistant_settings_provider_check"] == models.ASSISTANT_PROVIDERS  # 0004
     assert lists["jobs_requested_engine_check"] == tuple(router.ENGINES)
     assert tuple(router.ENGINES) == models.REQUESTED_ENGINES
 
@@ -112,7 +114,7 @@ def test_sql_declares_the_documented_objects():
 def test_sql_identifiers_are_ascii_snake_case_english_shape():
     """Quickstart, cenário 14.4 (FR-020): todo identificador declarado é ASCII `snake_case`."""
     names: list[str] = []
-    for sql in (SQL_0001, SQL_0002):
+    for sql in (SQL_0001, SQL_0002, SQL_0004):
         names += re.findall(
             r"CREATE (?:OR REPLACE )?(?:UNIQUE )?(?:TABLE|INDEX|FUNCTION|TRIGGER|CONSTRAINT TRIGGER) (\w+)", sql
         )
@@ -134,6 +136,24 @@ def test_migration_0002_declares_the_project_api_objects():
     assert "CREATE OR REPLACE FUNCTION jobs_guard_transition()" in SQL_0002
     assert "OLD.status = 'pending' AND NEW.status IN ('running', 'cancelled', 'failed')" in SQL_0002
     assert "published_at" not in SQL_0001  # a 0001 não é alterada
+
+
+def test_migration_0004_declares_the_assistant_objects_and_never_stores_the_api_key():
+    assert "CREATE TABLE assistant_settings" in SQL_0004
+    assert "CREATE TABLE assistant_notice_acceptances" in SQL_0004
+    assert "CHECK (id = 1)" in SQL_0004  # linha única
+    assert "CHECK (btrim(remote_model) <> '')" in SQL_0004
+    assert "CHECK (notice_version > 0)" in SQL_0004
+    assert "CREATE UNIQUE INDEX assistant_notice_acceptances_version_key" in SQL_0004
+    assert models.DEFAULT_REMOTE_MODEL == "claude-haiku-5-5"
+    for forbidden in ("api_key", "credential", "secret", "token"):
+        assert not re.search(rf"(?m)^[^-\n]*\b{forbidden}\b", SQL_0004.lower()), forbidden  # fora de comentários
+    assert "ALTER TABLE" not in SQL_0004  # nenhuma tabela anterior é alterada
+
+
+def test_migration_0004_follows_0003_contiguously():
+    names = [m.name for m in migrator.known_migrations()]
+    assert names[:4] == ["0001_initial.sql", "0002_project_api.sql", "0003_page_maps.sql", "0004_assistant.sql"]
 
 
 def test_migration_0002_trigger_function_keeps_every_other_rule_of_0001():

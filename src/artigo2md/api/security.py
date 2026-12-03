@@ -21,19 +21,20 @@ Importa só `starlette`/`fastapi` e `artigo2md.api.errors`.
 """
 from __future__ import annotations
 
+import hmac
 import logging
 import re
 from collections.abc import Iterable, MutableMapping
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .errors import error_body, error_response
+from .errors import ApiError, error_body, error_response
 
 logger = logging.getLogger("artigo2md.api")
 
@@ -213,3 +214,47 @@ def install_security(app: FastAPI, allowed_origins: Iterable[str], *, max_body_b
     )
     app.add_middleware(OriginGuard, allowed_origins=origins)
     app.add_middleware(HostGuard)
+
+
+# ── autorização das rotas do assistente (llm-providers, contracts/assistant-http.md "Autorização") ─────────────────
+_BEARER_RE = re.compile(r"^Bearer[ \t]+(\S+)$", re.IGNORECASE)
+
+
+def _bearer_token(request: Request) -> str | None:
+    """Token do cabeçalho `Authorization: Bearer <token>`; `None` se ausente, repetido ou fora do formato."""
+    values = request.headers.getlist("authorization")
+    if len(values) != 1:
+        return None
+    match = _BEARER_RE.match(values[0].strip())
+    return match.group(1) if match else None
+
+
+def tokens_match(expected: str, given: str | None) -> bool:
+    """Comparação em tempo constante (`hmac.compare_digest` sobre bytes UTF-8); ausente nunca confere."""
+    if not expected or given is None:
+        return False
+    return hmac.compare_digest(expected.encode("utf-8", "surrogatepass"), given.encode("utf-8", "surrogatepass"))
+
+
+def _authorize_assistant(request: Request, *, write: bool) -> None:
+    settings = getattr(request.app.state, "settings", None)
+    assistant = getattr(settings, "assistant", None)
+    if assistant is None or not assistant.configured:
+        raise ApiError("assistant_not_configured")  # só o assistente fica fora; o resto da API segue normal (FR-024)
+    if write and request.headers.getlist("origin"):
+        # Navegador nunca entrega nem remove a chave: as rotas de escrita só aceitam cliente nativo, sem `Origin`.
+        logger.warning("Escrita no assistente recusada: pedido com cabeçalho Origin.")  # o valor não é registrado
+        raise ApiError("origin_not_allowed")
+    if not tokens_match(assistant.app_token, _bearer_token(request)):
+        logger.warning("Pedido ao assistente recusado: token do app ausente ou inválido.")  # o token não é registrado
+        raise ApiError("app_token_invalid")
+
+
+def require_assistant_read(request: Request) -> None:
+    """Dependência do FastAPI para as rotas `GET` do assistente: token obrigatório; `Origin` segue o `OriginGuard`."""
+    _authorize_assistant(request, write=False)
+
+
+def require_assistant_write(request: Request) -> None:
+    """Dependência do FastAPI para `PUT`/`DELETE` do assistente: token obrigatório e `Origin` recusado sempre."""
+    _authorize_assistant(request, write=True)

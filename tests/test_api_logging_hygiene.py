@@ -13,7 +13,11 @@ import pytest
 
 API_DIR = Path(__file__).resolve().parent.parent / "src" / "artigo2md" / "api"
 LEVELS = {"debug", "info", "warning", "error", "exception", "critical"}
-FORBIDDEN_NAMES = {"exc", "e", "err", "error", "body", "event", "payload", "password", "secret", "credentials"}
+FORBIDDEN_NAMES = {
+    "exc", "e", "err", "error", "body", "event", "payload", "password", "secret", "credentials",
+    # assistente (llm-providers 4.4.7): nunca a chave, o token, o cabeçalho de autorização nem o conteúdo
+    "api_key", "key", "token", "app_token", "authorization", "content", "messages",
+}
 ENGLISH_MARKERS = (" the ", " failed ", " error ", " could not ", " unable ", " invalid ", " connection ")
 
 
@@ -103,3 +107,25 @@ def test_the_checker_flags_unsafe_log_arguments(expr):
 @pytest.mark.parametrize("expr", ["type(exc).__name__", "exc.code", "event['code']", "job_id", "delay"])
 def test_the_checker_accepts_safe_log_arguments(expr):
     assert not list(_unsafe_names(ast.parse(expr, mode="eval").body))
+
+
+# ── rotas do assistente (llm-providers 4.5.4, 4.4.7) ────────────────────────────────────────────────────────────
+def test_the_scan_covers_the_assistant_authorization_and_the_logs_never_name_the_key_or_token():
+    names = {path.name for path, _ in CALLS}
+    assert "security.py" in names  # as recusas de token e de `Origin` do assistente registram só um aviso fixo
+    for path, node in CALLS:
+        text = ast.unparse(node)
+        assert "api_key" not in text and "app_token" not in text and "Authorization" not in text, f"{path.name}:{node.lineno}"
+
+
+def test_assistant_routes_do_not_log_or_print_anything():
+    source = (API_DIR / "routes" / "assistant.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id in {"logger", "logging", "print"}]
+    imports = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
+    assert not [n for n in imports if "logging" in ast.unparse(n)]
+
+
+def test_assistant_routes_never_return_the_key_or_token_objects():
+    source = (API_DIR / "routes" / "assistant.py").read_text(encoding="utf-8")
+    assert "snapshot" not in source and "app_token" not in source  # só `present`, `suffix` e `delivered_at` saem

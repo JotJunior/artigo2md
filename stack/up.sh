@@ -129,6 +129,16 @@ for name in POSTGRES_PASSWORD RABBITMQ_DEFAULT_PASS; do
     [ "${#pass}" -ge 12 ] || fail 2 "$name tem menos de 12 caracteres: preencha no stack/.env com uma senha maior."
 done
 
+# ── passo 2c: token do app (ARTIGO2MD_API_APP_TOKEN), opcional ───────────────────
+# Ausente: o passo 4b o gera. Presente e preenchido: precisa ter 16 ou mais caracteres. Presente e vazio: o assistente
+# fica desligado (a API responde 503 nas rotas dele) e o resto da API segue normal. O valor nunca é impresso.
+if has_var ARTIGO2MD_API_APP_TOKEN; then
+    APP_TOKEN_VALUE=$(get_var ARTIGO2MD_API_APP_TOKEN)
+    if [ -n "$APP_TOKEN_VALUE" ] && [ "${#APP_TOKEN_VALUE}" -lt 16 ]; then
+        fail 2 "ARTIGO2MD_API_APP_TOKEN tem menos de 16 caracteres: apague a linha (o up.sh gera um token) ou use um valor maior."
+    fi
+fi
+
 # ── passo 3: portas ──────────────────────────────────────────────────────────────
 # A porta do painel só é exigida com --management-panel; sem a opção nada dela é validado.
 PORT_VARS="ARTIGO2MD_POSTGRES_PORT ARTIGO2MD_RABBITMQ_PORT ARTIGO2MD_API_PORT"
@@ -140,6 +150,18 @@ for name in $PORT_VARS; do
     esac
     { [ "$port" -ge 1 ] && [ "$port" -le 65535 ]; } 2>/dev/null || fail 2 "$name precisa ser um número de 1 a 65535 em stack/.env."
 done
+
+# ── passo 3a: porta do Ollama (ARTIGO2MD_OLLAMA_PORT), opcional ──────────────────
+# Ausente ou vazia: vale o padrão (11434). Preenchida: só a porta, um número de 1 a 65535 (nunca endereço).
+if has_var ARTIGO2MD_OLLAMA_PORT; then
+    ollama_port=$(get_var ARTIGO2MD_OLLAMA_PORT)
+    if [ -n "$ollama_port" ]; then
+        case $ollama_port in
+            *[!0-9]*) fail 2 "ARTIGO2MD_OLLAMA_PORT precisa ser só um número de 1 a 65535 (a porta do Ollama, sem endereço) em stack/.env." ;;
+        esac
+        { [ "$ollama_port" -ge 1 ] && [ "$ollama_port" -le 65535 ]; } 2>/dev/null || fail 2 "ARTIGO2MD_OLLAMA_PORT precisa ser só um número de 1 a 65535 (a porta do Ollama, sem endereço) em stack/.env."
+    fi
+fi
 
 # ── passo 3b: pasta de dados do app (ARTIGO2MD_DATA_DIR) ─────────────────────────
 # Precisa ser um caminho absoluto, de uma pasta existente e já em forma canônica (igual a `pwd -P`):
@@ -164,6 +186,22 @@ if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
 fi
 if ! docker compose version >/dev/null 2>&1; then
     fail 3 "Docker Compose não está disponível. Instale o plugin 'docker compose' (ele acompanha o Docker Desktop) e tente de novo."
+fi
+
+# ── passo 4b: gerar o token do app quando ausente ────────────────────────────────
+# Acrescenta ARTIGO2MD_API_APP_TOKEN ao stack/.env (permissão 0600 antes de gravar), sem imprimir o valor.
+TOKEN_GENERATED=0
+if ! has_var ARTIGO2MD_API_APP_TOKEN; then
+    NEW_TOKEN=$(LC_ALL=C od -An -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+    [ "${#NEW_TOKEN}" -eq 64 ] || fail 2 "Não foi possível gerar o token do app (ARTIGO2MD_API_APP_TOKEN): /dev/urandom indisponível."
+    chmod 600 "$ENV_FILE" 2>/dev/null || fail 2 "Não foi possível restringir a permissão de stack/.env (chmod 600) para gravar o token do app."
+    if [ -s "$ENV_FILE" ] && [ "$(tail -c 1 "$ENV_FILE" | od -An -c | tr -d ' ')" != '\n' ]; then
+        printf '\n' >> "$ENV_FILE" || fail 2 "Não foi possível gravar em stack/.env."
+    fi
+    printf 'ARTIGO2MD_API_APP_TOKEN=%s\n' "$NEW_TOKEN" >> "$ENV_FILE" || fail 2 "Não foi possível gravar em stack/.env."
+    unset NEW_TOKEN
+    TOKEN_GENERATED=1
+    say "Token do app gerado e gravado em stack/.env (ARTIGO2MD_API_APP_TOKEN), com permissão 0600."
 fi
 
 RUNNING=$(dc ps --status running --services 2>/dev/null)
@@ -207,7 +245,8 @@ ALL_RUNNING=1
 for svc in $SERVICES; do
     is_running "$svc" || ALL_RUNNING=0
 done
-if [ "$ALL_RUNNING" = 1 ]; then
+# Token recém-gerado com tudo no ar: a API precisa ser recriada para recebê-lo, então não há atalho.
+if [ "$ALL_RUNNING" = 1 ] && [ "$TOKEN_GENERATED" = 0 ]; then
     if panel_published; then PANEL_NOW=1; else PANEL_NOW=0; fi
     if [ "$PANEL_NOW" = "$MANAGEMENT_PANEL" ]; then
         say "A infraestrutura já estava no ar."

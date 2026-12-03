@@ -204,6 +204,7 @@ describe("contrato: guardas de formato (sem depender do cargo test)", () => {
         "dataDirUnavailable",
         "invalidName",
         "projectArchived",
+        "keychainUnavailable",
         "selectionExpired",
         "folderUnavailable",
         "invalidSettings",

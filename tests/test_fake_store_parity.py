@@ -287,6 +287,36 @@ async def scenario_page_maps(store, t: Transcript) -> None:
     await t.call("result still none", store.get_result(job.id))
 
 
+async def scenario_assistant(store, t: Transcript) -> None:
+    await t.call("settings default", store.get_assistant_settings())
+    await t.call("notices empty", store.list_notice_acceptances())
+    await t.call("save bad provider", store.save_assistant_settings("openai", "modelo"))
+    await t.call("save empty remote", store.save_assistant_settings("anthropic", "  "))
+    await t.call("save nul local", store.save_assistant_settings("ollama", "modelo", "a\x00b"))
+    await t.call("save empty local", store.save_assistant_settings("ollama", "modelo", "  "))
+    await t.call("save anthropic", store.save_assistant_settings("anthropic", " claude-haiku-4-5 "))
+    await t.call("save ollama", store.save_assistant_settings("ollama", "claude-haiku-5-5", "llama3.1"))
+    await t.call("settings after", store.get_assistant_settings())
+    await t.call("save back", store.save_assistant_settings("anthropic", "claude-haiku-5-5", None))
+    await t.call("settings back", store.get_assistant_settings())
+    await t.call("accept zero", store.accept_notice(0))
+    await t.call("accept bool", store.accept_notice(True))
+    await t.call("accept text", store.accept_notice("1"))
+    await t.call("accept 1", store.accept_notice(1))
+    await t.call("accept 1 again", store.accept_notice(1))
+    await t.call("accept 2", store.accept_notice(2))
+    await t.call("notices", store.list_notice_acceptances())
+    try:
+        async with store.transaction() as session:
+            await session.accept_notice(3)
+            await session.save_assistant_settings("ollama", "x", "y")
+            raise RuntimeError("falha no meio da transação")
+    except RuntimeError as exc:
+        t.steps.append(("tx raised", str(exc)))
+    await t.call("notices after rollback", store.list_notice_acceptances())
+    await t.call("settings after rollback", store.get_assistant_settings())
+
+
 SCENARIOS = [
     scenario_projects,
     scenario_sources_and_documents,
@@ -296,6 +326,7 @@ SCENARIOS = [
     scenario_events_and_validation,
     scenario_transaction,
     scenario_page_maps,
+    scenario_assistant,
 ]
 
 

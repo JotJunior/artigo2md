@@ -80,6 +80,20 @@ Nenhuma outra versão do `uv.lock` mudou (decisão 1.3.2 do operador). Nenhuma d
 |---|---|---|---|---|---|
 | pika 1.5.0 | `artigo2md-api:local` | BSD-3-Clause | permissiva | https://pypi.org/pypi/pika/json | 2026-11-24 |
 
+## Cliente HTTP da camada de LLM na imagem da API (feature `llm-providers`, task 2.1)
+
+O `httpx` 0.28.1 entra no grupo `api` (imagem `artigo2md-api:local`) para a camada `artigo2md.llm` falar com a API da
+Anthropic e com o Ollama (feature `llm-providers`, research Decision 1). A licença de cada componente foi lida em
+2026-12-02 no `METADATA` do pacote instalado, nas versões do `uv.lock` (research S19); `anyio`, `idna` e `h11` já
+constavam acima. `certifi` é MPL-2.0 (copyleft fraco, transitiva, usada sem modificação), no mesmo enquadramento de
+copyleft fraco transitivo da constitution, princípio II.
+
+| Componente | Imagem | Licença (como na fonte) | Princípio II | Fonte oficial | Consultado em |
+|---|---|---|---|---|---|
+| httpx 0.28.1 | `artigo2md-api:local` | BSD-3-Clause | permissiva | `METADATA` do pacote instalado (research S19) | 2026-12-02 |
+| httpcore 1.0.9 | `artigo2md-api:local` | BSD-3-Clause | permissiva | `METADATA` do pacote instalado (research S19) | 2026-12-02 |
+| certifi 2026.10.23 | `artigo2md-api:local` | MPL-2.0 | copyleft fraco sem modificação | `METADATA` do pacote instalado (research S19) | 2026-12-02 |
+
 ## Dependências Python do worker nativo (extra `queue`)
 
 Dependências do extra opcional `queue` do `pyproject.toml` (feature `conversion-queue`, FR-020): só são

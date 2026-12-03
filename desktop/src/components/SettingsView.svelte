@@ -1,6 +1,7 @@
 <script lang="ts">
   import { appearanceLabels, fontSizeLabels, messages } from "../lib/messages";
   import type { SettingsStore } from "../lib/settings.svelte";
+  import AssistantSettings from "./AssistantSettings.svelte";
   import StackSettings from "./StackSettings.svelte";
   import { APPEARANCES, FONT_SIZES, type Appearance, type FontSize } from "../lib/types";
 
@@ -58,5 +59,7 @@
   </button>
 
   <StackSettings />
+
+  <AssistantSettings />
 </section>
 </div>

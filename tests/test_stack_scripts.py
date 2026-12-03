@@ -92,6 +92,7 @@ class Stack:
         self.add_fake("nc", FAKE_NC)
         self.secret = "S3nha-" + secrets.token_hex(8)  # 18 caracteres, gerada em tempo de execução
         self.secret2 = "R4bbit-" + secrets.token_hex(8)
+        self.app_token = "T0ken-" + secrets.token_hex(16)  # token do app preexistente (llm-providers 4.6.2)
         self.data_dir = (tmp / "dados").resolve()  # forma canônica (no macOS, /var -> /private/var)
         self.data_dir.mkdir()
 
@@ -112,6 +113,7 @@ class Stack:
             "RABBITMQ_DEFAULT_USER": "artigo2md",
             "RABBITMQ_DEFAULT_PASS": self.secret2,
             "ARTIGO2MD_DATA_DIR": str(self.data_dir),
+            "ARTIGO2MD_API_APP_TOKEN": self.app_token,
         }
         for k, v in overrides.items():
             if v is None:
@@ -141,8 +143,90 @@ def stack(tmp_path) -> Stack:
 
 
 def no_secret_leak(stack: Stack, proc) -> None:
-    for value in (stack.secret, stack.secret2):
+    for value in (stack.secret, stack.secret2, stack.app_token):
         assert value not in proc.stdout and value not in proc.stderr
+
+
+# ── up.sh: token do app (llm-providers 4.6.2) ────────────────────────────────────
+def env_text(stack: Stack) -> str:
+    return (stack.stack / ".env").read_text()
+
+
+def test_up_generates_the_app_token_when_absent_with_0600_without_printing_it(stack):
+    stack.write_env(ARTIGO2MD_API_APP_TOKEN=None)
+    (stack.stack / ".env").chmod(0o644)
+    proc = stack.run("up.sh")
+    assert proc.returncode == 0, proc.stderr
+    lines = [line for line in env_text(stack).splitlines() if line.startswith("ARTIGO2MD_API_APP_TOKEN=")]
+    assert len(lines) == 1
+    token = lines[0].split("=", 1)[1]
+    assert len(token) == 64 and all(c in "0123456789abcdef" for c in token)
+    assert token not in proc.stdout and token not in proc.stderr
+    assert token not in stack.log.read_text()  # nem nos argumentos das chamadas ao docker
+    assert oct((stack.stack / ".env").stat().st_mode & 0o777) == "0o600"
+    assert "Token do app gerado" in proc.stdout and "ARTIGO2MD_API_APP_TOKEN" in proc.stdout
+    no_secret_leak(stack, proc)
+
+
+def test_up_keeps_an_existing_token_and_does_not_touch_the_env_file(stack):
+    stack.write_env()
+    (stack.stack / ".env").chmod(0o644)
+    before = env_text(stack)
+    proc = stack.run("up.sh")
+    assert proc.returncode == 0
+    assert env_text(stack) == before and "Token do app gerado" not in proc.stdout
+    assert oct((stack.stack / ".env").stat().st_mode & 0o777) == "0o644"  # só a geração restringe a permissão
+
+
+def test_up_generated_token_is_stable_across_runs_and_unique_across_installations(stack, tmp_path):
+    stack.write_env(ARTIGO2MD_API_APP_TOKEN=None)
+    stack.run("up.sh")
+    first = env_text(stack)
+    stack.run("up.sh")
+    assert env_text(stack) == first  # a segunda subida não gera outro
+    other = Stack(tmp_path / "outra")
+    other.write_env(ARTIGO2MD_API_APP_TOKEN=None)
+    other.run("up.sh")
+    token = lambda text: next(l for l in text.splitlines() if l.startswith("ARTIGO2MD_API_APP_TOKEN="))  # noqa: E731
+    assert token(first) != token(env_text(other))
+
+
+def test_up_adds_a_newline_before_the_token_when_the_env_file_lacks_one(stack):
+    stack.write_env(ARTIGO2MD_API_APP_TOKEN=None)
+    path = stack.stack / ".env"
+    path.write_text(path.read_text().rstrip("\n"))
+    assert stack.run("up.sh").returncode == 0
+    pairs = dict(line.split("=", 1) for line in env_text(stack).splitlines() if "=" in line)
+    assert len(pairs["ARTIGO2MD_API_APP_TOKEN"]) == 64 and pairs["ARTIGO2MD_DATA_DIR"] == str(stack.data_dir)
+
+
+def test_up_with_an_empty_token_leaves_the_assistant_off_and_does_not_generate_one(stack):
+    stack.write_env(ARTIGO2MD_API_APP_TOKEN="")
+    proc = stack.run("up.sh")
+    assert proc.returncode == 0
+    assert "ARTIGO2MD_API_APP_TOKEN=\n" in env_text(stack) and "Token do app gerado" not in proc.stdout
+
+
+def test_up_rejects_a_short_token_naming_only_the_variable(stack):
+    stack.write_env(**{"ARTIGO2MD_API_APP_TOKEN": "curto-demais"})
+    proc = stack.run("up.sh")
+    assert proc.returncode == 2 and "ARTIGO2MD_API_APP_TOKEN" in proc.stderr and "curto-demais" not in proc.stderr
+    assert stack.calls() == []
+
+
+def test_up_recreates_the_api_when_the_token_was_just_generated_even_if_everything_runs(stack):
+    stack.write_env(ARTIGO2MD_API_APP_TOKEN=None)
+    proc = stack.run("up.sh", env={"FAKE_RUNNING": "postgres rabbitmq api"})
+    assert proc.returncode == 0
+    assert any(" up " in f" {call} " for call in stack.calls())  # sem o atalho "já estava no ar"
+    assert "A infraestrutura já estava no ar." not in proc.stdout
+
+
+def test_up_does_not_generate_the_token_when_docker_is_unavailable(stack):
+    stack.write_env(ARTIGO2MD_API_APP_TOKEN=None)
+    before = env_text(stack)
+    proc = stack.run("up.sh", env={"FAKE_INFO_RC": "1"})
+    assert proc.returncode == 3 and env_text(stack) == before
 
 
 # ── up.sh: validações que nunca chamam o Docker (exit 2) ─────────────────────────
@@ -682,3 +766,19 @@ def test_scripts_are_executable_and_start_with_a_shebang():
         path = STACK_SRC / name
         assert path.read_text().startswith("#!/bin/sh\n")
         assert os.access(path, os.X_OK)
+
+
+# ── porta do Ollama (llm-providers, tarefa 8.4.1, dec-047) ──────────────────────────────────────────────────────
+def test_up_accepts_an_absent_empty_or_valid_ollama_port(stack):
+    for value in (None, "", "11434", "1", "65535", "12345"):
+        stack.write_env(ARTIGO2MD_OLLAMA_PORT=value)
+        assert stack.run("up.sh").returncode == 0, value
+
+
+def test_up_rejects_an_invalid_ollama_port_or_an_address_naming_only_the_variable(stack):
+    for bad in ("0", "65536", "abc", "11434x", "-1", "127.0.0.1:11434", "host.docker.internal", "0.0.0.0"):
+        stack.write_env(ARTIGO2MD_OLLAMA_PORT=bad)
+        proc = stack.run("up.sh")
+        assert proc.returncode == 2, bad
+        assert "ARTIGO2MD_OLLAMA_PORT" in proc.stderr and bad not in proc.stderr, bad
+    assert stack.calls() == []
