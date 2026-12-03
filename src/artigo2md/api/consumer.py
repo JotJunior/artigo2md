@@ -22,7 +22,7 @@ from typing import Any
 
 from ..jobqueue import schema
 from ..store import errors as store_errors
-from ..store.models import QualityRecord
+from ..store.models import PageMapEntryRecord, PageMapRecord, QualityRecord
 from .deps import Services
 from .errors import ApiError
 from .live import EVENT_PROGRESS, EVENT_WARNING, MSG_JOB_STARTED, job_state_data, progress_data
@@ -78,6 +78,32 @@ def parse_job_id(value: str) -> int | None:
         return None
     number = int(value)
     return number if number <= 2**63 - 1 else None
+
+
+def _clean_warning(value: str) -> str:
+    """Aviso do mapa pronto para o banco: sem NUL nem substitutos soltos, truncado a `MAX_TEXT_CHARS`."""
+    return clip_text(value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8"))
+
+
+def _page_map_record(event: dict[str, Any]) -> PageMapRecord | None:
+    """Mapa do evento como registro do store; `None` = evento de worker anterior (sem o campo; FR-010).
+
+    A validação (estrutura, limites, offsets, `page_count == report.analysis.pages`) é a de `schema.fit_page_map`,
+    a mesma do worker: mapa inválido ou acima dos limites vira `unavailable` com um motivo de lista fixa que não
+    ecoa o conteúdo recebido; o resultado do job é gravado mesmo assim (FR-013, FR-014)."""
+    if "page_map" not in event:
+        return None
+    pages = event["report"]["analysis"]["pages"]
+    page_map = schema.fit_page_map(event["page_map"], report_pages=pages)
+    warnings = tuple(_clean_warning(w) for w in page_map["warnings"])
+    if page_map["status"] != "present":
+        return PageMapRecord("unavailable", page_map["page_count"], (), (), warnings)
+    return PageMapRecord(
+        "present", page_map["page_count"],
+        tuple(PageMapEntryRecord(e["start"], e["end"], tuple(e["pages"]), e["kind"], e["source"])
+              for e in page_map["entries"]),
+        tuple(page_map["unlocated_pages"]), warnings, page_map["format_version"],
+    )
 
 
 def _quality(item: dict[str, Any]) -> QualityRecord:
@@ -158,7 +184,7 @@ class EventHandler:
 
     # ── validação ───────────────────────────────────────────────────────────────
     async def _handle(self, body: bytes) -> Outcome:
-        if not isinstance(body, (bytes, bytearray)) or len(body) > schema.MAX_BODY_BYTES:
+        if not isinstance(body, (bytes, bytearray)) or len(body) > schema.MAX_EVENT_BYTES:
             logger.warning("Evento descartado: corpo acima do tamanho máximo permitido.")
             return _discard("corpo-grande")
         if schema.json_depth(bytes(body)) > schema.MAX_JSON_DEPTH:
@@ -288,6 +314,7 @@ class EventHandler:
                 job, _result, _event = await session.complete_job(
                     job_id, event["markdown_path"], event["engine"], quality,
                     clip_text(f"Conversão concluída com o motor {event['engine']}."),
+                    _page_map_record(event),
                 )
         except store_errors.InvalidJobTransitionError:
             # A transação foi desfeita por inteiro: nada parcial (nem o `start_job`) fica gravado.

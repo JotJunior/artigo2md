@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import engines
+from . import engines, pagemap
 from .pdfscan import Analysis, analyze
 
 ENGINES = ("auto", "docling", "pymupdf", "mineru", "markitdown")
@@ -45,10 +45,14 @@ class ConversionResult:
     engine: str
     analysis: dict
     attempts: list[Attempt]
+    # Mapa de páginas (`pagemap.PageMap.to_dict()`) do resultado mantido; o `markdown` já traz os
+    # marcadores. Fora do `report()`: não altera o contrato do relatório (page-provenance, FR-007).
+    page_map: dict | None = None
 
     def report(self) -> dict:
         d = asdict(self)
         d.pop("markdown")
+        d.pop("page_map")
         return d
 
 
@@ -163,10 +167,14 @@ def convert(
             f"{a.engine}: {a.error if a.quality is None else 'não devolveu nenhum texto'}" for a in attempts
         )
         raise RuntimeError(f"Nenhum motor conseguiu converter {path.name}. {errors}")
+    # Depois da escolha e sem influenciar a avaliação de qualidade (feita acima, sobre o Markdown do motor):
+    # marcadores de página no Markdown e mapa de páginas do motor mantido. `annotate` nunca levanta.
+    annotated = pagemap.annotate(path, analysis, best[1])
     return ConversionResult(
         source=str(path),
-        markdown=best[1].markdown,
+        markdown=annotated.markdown,
         engine=best[1].engine,
         analysis=analysis.to_dict(),
         attempts=attempts,
+        page_map=annotated.page_map.to_dict(),
     )

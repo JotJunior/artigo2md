@@ -132,3 +132,29 @@ def test_api_group_has_no_heavy_engines_and_no_new_test_dependency() -> None:
     api = _names(data["dependency-groups"]["api"])
     assert not api & {"docling", "pymupdf4llm", "pypdfium2", "markitdown"}
     assert "pytest-asyncio" not in _names(data["project"]["optional-dependencies"]["dev"])
+
+
+def test_result_without_page_map_is_none_not_an_empty_map() -> None:
+    from datetime import datetime, timezone
+
+    result = models.Result(job_id=1, markdown_path="/x.md", engine="docling", quality=QualityRecord(**GOOD),
+                           created_at=datetime.now(timezone.utc))
+    assert result.page_map_status is None and result.page_map is None and result.page_map_warnings == ()
+
+
+def test_page_map_models_are_frozen_and_keep_entry_order() -> None:
+    entries = (models.PageMapEntryRecord(26, 30, (1,), "content", "engine"),
+               models.PageMapEntryRecord(31, 40, (2,), "content", "fallback"))
+    page_map = models.PageMapRecord("present", 2, entries, (), ())
+    assert [e.pages for e in page_map.entries] == [(1,), (2,)]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        page_map.status = "unavailable"  # type: ignore[misc]
+    assert models.PAGE_MAP_STATUSES == ("present", "unavailable")
+
+
+def test_migration_0003_declares_the_page_map_schema() -> None:
+    sql = (ROOT / "src/artigo2md/store/migrations/0003_page_maps.sql").read_text(encoding="utf-8")
+    for fragment in ("page_map_status", "page_map_warnings text[] NOT NULL DEFAULT '{}'", "job_page_maps",
+                     "REFERENCES job_results (job_id) ON DELETE CASCADE", "jsonb_typeof(entries) = 'array'",
+                     "0 < ALL (unlocated_pages)", "format_version = 1", "page_count > 0"):
+        assert fragment in sql, fragment

@@ -33,6 +33,7 @@ from artigo2md.store.models import (
     DocumentStatus,
     HistoryEvent,
     Job,
+    PageMapRecord,
     Project,
     QualityRecord,
     Result,
@@ -44,6 +45,8 @@ from artigo2md.store.repository import (
     _TRANSITIONS,
     MAX_EVENTS_PAGE,
     MAX_UNPUBLISHED_PAGE,
+    PAGE_MAP_STORE_FAILED_WARNING,
+    _check_page_map_record,
     _choice,
     _id,
     _text,
@@ -66,6 +69,7 @@ class _State:
         self.jobs: dict[int, Job] = {}
         self.attempts: dict[int, Attempt] = {}
         self.results: dict[int, Result] = {}
+        self.fail_page_map_write = False  # teste: simula o banco recusando a gravação do mapa
         self.events: list[HistoryEvent] = []
 
     def snapshot(self) -> "_State":
@@ -406,16 +410,30 @@ class FakeStoreSession:
         return attempt
 
     async def complete_job(
-        self, job_id: int, markdown_path: str, engine: str, quality: QualityRecord, message: str
+        self, job_id: int, markdown_path: str, engine: str, quality: QualityRecord, message: str,
+        page_map: PageMapRecord | None = None,
     ) -> tuple[Job, Result, HistoryEvent]:
         _text(markdown_path, "markdown_path")
         _text(engine, "engine")
         _text(message, "message")
         if not isinstance(quality, QualityRecord):
             raise errors.StoreValidationError("A qualidade do resultado precisa ser um QualityRecord.")
+        if page_map is not None:
+            _check_page_map_record(page_map)
         job = self._transition(job_id, "succeeded")
+        status = None if page_map is None else page_map.status
+        warnings = () if page_map is None else tuple(page_map.warnings)
+        stored = None
+        if page_map is not None and page_map.status == "present":
+            # Mesmas recusas do banco (`job_page_maps`): CHECK `0 < ALL (unlocated_pages)`; falha injetável por teste.
+            if self._s.fail_page_map_write or any(p <= 0 for p in page_map.unlocated_pages):
+                status = "unavailable"
+                warnings = (*warnings, PAGE_MAP_STORE_FAILED_WARNING)
+            else:
+                stored = page_map
         result = Result(
-            job_id=job.id, markdown_path=markdown_path, engine=engine, quality=quality, created_at=self._s.now()
+            job_id=job.id, markdown_path=markdown_path, engine=engine, quality=quality, created_at=self._s.now(),
+            page_map_status=status, page_map_warnings=warnings, page_map=stored,
         )
         self._s.results[job.id] = result
         event = self._emit(job.project_id, "job_succeeded", message, document_id=job.document_id, job_id=job.id)

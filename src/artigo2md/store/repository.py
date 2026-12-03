@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import json
 import math
 import unicodedata
 from collections.abc import AsyncIterator, Sequence
@@ -48,12 +49,18 @@ from .models import (
     DocumentStatus,
     HistoryEvent,
     Job,
+    PAGE_MAP_STATUSES,
+    PageMapEntryRecord,
+    PageMapRecord,
     Project,
     QualityRecord,
     Result,
     ResultSummary,
     Source,
 )
+
+# Aviso do mapa que o banco recusou (a gravação do mapa degrada; o resultado do job é mantido — FR-013).
+PAGE_MAP_STORE_FAILED_WARNING = "O mapa de páginas não pôde ser gravado no banco; o resultado foi mantido sem ele."
 
 MAX_EVENTS_PAGE = 500
 MAX_UNPUBLISHED_PAGE = 100_000
@@ -200,10 +207,67 @@ def _row_to_attempt(row: Any) -> Attempt:
     )
 
 
-def _row_to_result(row: Any) -> Result:
+def _row_to_page_map(row: Any) -> PageMapRecord | None:
+    """Mapa `present` lido de `job_page_maps` (colunas `pm_*` do `LEFT JOIN`); `None` se não há linha."""
+    if row["pm_page_count"] is None:
+        return None
+    entries = row["pm_entries"]
+    if isinstance(entries, (str, bytes)):  # sem codec jsonb registrado, o asyncpg devolve texto
+        entries = json.loads(entries)
+    return PageMapRecord(
+        status="present",
+        page_count=row["pm_page_count"],
+        entries=tuple(
+            PageMapEntryRecord(
+                start=e["start"], end=e["end"], pages=tuple(e["pages"]), kind=e["kind"], source=e["source"]
+            )
+            for e in entries
+        ),
+        unlocated_pages=tuple(row["pm_unlocated_pages"]),
+        warnings=tuple(row["page_map_warnings"]),
+        format_version=row["pm_format_version"],
+    )
+
+
+def _row_to_result(row: Any, page_map: PageMapRecord | None = None) -> Result:
+    keys = row.keys()
     return Result(
         job_id=row["job_id"], markdown_path=row["markdown_path"], engine=row["engine"],
         quality=_quality_from_row(row), created_at=row["created_at"],
+        page_map_status=row["page_map_status"] if "page_map_status" in keys else None,
+        page_map_warnings=tuple(row["page_map_warnings"]) if "page_map_warnings" in keys else (),
+        page_map=page_map,
+    )
+
+
+def _check_page_map_record(page_map: Any) -> PageMapRecord:
+    """Validação de domínio do argumento (a validação estrutural do mapa é do contrato da fila, na API)."""
+    if not isinstance(page_map, PageMapRecord):
+        raise StoreValidationError("O mapa de páginas precisa ser um PageMapRecord.")
+    _choice(page_map.status, PAGE_MAP_STATUSES, "page_map.status")
+    for warning in page_map.warnings:
+        _text(warning, "page_map.warnings", allow_empty=True)
+    if page_map.status == "unavailable":
+        return page_map
+    if page_map.format_version != 1 or isinstance(page_map.page_count, bool) or not isinstance(
+        page_map.page_count, int
+    ) or not 0 < page_map.page_count < 2**31:
+        raise StoreValidationError("O mapa de páginas tem versão ou total de páginas inválido.")
+    for entry in page_map.entries:
+        if not isinstance(entry, PageMapEntryRecord):
+            raise StoreValidationError("As entradas do mapa de páginas precisam ser PageMapEntryRecord.")
+    if any(isinstance(p, bool) or not isinstance(p, int) for p in page_map.unlocated_pages):
+        raise StoreValidationError("As páginas não localizadas precisam ser inteiros.")
+    return page_map
+
+
+def _entries_json(page_map: PageMapRecord) -> str:
+    return json.dumps(
+        [
+            {"start": e.start, "end": e.end, "pages": list(e.pages), "kind": e.kind, "source": e.source}
+            for e in page_map.entries
+        ],
+        ensure_ascii=False, separators=(",", ":"),
     )
 
 
@@ -233,6 +297,12 @@ class _Executor:
             if translated is None:
                 raise
             raise translated from None
+
+    @contextlib.asynccontextmanager
+    async def savepoint(self) -> AsyncIterator[None]:
+        """Ponto de salvamento dentro da transação aberta: um erro aqui dentro desfaz só o que ele gravou."""
+        async with self._connection.transaction():
+            yield
 
     async def fetch(self, sql: str, *args: Any, fk_error: StoreError | None = None) -> list[Any]:
         return await self._run("fetch", sql, args, fk_error)
@@ -633,25 +703,53 @@ class StoreSession:
         return attempt
 
     async def complete_job(
-        self, job_id: int, markdown_path: str, engine: str, quality: QualityRecord, message: str
+        self, job_id: int, markdown_path: str, engine: str, quality: QualityRecord, message: str,
+        page_map: PageMapRecord | None = None,
     ) -> tuple[Job, Result, HistoryEvent]:
-        """`running -> succeeded` + resultado + evento, numa única transação (FR-006, FR-014)."""
+        """`running -> succeeded` + resultado (+ mapa de páginas) + evento, numa única transação (FR-006, FR-014).
+
+        `page_map=None` grava o resultado sem mapa (`page_map_status` nulo). `present` grava a linha de
+        `job_page_maps` na mesma transação; se o banco recusar o mapa, o resultado do job é gravado mesmo
+        assim, com `page_map_status = 'unavailable'` e um aviso (FR-013). `existe linha ⇔ present`."""
         _text(markdown_path, "markdown_path")
         _text(engine, "engine")
         _text(message, "message")
         if not isinstance(quality, QualityRecord):
             raise StoreValidationError("A qualidade do resultado precisa ser um QualityRecord.")
+        if page_map is not None:
+            _check_page_map_record(page_map)
         job = await self._transition(job_id, "succeeded")
+        status = None if page_map is None else page_map.status
+        warnings = [] if page_map is None else list(page_map.warnings)
         row = await self._db.fetchrow(
             "INSERT INTO job_results (job_id, markdown_path, engine, score, accepted, tables_found, "
-            "tables_expected, chars_per_page, issues) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+            "tables_expected, chars_per_page, issues, page_map_status, page_map_warnings) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *",
             job.id, markdown_path, engine, quality.score, quality.accepted, quality.tables_found,
-            quality.tables_expected, quality.chars_per_page, list(quality.issues),
+            quality.tables_expected, quality.chars_per_page, list(quality.issues), status, warnings,
         )
+        stored: PageMapRecord | None = None
+        if page_map is not None and page_map.status == "present":
+            try:
+                async with self._db.savepoint():
+                    await self._db.execute(
+                        "INSERT INTO job_page_maps (job_id, format_version, page_count, entries, unlocated_pages) "
+                        "VALUES ($1, $2, $3, $4::jsonb, $5)",
+                        job.id, page_map.format_version, page_map.page_count, _entries_json(page_map),
+                        list(page_map.unlocated_pages),
+                    )
+                stored = page_map
+            except (StoreValidationError, StoreDatabaseError):
+                warnings = [*warnings, PAGE_MAP_STORE_FAILED_WARNING]
+                row = await self._db.fetchrow(
+                    "UPDATE job_results SET page_map_status = 'unavailable', page_map_warnings = $2 "
+                    "WHERE job_id = $1 RETURNING *",
+                    job.id, warnings,
+                )
         event = await self._emit(
             job.project_id, "job_succeeded", message, document_id=job.document_id, job_id=job.id
         )
-        return job, _row_to_result(row), event
+        return job, _row_to_result(row, stored), event
 
     async def fail_job(self, job_id: int, error_summary: str, message: str) -> tuple[Job, HistoryEvent]:
         """`pending|running -> failed` sem resultado; as tentativas já gravadas permanecem (FR-006, FR-011)."""
@@ -677,15 +775,19 @@ class StoreSession:
         job_id = _id(job_id, "job_id")
         row = await self._db.fetchrow(
             "SELECT j.id AS existing_job_id, r.job_id, r.markdown_path, r.engine, r.score, r.accepted, "
-            "r.tables_found, r.tables_expected, r.chars_per_page, r.issues, r.created_at "
-            "FROM jobs j LEFT JOIN job_results r ON r.job_id = j.id WHERE j.id = $1",
+            "r.tables_found, r.tables_expected, r.chars_per_page, r.issues, r.created_at, "
+            "r.page_map_status, r.page_map_warnings, "
+            "pm.format_version AS pm_format_version, pm.page_count AS pm_page_count, pm.entries AS pm_entries, "
+            "pm.unlocated_pages AS pm_unlocated_pages "
+            "FROM jobs j LEFT JOIN job_results r ON r.job_id = j.id "
+            "LEFT JOIN job_page_maps pm ON pm.job_id = r.job_id WHERE j.id = $1",
             job_id,
         )
         if row is None:
             raise JobNotFoundError("Job não encontrado.")
         if row["job_id"] is None:
             return None
-        return _row_to_result(row)
+        return _row_to_result(row, _row_to_page_map(row))
 
     async def list_attempts(self, job_id: int) -> list[Attempt]:
         """Tentativas em ordem de `position`; lista vazia = job sem tentativas."""

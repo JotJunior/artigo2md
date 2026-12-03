@@ -33,6 +33,23 @@ function resolveKatexPlugin(mod: unknown): KatexPlugin {
 export { classifyImageSrc, classifyLink, decodeReference } from "./refs";
 export type { ImageKind, LinkKind } from "./refs";
 
+/**
+ * Linha de marcador de página. Espelho EXATO de `MARKER_RE_SOURCE` em `src/artigo2md/pagemap.py`
+ * (contracts/page-markers.md); `tests/markdown.test.ts` confere a paridade lendo o arquivo Python.
+ * Reconhecimento por linha inteira (equivale a `re.fullmatch`), com linhas separadas só por "\n":
+ * uma linha terminada em "\r" ou com espaço não separável NÃO é marcador e permanece visível.
+ */
+export const MARKER_RE_SOURCE =
+  "<!-- artigo2md:(?:page=(?:[1-9][0-9]*|unknown)|pages=[1-9][0-9]*-[1-9][0-9]*) -->";
+const MARKER_LINE_RE = new RegExp(`^(?:${MARKER_RE_SOURCE})$`);
+
+/** Inversa exata da inserção do Python: remove as linhas de marcador junto do "\n" que as termina. */
+export function stripPageMarkers(source: string): string {
+  const lines = source.split("\n");
+  if (!lines.some((line) => MARKER_LINE_RE.test(line))) return source;
+  return lines.filter((line) => !MARKER_LINE_RE.test(line)).join("\n");
+}
+
 export function createMarkdown(): MarkdownItInstance {
   const md = new MarkdownIt({
     html: false, // FR-017: HTML bruto é exibido como texto
@@ -74,5 +91,5 @@ let shared: MarkdownItInstance | null = null;
 /** Converte Markdown em HTML ainda NÃO sanitizado. */
 export function renderMarkdown(source: string): string {
   shared ??= createMarkdown();
-  return shared.render(source);
+  return shared.render(stripPageMarkers(source));
 }

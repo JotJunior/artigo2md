@@ -59,5 +59,5 @@ def _report_kinds() -> dict[str, str]:
     return {
         f.name: "object" if f.name == "analysis" else _ANNOTATION_KINDS[str(f.type)]
         for f in dataclasses.fields(ConversionResult)
-        if f.name != "markdown"
+        if f.name not in ("markdown", "page_map")  # `page_map` vai no evento, fora do `report` (page-provenance)
     }

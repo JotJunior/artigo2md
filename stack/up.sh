@@ -10,6 +10,10 @@
 # Roda de qualquer diretório. Valida o stack/.env ANTES de chamar o Docker e nunca imprime o valor
 # de nenhuma credencial: as mensagens citam só o nome da variável.
 #
+# Ordem de implantação (page-provenance): atualize a imagem da API (--atualizar-imagens) ANTES de reiniciar o worker.
+# O worker novo publica o mapa de páginas no evento `result`, que passa de 16384 bytes; uma API anterior
+# descartaria esse evento. Worker antigo com API nova segue válido (campo opcional).
+#
 # Códigos de saída: 0 ok | 2 parâmetros inválidos | 3 Docker indisponível | 4 porta ocupada |
 #                   5 serviço não ficou saudável.
 

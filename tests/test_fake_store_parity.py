@@ -16,7 +16,7 @@ import store_db
 from fake_store import FakeStore
 
 from artigo2md.store import errors
-from artigo2md.store.models import QualityRecord
+from artigo2md.store.models import PageMapEntryRecord, PageMapRecord, QualityRecord
 
 QUALITY = QualityRecord(82.5, True, 2, 2, 1500.0, ("aviso", "outro"))
 MISSING = 2**40
@@ -256,6 +256,37 @@ async def scenario_transaction(store, t: Transcript) -> None:
         t.steps.append(("tx name taken", str(exc)))
 
 
+async def scenario_page_maps(store, t: Transcript) -> None:
+    """Mapa de páginas no resultado (page-provenance): sem mapa, `present`, `unavailable` e recusa do banco."""
+    p = await t.call("project", store.create_project("Mapas"))
+    s = await t.call("source", store.add_source(p.id, "folder", "in_place", "/pdfs"))
+    docs = [(await t.call(f"doc {i}", store.add_document(p.id, s.id, f"/pdfs/{i}.pdf")))[0] for i in range(1, 6)]
+    entries = (
+        PageMapEntryRecord(26, 121, (1,), "content", "engine"),
+        PageMapEntryRecord(147, 147, (2,), "empty_page", "fallback"),
+        PageMapEntryRecord(173, 263, (3, 4), "content", "engine"),
+        PageMapEntryRecord(290, 300, (), "content", "unknown"),
+    )
+    present = PageMapRecord("present", 5, entries, (5,), ("aviso do mapa",))
+    cases = [
+        ("none", None),
+        ("present", present),
+        ("unavailable", PageMapRecord("unavailable", 3, warnings=("O mapa excedeu os limites.",))),
+        ("db refuses", PageMapRecord("present", 3, entries[:1], (0,), ())),  # CHECK `0 < ALL (unlocated_pages)`
+    ]
+    for (label, page_map), doc in zip(cases, docs):
+        job = await t.call(f"job {label}", store.create_job(doc.id, "auto"))
+        await t.call(f"start {label}", store.start_job(job.id))
+        await t.call(f"complete {label}", store.complete_job(job.id, "/o.md", "pymupdf", QUALITY, "ok", page_map))
+        await t.call(f"result {label}", store.get_result(job.id))
+    job = await t.call("job bad", store.create_job(docs[4].id, "auto"))
+    await t.call("start bad", store.start_job(job.id))
+    await t.call("complete bad type", store.complete_job(job.id, "/o.md", "pymupdf", QUALITY, "ok", {"status": "present"}))
+    await t.call("complete bad status", store.complete_job(job.id, "/o.md", "pymupdf", QUALITY, "ok", PageMapRecord("x")))
+    await t.call("complete bad count", store.complete_job(job.id, "/o.md", "pymupdf", QUALITY, "ok", PageMapRecord("present", 0)))
+    await t.call("result still none", store.get_result(job.id))
+
+
 SCENARIOS = [
     scenario_projects,
     scenario_sources_and_documents,
@@ -264,6 +295,7 @@ SCENARIOS = [
     scenario_publication,
     scenario_events_and_validation,
     scenario_transaction,
+    scenario_page_maps,
 ]
 
 

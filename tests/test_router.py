@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from artigo2md import engines, router
+from artigo2md import engines, pagemap, router
 from artigo2md.pdfscan import Analysis
 
 MINERU_INSTALL = 'uv tool install "mineru[core]>=3.4,<4" --with six'
@@ -246,7 +246,7 @@ def test_convert_still_returns_short_markdown_that_has_text(scripted_engines, bl
 
     result = router.convert(blank_pdf)
 
-    assert result.markdown == "Resumo." and result.engine == "docling"
+    assert pagemap.strip_markers(result.markdown) == "Resumo." and result.engine == "docling"
     assert calls == ["docling"]
     assert result.attempts[0].quality.score == 65.0 and result.attempts[0].quality.accepted
 
@@ -260,7 +260,7 @@ def test_convert_tries_the_next_engine_after_an_empty_output(scripted_engines, b
     result = router.convert(blank_pdf, progress=messages.append)
 
     assert calls == ["docling", "mineru"]
-    assert result.engine == "mineru" and result.markdown == "texto " * 400
+    assert result.engine == "mineru" and pagemap.strip_markers(result.markdown) == "texto " * 400
     empty = result.attempts[0]
     assert empty.engine == "docling" and empty.error is None
     assert empty.quality.score == 0.0 and not empty.quality.accepted
@@ -278,7 +278,7 @@ def test_empty_output_never_beats_one_with_text_even_at_the_same_score(scripted_
 
     assert calls == ["docling", "markitdown"]
     assert [attempt.quality.score for attempt in result.attempts] == [0.0, 0.0]
-    assert result.engine == weak_engine and result.markdown == weak
+    assert result.engine == weak_engine and pagemap.strip_markers(result.markdown) == weak
 
 
 def test_convert_fails_when_every_engine_returns_empty_markdown(scripted_engines, article_pdf):
@@ -314,3 +314,61 @@ def test_scanned_pdf_with_empty_ocr_output_fails_instead_of_succeeding(monkeypat
         router.convert(blank_pdf)
 
     assert str(info.value) == f"Nenhum motor conseguiu converter branco.pdf. docling+ocr+cpu: {EMPTY_DETAIL}"
+
+
+# ── page-provenance: marcadores e mapa no roteador (FR-007, SC-003) ──────────
+def test_report_never_carries_the_page_map(scripted_engines, blank_pdf):
+    scripted_engines({"docling": "Resumo."})
+    result = router.convert(blank_pdf)
+
+    assert result.page_map is not None and result.page_map["format_version"] == 1
+    assert "page_map" not in result.report() and "markdown" not in result.report()
+
+
+def test_quality_and_attempts_are_the_same_with_and_without_markers(scripted_engines, article_pdf, monkeypatch):
+    scripted_engines({"docling": "texto longo " * 300})
+    with_markers = router.convert(article_pdf)
+
+    def no_annotation(path, analysis, best):
+        return pagemap.Annotated(best.markdown, pagemap.unavailable(analysis.pages))
+
+    monkeypatch.setattr(pagemap, "annotate", no_annotation)
+    scripted_engines({"docling": "texto longo " * 300})
+    without_markers = router.convert(article_pdf)
+
+    assert with_markers.engine == without_markers.engine
+    a, b = with_markers.report(), without_markers.report()
+    for report in (a, b):
+        for attempt in report["attempts"]:
+            attempt.pop("seconds")
+    assert a == b
+
+
+def test_markdown_outside_markers_is_the_engine_markdown(scripted_engines, article_pdf):
+    scripted_engines({"docling": "texto longo " * 300})
+    result = router.convert(article_pdf)
+    assert pagemap.strip_markers(result.markdown) == "texto longo " * 300
+
+
+def test_page_map_belongs_to_the_engine_that_was_kept(scripted_engines, article_pdf, monkeypatch):
+    seen = []
+    real = pagemap.annotate
+
+    def spy(path, analysis, best):
+        seen.append(best.engine)
+        return real(path, analysis, best)
+
+    monkeypatch.setattr(pagemap, "annotate", spy)
+    scripted_engines({"docling": "", "markitdown": "texto longo " * 300})
+    result = router.convert(article_pdf)
+
+    assert seen == ["markitdown"] and result.engine == "markitdown"
+
+
+def test_annotation_failure_does_not_fail_the_conversion(scripted_engines, article_pdf, monkeypatch):
+    monkeypatch.setattr(pagemap, "_annotate", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    scripted_engines({"docling": "texto longo " * 300})
+    result = router.convert(article_pdf)
+
+    assert result.markdown == "texto longo " * 300  # sem marcadores
+    assert result.page_map["status"] == "unavailable"

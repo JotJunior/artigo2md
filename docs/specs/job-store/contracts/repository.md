@@ -107,7 +107,7 @@ sem importar `router` (research, Decision 8); um teste confere que os nomes dos 
 | `create_job(document_id, requested_engine)` | `Job` | `DocumentNotFoundError`; motor fora de `ENGINES` → `StoreValidationError`; outro job não final → `ActiveJobExistsError`; emite `job_created` | FR-004 |
 | `start_job(job_id)` | `Job` | `InvalidJobTransitionError`, `JobNotFoundError`; emite `job_started` | FR-010 |
 | `record_attempt(job_id, engine, seconds, quality=None, error=None)` | `Attempt` | `JobNotFoundError`; job não `running` → `InvalidJobTransitionError`; sem `quality` e sem `error` ou valores fora de faixa → `StoreValidationError`; emite `attempt_recorded` | FR-005, FR-007 |
-| `complete_job(job_id, markdown_path, engine, quality, message)` | `(Job, Result, HistoryEvent)` | job não `running` → `InvalidJobTransitionError`; valores fora de faixa → `StoreValidationError` | FR-006, FR-010, FR-014 |
+| `complete_job(job_id, markdown_path, engine, quality, message, page_map=None)` | `(Job, Result, HistoryEvent)` | job não `running` → `InvalidJobTransitionError`; valores fora de faixa (inclusive `page_map` que não seja `PageMapRecord`) → `StoreValidationError`; `page_map` opcional (feature `page-provenance`: grava `job_results.page_map_status`/`page_map_warnings` e, se `present`, uma linha em `job_page_maps`, na mesma transação; `None` deixa `page_map_status` nulo = "sem mapa de páginas") | FR-006, FR-010, FR-014 |
 | `fail_job(job_id, error_summary, message)` | `(Job, HistoryEvent)` | idem | FR-006, FR-010 |
 | `cancel_job(job_id, message)` | `(Job, HistoryEvent)` | job final → `InvalidJobTransitionError` | FR-010 |
 | `get_result(job_id)` | `Result \| None` (`None` = job existe e não tem resultado) | `JobNotFoundError` para `job_id` inexistente | FR-006 |

@@ -774,3 +774,20 @@ print(json.dumps({{"status": status, "docling": "docling" in sys.modules,
     loaded = json.loads(_run_isolated(code, env).strip().splitlines()[-1])
     assert loaded["status"] == 4
     assert loaded["docling"] is False and loaded["pymupdf4llm"] is False
+
+
+# ── page-provenance: marcadores sem mapa na CLI (FR-016) ─────────────────────
+def test_convert_writes_markdown_with_page_markers_and_drops_the_map(run_cli, article_pdf, tmp_path):
+    from artigo2md import pagemap
+
+    out_dir = tmp_path / "saida"
+
+    code, _out, _err = run_cli("convert", article_pdf, "-o", out_dir, "-e", "markitdown", "--report")
+
+    assert code == 0
+    text = (out_dir / "artigo.md").read_text(encoding="utf-8")
+    assert pagemap.contains_marker_line(text)
+    assert "randomized trial" in pagemap.strip_markers(text)
+    assert sorted(p.name for p in out_dir.iterdir()) == ["artigo.md", "artigo.report.json"]  # nenhum arquivo de mapa
+    report = json.loads((out_dir / "artigo.report.json").read_text(encoding="utf-8"))
+    assert "page_map" not in report

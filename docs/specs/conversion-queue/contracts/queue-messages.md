@@ -85,7 +85,11 @@ consumidor deduplica por `job_id` (+ `attempt`).
 | `engine` | string | `ConversionResult.engine` (fonte: `router.py`) |
 | `report` | object | exatamente `ConversionResult.report()` (fonte: `router.py`): `source` (string), `engine` (string), `analysis` (object = `Analysis.to_dict()`: `pages`, `text_pages`, `scanned_pages`, `total_chars`, `table_hints`, `formula_score`, `article_score` — integers; `fully_scanned` — boolean; fonte: `pdfscan.py`), `attempts` (array de `Attempt`: `engine` string, `seconds` number, `quality` object\|null, `error` string\|null; `quality` = `Quality`: `score` number, `accepted` boolean, `tables_found` integer, `tables_expected` integer, `chars_per_page` number, `issues` array de string em português; fonte: `router.py`) |
 
-O Markdown em si **não** trafega na fila; só o caminho.
+| `page_map` | object, **opcional** | mapa de páginas do resultado mantido (feature `page-provenance`): `format_version`, `status` (`present`\|`unavailable`), `page_count`, `entries`, `unlocated_pages`, `warnings`. Fora do `report`; worker anterior não envia o campo. Contrato completo em [page-provenance/contracts/queue-result-event.md](../../page-provenance/contracts/queue-result-event.md) |
+
+O Markdown em si **não** trafega na fila; só o caminho. Com `page_map`, o evento `result` pode passar de 16384 bytes:
+o limite de **evento** passa a `MAX_EVENT_BYTES` = 1048576 bytes (o do **job** continua 16384, `MAX_BODY_BYTES`); acima
+disso o worker publica `page_map` como `unavailable`, com aviso fixo, e o resultado do job não se perde.
 
 ### `error` — routing key `job.error`
 

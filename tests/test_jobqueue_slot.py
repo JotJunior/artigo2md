@@ -14,6 +14,7 @@ import pytest
 
 import fake_amqp
 from fake_amqp import FakeBroker, FakeClock, amqp_exc
+from queue_support import report as queue_report
 from queue_support import (SECRET_PASS, SECRET_USER, FakeConverter, events, fake_properties, job_body,
                            make_settings, memory_reader, put_job, report)
 from artigo2md.jobqueue import contract, slot as slot_mod, topology
@@ -660,3 +661,63 @@ def test_abandon_kills_the_child_and_returns_the_job_without_ack(tmp_path):
     assert rig.broker.depth(topology.QUEUE_RETRY) == 0 and rig.broker.depth(topology.QUEUE_DEAD) == 0
     assert [e["type"] for e in events(rig.broker)].count("error") == 0
     assert any(line == "Job job-1 devolvido à fila." for line in rig.logs)
+
+
+# ── page-provenance 4.2: o slot publica o mapa de páginas no evento `result` ────────────────────────────
+def _page_map_payload(rig, page_map, markdown="<!-- artigo2md:page=1 -->\ntexto"):
+    def step(_converter):
+        return {"markdown": markdown, "engine": "docling", "report": queue_report(), "page_map": page_map}
+    rig.converter.script.append(step)
+
+
+def _valid_page_map():
+    return {"format_version": 1, "status": "present", "page_count": 2,
+            "entries": [{"start": 26, "end": 31, "pages": [1], "kind": "content", "source": "engine"}],
+            "unlocated_pages": [2], "warnings": []}
+
+
+def test_result_event_carries_the_page_map_and_the_markdown_keeps_the_markers(rig):
+    _page_map_payload(rig, _valid_page_map())
+    rig.submit()
+    rig.ready()
+    rig.drain()
+    result = events(rig.broker)[-1]
+    assert result["type"] == "result"
+    assert result["page_map"] == _valid_page_map()
+    assert "page_map" not in result["report"]
+    written = (rig.settings.data_dir / "job-1" / "artigo.md").read_text(encoding="utf-8")
+    assert written == "<!-- artigo2md:page=1 -->\ntexto"
+    contract.validate_event(result)
+
+
+def test_result_event_without_page_map_stays_as_before(rig):
+    rig.submit()
+    rig.ready()
+    rig.drain()
+    assert "page_map" not in events(rig.broker)[-1]
+
+
+def test_page_map_over_the_event_limit_is_published_as_unavailable_and_the_job_still_completes(rig, monkeypatch):
+    monkeypatch.setattr(contract.schema, "MAX_EVENT_BYTES", 500)
+    _page_map_payload(rig, _valid_page_map())
+    rig.submit()
+    rig.ready()
+    rig.drain()
+    result = events(rig.broker)[-1]
+    assert result["type"] == "result"
+    assert result["page_map"]["status"] == "unavailable"
+    assert result["page_map"]["warnings"] == [contract.schema.WARN_EVENT_TOO_BIG]
+    assert (rig.settings.data_dir / "job-1" / "artigo.md").exists()
+    assert rig.broker.depth(topology.QUEUE_JOBS) == 0
+
+
+@pytest.mark.parametrize("bad", ["lixo", {"status": "present"}, [1, 2], 42])
+def test_a_broken_page_map_never_fails_the_job(rig, bad):
+    _page_map_payload(rig, bad)
+    rig.submit()
+    rig.ready()
+    rig.drain()
+    assert rig.codes()[-1] == ("result", None)
+    pm = events(rig.broker)[-1]["page_map"]
+    assert pm["status"] == "unavailable" and pm["entries"] == []
+    assert (rig.settings.data_dir / "job-1" / "artigo.md").exists()

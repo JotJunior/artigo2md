@@ -202,6 +202,24 @@ mod tests {
         .unwrap();
         assert!(none.last_result.is_none() && none.latest_job_id.is_none());
 
+        // page-provenance (tarefa 6.2.4): o resultado ganhou `page_map`; serde ignora o campo desconhecido
+        // (não há `deny_unknown_fields`), e continua tolerando a resposta de uma API anterior sem ele.
+        let with_map: DocumentStatus = serde_json::from_value(json!({
+            "document_id": 3, "project_id": 1, "source_id": 2, "path": "/x/a.pdf", "status": "succeeded",
+            "latest_job_id": 7, "latest_job_requested_at": "t",
+            "last_result": {"job_id": 7, "markdown_path": "/data/x.md", "engine": "docling", "score": 0.9,
+                            "accepted": true, "created_at": "t",
+                            "page_map": {"status": "present", "warnings": [],
+                                         "map": {"format_version": 1, "page_count": 2, "entries": []}}}
+        }))
+        .unwrap();
+        assert!(with_map.last_result.is_some());
+        let unavailable: ResultSummary = serde_json::from_value(json!({
+            "job_id": 7, "page_map": {"status": "unavailable", "warnings": ["aviso"], "map": null}
+        }))
+        .unwrap();
+        assert_eq!(unavailable, ResultSummary {});
+
         let job = json!({"id": 9, "project_id": 1, "document_id": 3, "requested_engine": "auto", "status": "failed",
                          "requested_at": "t", "started_at": null, "finished_at": null, "error_summary": "falhou"});
         let batch: EnqueueBatch = serde_json::from_value(json!({

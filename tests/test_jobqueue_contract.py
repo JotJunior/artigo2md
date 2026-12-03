@@ -225,7 +225,7 @@ def test_every_annotation_of_the_report_dataclasses_has_a_contract_kind():
 
     for cls in (ConversionResult, Attempt, Quality, Analysis):
         for f in dataclasses.fields(cls):
-            if f.name in ("markdown", "page_info"):
+            if f.name in ("markdown", "page_info", "page_map"):  # page_map: fora do `report` (page-provenance)
                 continue
             assert str(f.type) in contract._ANNOTATION_KINDS, (cls.__name__, f.name, f.type)
 
@@ -308,3 +308,41 @@ def test_importing_contract_does_not_load_queue_or_engine_libraries():
     )
     out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == ""
+
+
+def test_report_of_a_real_result_is_unchanged_by_page_map():
+    # `page_map` é campo do evento, nunca do `report` (page-provenance, FR-007).
+    assert "page_map" not in contract.REPORT_KINDS
+    assert "page_map" not in contract._report_kinds()
+    assert "page_map" in {f.name for f in __import__("dataclasses").fields(ConversionResult)}
+
+
+def test_page_map_is_reexported_by_the_contract_facade_and_is_optional_in_events():
+    for name in ("MAX_EVENT_BYTES", "MAX_PAGE_MAP_PAGES", "MAX_PAGE_MAP_ENTRIES", "MAX_PAGE_MAP_UNLOCATED",
+                 "MAX_PAGE_MAP_WARNINGS", "check_page_map", "fit_page_map", "unavailable_page_map"):
+        assert getattr(contract, name) is getattr(contract.schema, name), name
+    report = {
+        "source": "a.pdf", "engine": "pymupdf", "attempts": [],
+        "analysis": {"pages": 1, "text_pages": 1, "scanned_pages": 0, "total_chars": 1, "table_hints": 0,
+                     "formula_score": 0, "article_score": 0, "fully_scanned": False},
+    }
+    plain = contract.build_result("j1", 1, "/d/a.md", "pymupdf", report)
+    assert "page_map" not in plain
+    contract.validate_event(plain)
+    with_map = contract.build_result("j1", 1, "/d/a.md", "pymupdf", report,
+                                     page_map=contract.unavailable_page_map(1, "aviso"))
+    assert contract.validate_event(with_map)["page_map"]["status"] == "unavailable"
+    assert with_map["report"] == plain["report"]
+
+
+def test_page_map_does_not_break_the_event_depth_limit():
+    event = contract.build_result(
+        "j1", 1, "/d/a.md", "pymupdf",
+        {"source": "a.pdf", "engine": "pymupdf", "attempts": [],
+         "analysis": {"pages": 1, "text_pages": 1, "scanned_pages": 0, "total_chars": 1, "table_hints": 0,
+                      "formula_score": 0, "article_score": 0, "fully_scanned": False}},
+        page_map={"format_version": 1, "status": "present", "page_count": 1,
+                  "entries": [{"start": 26, "end": 30, "pages": [1], "kind": "content", "source": "engine"}],
+                  "unlocated_pages": [], "warnings": []})
+    assert event["page_map"]["status"] == "present"
+    assert contract.json_depth(contract.encode(event)) <= contract.MAX_JSON_DEPTH

@@ -1,0 +1,380 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-02T16:28:56+00:00",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "python": "3.12.16",
+  "versions": {
+    "docling": "2.151.1",
+    "markitdown": "0.1.9",
+    "pymupdf4llm": "2.1",
+    "pypdfium2": "5.15.2",
+    "pdfminer.six": "20260107"
+  },
+  "pdfs": [
+    {
+      "name": "prose.pdf",
+      "profile": "prose",
+      "sha256": "6281e433d6167e417ab1e46c39331aaf66522e1bef0198a49678da9e360604e1",
+      "pages": 8,
+      "tokens": 24
+    },
+    {
+      "name": "tables.pdf",
+      "profile": "tables",
+      "sha256": "3084c48517e6a2a223dcef06424ff738a647941ca287a933b3d687be059b2324",
+      "pages": 5,
+      "tokens": 15
+    },
+    {
+      "name": "blank-page.pdf",
+      "profile": "blank-page",
+      "sha256": "59c37d7f8aabda5b4341f9a4e1dcfa3ae04744d2949c27949376b54d9d79e2d0",
+      "pages": 6,
+      "tokens": 15
+    }
+  ],
+  "engines": {
+    "docling": {
+      "status": "measured",
+      "results": [
+        {
+          "pdf": "prose.pdf",
+          "profile": "prose",
+          "status": "measured",
+          "seconds": 10.18,
+          "engine_signal": "docling-prov",
+          "score": {
+            "total": 24,
+            "counts": {
+              "exact": 24,
+              "interval": 0,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 24,
+              "fallback": 0,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [],
+            "unlocated_pages": []
+          }
+        },
+        {
+          "pdf": "tables.pdf",
+          "profile": "tables",
+          "status": "measured",
+          "seconds": 2.13,
+          "engine_signal": "docling-prov",
+          "score": {
+            "total": 15,
+            "counts": {
+              "exact": 0,
+              "interval": 15,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 15,
+              "fallback": 0,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [
+              "Um trecho foi localizado numa página anterior à de um trecho já localizado e foi marcado como página desconhecida."
+            ],
+            "unlocated_pages": []
+          }
+        },
+        {
+          "pdf": "blank-page.pdf",
+          "profile": "blank-page",
+          "status": "measured",
+          "seconds": 0.31,
+          "engine_signal": "docling-prov",
+          "score": {
+            "total": 15,
+            "counts": {
+              "exact": 15,
+              "interval": 0,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 15,
+              "fallback": 0,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [],
+            "unlocated_pages": []
+          }
+        }
+      ],
+      "aggregate": {
+        "pdfs_measured": 3,
+        "pdfs_failed": 0,
+        "total": 54,
+        "counts": {
+          "exact": 39,
+          "interval": 15,
+          "wrong": 0,
+          "unknown": 0,
+          "missing": 0
+        },
+        "by_source": {
+          "engine": 54,
+          "fallback": 0,
+          "unknown": 0,
+          "none": 0
+        },
+        "fractions": {
+          "exact": 0.7222222222222222,
+          "interval": 0.2777777777777778,
+          "wrong": 0.0,
+          "unknown": 0.0,
+          "missing": 0.0,
+          "covered": 1.0
+        }
+      }
+    },
+    "markitdown": {
+      "status": "measured",
+      "results": [
+        {
+          "pdf": "prose.pdf",
+          "profile": "prose",
+          "status": "measured",
+          "seconds": 0.37,
+          "engine_signal": "pdfminer-formfeed",
+          "score": {
+            "total": 24,
+            "counts": {
+              "exact": 24,
+              "interval": 0,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 24,
+              "fallback": 0,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [],
+            "unlocated_pages": []
+          }
+        },
+        {
+          "pdf": "tables.pdf",
+          "profile": "tables",
+          "status": "measured",
+          "seconds": 0.06,
+          "engine_signal": null,
+          "score": {
+            "total": 15,
+            "counts": {
+              "exact": 15,
+              "interval": 0,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 0,
+              "fallback": 15,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [],
+            "unlocated_pages": []
+          }
+        },
+        {
+          "pdf": "blank-page.pdf",
+          "profile": "blank-page",
+          "status": "measured",
+          "seconds": 0.06,
+          "engine_signal": "pdfminer-formfeed",
+          "score": {
+            "total": 15,
+            "counts": {
+              "exact": 15,
+              "interval": 0,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 15,
+              "fallback": 0,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [],
+            "unlocated_pages": []
+          }
+        }
+      ],
+      "aggregate": {
+        "pdfs_measured": 3,
+        "pdfs_failed": 0,
+        "total": 54,
+        "counts": {
+          "exact": 54,
+          "interval": 0,
+          "wrong": 0,
+          "unknown": 0,
+          "missing": 0
+        },
+        "by_source": {
+          "engine": 39,
+          "fallback": 15,
+          "unknown": 0,
+          "none": 0
+        },
+        "fractions": {
+          "exact": 1.0,
+          "interval": 0.0,
+          "wrong": 0.0,
+          "unknown": 0.0,
+          "missing": 0.0,
+          "covered": 1.0
+        }
+      }
+    },
+    "pymupdf": {
+      "status": "measured",
+      "results": [
+        {
+          "pdf": "prose.pdf",
+          "profile": "prose",
+          "status": "measured",
+          "seconds": 1.07,
+          "engine_signal": "pymupdf-chunks",
+          "score": {
+            "total": 24,
+            "counts": {
+              "exact": 24,
+              "interval": 0,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 24,
+              "fallback": 0,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [],
+            "unlocated_pages": []
+          }
+        },
+        {
+          "pdf": "tables.pdf",
+          "profile": "tables",
+          "status": "measured",
+          "seconds": 0.63,
+          "engine_signal": "pymupdf-chunks",
+          "score": {
+            "total": 15,
+            "counts": {
+              "exact": 15,
+              "interval": 0,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 15,
+              "fallback": 0,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [],
+            "unlocated_pages": []
+          }
+        },
+        {
+          "pdf": "blank-page.pdf",
+          "profile": "blank-page",
+          "status": "measured",
+          "seconds": 0.46,
+          "engine_signal": "pymupdf-chunks",
+          "score": {
+            "total": 15,
+            "counts": {
+              "exact": 15,
+              "interval": 0,
+              "wrong": 0,
+              "unknown": 0,
+              "missing": 0
+            },
+            "by_source": {
+              "engine": 15,
+              "fallback": 0,
+              "unknown": 0,
+              "none": 0
+            },
+            "wrong_tokens": [],
+            "map_status": "present",
+            "warnings": [],
+            "unlocated_pages": []
+          }
+        }
+      ],
+      "aggregate": {
+        "pdfs_measured": 3,
+        "pdfs_failed": 0,
+        "total": 54,
+        "counts": {
+          "exact": 54,
+          "interval": 0,
+          "wrong": 0,
+          "unknown": 0,
+          "missing": 0
+        },
+        "by_source": {
+          "engine": 54,
+          "fallback": 0,
+          "unknown": 0,
+          "none": 0
+        },
+        "fractions": {
+          "exact": 1.0,
+          "interval": 0.0,
+          "wrong": 0.0,
+          "unknown": 0.0,
+          "missing": 0.0,
+          "covered": 1.0
+        }
+      }
+    },
+    "mineru": {
+      "status": "not_measured",
+      "reason": "motor não instalado no ambiente"
+    }
+  }
+}
