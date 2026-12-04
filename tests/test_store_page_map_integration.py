@@ -80,7 +80,10 @@ def test_result_without_map_has_null_status_and_unavailable_has_no_row(migrated_
     async def rows():
         connection = await raw(migrated_database)
         try:
-            return await connection.fetch("SELECT job_id FROM job_page_maps ORDER BY job_id")
+            # Só os jobs deste teste: o banco temporário é da sessão e outros testes gravam mapas `present` nele.
+            return await connection.fetch(
+                "SELECT job_id FROM job_page_maps WHERE job_id = ANY($1::bigint[]) ORDER BY job_id", [none_id, un_id]
+            )
         finally:
             await connection.close()
 

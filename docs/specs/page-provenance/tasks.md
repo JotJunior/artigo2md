@@ -298,7 +298,7 @@ Ref: constitution.md principio IV; CLAUDE.md regras do projeto; quickstart.md
 - [x] 8.2.1 Rodar `uv run pytest` sem Docker e confirmar que a suite anterior segue verde (SC-003)
 - [x] 8.2.2 Rodar `cargo test --locked` em `desktop/src-tauri` com `~/.cargo/bin` no `PATH`
 - [x] 8.2.3 Rodar `npm test` em `desktop/`
-- [ ] 8.2.4 Executar o roteiro de `quickstart.md` e, se possivel, `ARTIGO2MD_STACK=1` para o fluxo com broker e banco reais
+- [x] 8.2.4 Executar o roteiro de `quickstart.md` e, se possivel, `ARTIGO2MD_STACK=1` para o fluxo com broker e banco reais
 - [x] 8.2.5 Revisar o diff contra o Principio V: nenhum nome de campo, endpoint ou valor sem fonte rastreavel
 
 ---

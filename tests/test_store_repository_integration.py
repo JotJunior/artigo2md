@@ -368,7 +368,7 @@ def test_atomicity_state_result_and_event_all_or_nothing(migrated_database, monk
         assert (await events_of(store, project.id)) == events_before
         assert (await store.list_documents(project.id))[0].status == "running"
 
-        def _boom(row):
+        def _boom(*args, **kwargs):  # mesma chamada de `_row_to_result(row, page_map)`
             raise RuntimeError("falha simulada ao mapear o resultado")
 
         monkeypatch.setattr(repository, "_row_to_result", _boom)

@@ -48,4 +48,4 @@ Validado em 2026-12-02 pelo agente de execução (feature-00c, `page-provenance`
 - `map` traz só `format_version`, `page_count`, `entries`, `unlocated_pages` (sem `status`/`warnings`), igual ao do evento: `tests/test_api_results.py` (seção page-provenance 5.3) e `tests/test_api_contract_coverage.py` (o conjunto de campos de `Result` inclui `page_map`).
 - `ResultSummary` (listas) não ganhou o mapa; cliente Rust tolera o campo (`cargo test --locked` verde na execução de 2026-12-02, 556 testes passados no crate principal).
 - Offsets em code points: utilitário `desktop/src/lib/pagemap.ts` e `desktop/tests/pagemap.test.ts` (emoji, combinantes, limites).
-- Pendência real, não validada aqui: o SQL de leitura/gravação do store contra Postgres real (dec-030); a rota foi validada com o repositório falso e sua paridade (`tests/test_fake_store_parity.py`).
+- O SQL de leitura/gravação do store contra Postgres real (dec-030) foi validado em 2026-12-04 (tarefa 8.2.4): testes de integração com `ARTIGO2MD_DB_TESTS=1` e roundtrip real do cenário 8 do [quickstart.md](../quickstart.md), seção "Resultado da verificação".
