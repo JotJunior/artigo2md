@@ -84,3 +84,29 @@ por página. Nenhum documento real.
 3. **Expected**: eventos `result` com `page_map` acima de 16384 bytes são gravados. Com a ordem invertida, uma API
    anterior descarta o evento (`corpo-grande`) e o job fica sem resultado: por isso a ordem é requisito.
 4. Worker antigo com API nova: resultado gravado com `page_map.status = none` (sem erro).
+
+## Resultado da verificação (tarefa 8.2.4, 2026-12-04)
+
+Executado na `main` (commit `84277b7`), com a stack real no ar (Docker Desktop 29.9.2; `sh stack/up.sh
+--atualizar-imagens`; migrações 0001 a 0004 aplicadas). PDFs de teste gerados com fpdf2, apagados depois.
+
+| # | Cenário | Resultado | Evidência |
+|---|---------|-----------|-----------|
+| 1 | Marcadores e mapa com motor que informa páginas | passa | `artigo2md convert` real com `pymupdf`, `markitdown` e `docling` num PDF de 5 páginas (a 4 em branco): nos três, marcadores `page=1` a `page=5` em ordem, cada frase depois do marcador da própria página e a página 4 com marcador próprio. A igualdade "sem marcadores = Markdown do motor" fica pelos testes automáticos (`tests/test_pagemap.py`, `tests/test_router.py`) |
+| 2 a 5 | Reserva, contradição, falha do mapa, qualidade inalterada | passa | suíte padrão (`uv run pytest`) |
+| 6 e 7 | Evento, gravação, leitura e resultado antigo | passa | suíte padrão e, com Postgres real, `ARTIGO2MD_DB_TESTS=1 uv run pytest tests/test_store_page_map_integration.py tests/test_store_integration.py tests/test_store_repository_integration.py tests/test_store_extensions_integration.py tests/test_store_migrations.py tests/test_fake_store_parity.py tests/test_store_config.py`: 150 passed |
+| 8 | Roundtrip ponta a ponta (worker ↔ API ↔ banco reais) | passa | projeto, fonte e documento criados pela API real; worker nativo real; motor `docling+ocr`. `GET /v1/documents/{id}/result` devolveu `page_map` com `status = present`, `warnings = []` e `map` com `format_version = 1`, `page_count = 5`, 5 entradas (a da página 4 com `kind = empty_page`, `source = fallback`) e `unlocated_pages = []`. Cada trecho `[start:end]` do Markdown servido por `GET /v1/documents/{id}/markdown` contém a frase da página da entrada e vem depois do marcador dela. `GET /v1/jobs/{id}/result` devolveu o mesmo `page_map`. Projeto de teste removido ao final |
+| 9 | App desktop não mostra marcadores | passa | `npm test` (`desktop/tests/markdown.test.ts`) |
+| 10 | Ordem de implantação (API antes do worker) | passa na ordem certa; ordem invertida **não executada** | PDF de 300 páginas com `markitdown`: `page_map` de 23063 bytes em JSON (acima dos 16384 do limite anterior) gravado e lido com `status = present` e 300 entradas. A ordem invertida exigiria uma imagem da API anterior à feature e não foi montada |
+
+Regressão com infraestrutura real em stacks descartáveis: `ARTIGO2MD_STACK=1 uv run pytest
+tests/test_api_integration.py tests/test_jobqueue_integration.py`: 28 passed (worker nativo com Docling, RabbitMQ e
+Postgres reais, imagem da API reconstruída do código atual).
+
+Dois defeitos de teste apareceram só com Postgres real e foram corrigidos nesta verificação (o produto não mudou):
+
+- `tests/test_store_page_map_integration.py::test_result_without_map_has_null_status_and_unavailable_has_no_row`
+  exigia `job_page_maps` vazia no banco temporário da sessão, que outros testes também usam; passou a consultar só
+  os jobs do próprio teste.
+- `tests/test_store_repository_integration.py::test_atomicity_state_result_and_event_all_or_nothing` substituía
+  `_row_to_result` por uma função de um argumento; a função ganhou o parâmetro `page_map` nesta feature.
