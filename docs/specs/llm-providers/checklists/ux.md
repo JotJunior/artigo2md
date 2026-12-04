@@ -19,7 +19,7 @@
 - [x] CHK075 - Há requisito para os estados de carregamento e de falha do diagnóstico (diagnóstico em andamento até 5 s, erro de consulta à stack)? [Gap, Spec SC-006; Contracts desktop-assistant "ollama_diagnose"] {auto} [fechado pela tarefa 1.7]
 - [x] CHK076 - A tela define como o usuário reexecuta o diagnóstico depois de seguir um passo do guia (ação de atualizar, ou atualização automática)? [Gap, Spec US6; Contracts desktop-assistant "Tela mínima"] {auto} [fechado pela tarefa 1.7]
 - [x] CHK077 - A escolha do modelo local (FR-020) tem onde ser feita nesta feature, dado que a tela mínima só mostra diagnóstico e guia? [Ambiguity, Spec FR-020 "permitir escolher o modelo local" vs FR-021 e Contracts desktop-assistant "Tela mínima"] {auto} [fechado pela tarefa 1.7]
-- [ ] CHK078 - A profundidade do guia (um passo por tela, linguagem, quantidade de comandos) satisfaz o público "pessoas não técnicas"? [Ambiguity, Spec FR-021, SC-007] {humano}
+- [x] CHK078 - A profundidade do guia (um passo por tela, linguagem, quantidade de comandos) satisfaz o público "pessoas não técnicas"? [Ambiguity, Spec FR-021, SC-007] {humano} **Decidido pelo operador em 2026-12-03:** avaliado no mesmo teste de usabilidade do CHK012, na `desktop-chat`, com o operador como responsável.
 
 ## Notes
 

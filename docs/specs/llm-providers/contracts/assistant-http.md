@@ -1,6 +1,6 @@
 # Contrato HTTP: rotas `/v1/assistant` da API local
 
-**[PROPOSTA — a validar na implementação]** Rotas novas desta feature na API da stack (`src/artigo2md/api/routes/
+**[VALIDADO — implementado e testado na `llm-providers`; mudanças entram pela spec da feature consumidora (CHK027, decisão do operador em 2026-12-03)]** Rotas novas desta feature na API da stack (`src/artigo2md/api/routes/
 assistant.py`). Convenções herdadas de `docs/specs/project-api/contracts/http-api.md`: payload em snake_case, erro
 `{"error": {"code", "message"}}` com mensagem em português, `HostGuard`/`OriginGuard`/`BodyGuard` de
 `api/security.py`, documentação automática desligada.

@@ -7,26 +7,26 @@
 Implementação das FASES 1 a 6 concluída; FASE 7 concluída exceto o que depende do operador (7.2.1, 7.2.2 e o
 cenário 12 do quickstart). Resultados e totais em "Resultado da verificação" do [quickstart.md](quickstart.md).
 
-## Itens `{humano}` abertos (decisão do operador)
+## Itens `{humano}` (decididos pelo operador em 2026-12-03)
 
-Nenhum virou tarefa executável; permanecem `[ ]` nos checklists, sem resposta presumida.
-
-| Item | O que decidir | Impacto enquanto aberto |
-|------|---------------|-------------------------|
-| CHK012 (requirements) | Protocolo e responsável do teste de usabilidade de SC-007 (4 de 5 pessoas chegam a "pronto" só com o guia) | SC-007 não está validado; a feature não afirma esse critério |
-| CHK027 (requirements) | Quem valida e quando os contratos marcados PROPOSTA (`llm-interface`, `assistant-http`, `desktop-assistant`) | Os contratos seguem como PROPOSTA; `chat-engine` e `desktop-chat` os consomem como estão e qualquer mudança vira retrabalho nelas |
-| CHK028 (requirements) | Se o conteúdo mínimo do aviso (o que sai e o que não sai, em `src/artigo2md/llm/notice.py`) basta para a aprovação do texto final na `desktop-chat` | Se não bastar, muda o texto, não o mecanismo de versão; `NOTICE_VERSION` só sobe quando o texto final mudar e exige novo aceite |
-| CHK034 (api) | Se saldo esgotado (402 `billing_error`), 403 e sobrecarga (529 `overloaded_error`) da Anthropic precisam de mensagem própria | Hoje caem em `provider_error` com a mensagem mascarada; a pessoa não distingue "sem saldo" de "serviço fora" |
-| CHK067 (security) | Aceitar o risco residual de atacante local com execução como o usuário (o sufixo da chave é comparável, SEC-01) | A medida de reentrega e comparação de sufixo está implementada; o limite documentado segue sem aprovação formal |
-| CHK078 (ux) | Se a profundidade do guia (passos, linguagem, quantidade de comandos) serve a pessoas não técnicas | Depende do mesmo teste de CHK012; o guia usa só fontes oficiais, sem recomendar modelo |
+| Item | Decisão |
+|------|---------|
+| CHK012 (requirements) | O teste de usabilidade de SC-007 é feito na `desktop-chat`, com o fluxo completo, pelo operador com 5 pessoas reais; o protocolo entra na spec da `desktop-chat` |
+| CHK027 (requirements) | Os contratos `llm-interface`, `assistant-http` e `desktop-assistant` valem (marcados VALIDADO); mudanças entram pela spec da feature consumidora |
+| CHK028 (requirements) | O conteúdo mínimo do aviso basta; o texto final é aprovado na `desktop-chat` e, se mudar, sobe `NOTICE_VERSION` |
+| CHK034 (api) | Mensagem própria: 402 → `insufficient_credit`, 403 → `permission_denied`, 529 → `provider_overloaded` (implementado no fechamento, com testes) |
+| CHK067 (security) | Risco residual aceito (atacante local com execução como o usuário; sufixo da chave comparável, SEC-01) |
+| CHK078 (ux) | Avaliado no mesmo teste do CHK012, na `desktop-chat` |
 
 ## Conferências manuais do operador
 
 - 7.2.1: `ARTIGO2MD_ANTHROPIC=1` com a chave do operador (pedido simples, streaming e ferramenta; registrar o `usage`
   real e o `inference_geo`). Nenhum teste automatizado lê essa variável hoje.
 - 7.2.2: `ARTIGO2MD_OLLAMA=1` com `ARTIGO2MD_STACK=1` (sonda do container em Docker Desktop, OrbStack e colima;
-  registrar o resultado na research D7). Idem: nenhum teste lê `ARTIGO2MD_OLLAMA`.
-- Cenário 12 do quickstart: `ARTIGO2MD_STACK=1 uv run pytest tests/test_api_assistant.py` com a stack no ar.
+  registrar o resultado na research D7). Idem: nenhum teste lê `ARTIGO2MD_OLLAMA`. Parcial em 2026-12-03: no Docker
+  Desktop o container alcança um serviço que escuta só em `127.0.0.1` do Mac (research D7); falta o Ollama real e os
+  demais runtimes.
+- Cenário 12 do quickstart: executado em 2026-12-03 contra a stack real (Docker Desktop 29.9.2): passa.
 - `ARTIGO2MD_KEYCHAIN=1 cargo test` em `desktop/src-tauri` (teste do Keychain real; pede acesso ao Keychain).
 
 ## Achados da FASE 7

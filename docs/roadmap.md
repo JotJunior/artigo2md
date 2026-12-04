@@ -168,7 +168,7 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 - **ordem**: 14
 - **depende-de**: `chat-engine`
 
-**Descricao**: Criar a aba "Assistente" na faixa de ícones do app. Ela tem a lista de conversas, a escolha de escopo, a escolha entre Claude Haiku e Ollama (quando instalado), o custo da conversa, o texto aparecendo ao vivo, cartões de citação que abrem o PDF na página citada e botões para confirmar as ações propostas. O app ganha um visualizador de PDF, com licença confirmada no plan (Princípio II), e a configuração da chave da Anthropic com o aviso do Princípio I. O README é atualizado sobre o que sai da máquina. Usar só os contratos que a chat-engine de fato expõe.
+**Descricao**: Criar a aba "Assistente" na faixa de ícones do app. Ela tem a lista de conversas, a escolha de escopo, a escolha entre Claude Haiku e Ollama (quando instalado), o custo da conversa, o texto aparecendo ao vivo, cartões de citação que abrem o PDF na página citada e botões para confirmar as ações propostas. O app ganha um visualizador de PDF, com licença confirmada no plan (Princípio II), e a configuração da chave da Anthropic com o aviso do Princípio I. O README é atualizado sobre o que sai da máquina. Usar só os contratos que a chat-engine de fato expõe. A spec inclui o protocolo do teste de usabilidade herdado da `llm-providers` (SC-007, CHK012 e CHK078): o operador testa com 5 pessoas reais se 4 chegam a "pronto" só com o guia, e o texto final do aviso é aprovado aqui (CHK028).
 
 **Justificativa**: Atende o pedido do operador de ter o chat dentro do aplicativo.
 

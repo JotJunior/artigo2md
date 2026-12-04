@@ -20,7 +20,7 @@
 - [x] CHK009 - "Sufixo curto de identificação" da chave está quantificado? [Clareza, Spec FR-004; Contracts assistant-http `PUT /credential`: "4 últimos"] {auto}
 - [x] CHK010 - O diagnóstico do Ollama tem critério de tempo mensurável? [Mensurabilidade, Spec SC-006: até 5 s; Plan Performance Goals: sonda do container até 4 s] {auto}
 - [x] CHK011 - O critério de "custo correto" é verificável de forma independente? [Mensurabilidade, Spec SC-004: recálculo independente por categoria de token em 100% dos casos] {auto}
-- [ ] CHK012 - SC-007 (4 de 5 usuários chegam a "pronto" só com o guia) tem protocolo de teste e responsável definidos, já que a validação fica fora desta feature? [Ambiguity, Spec SC-007 "validado na desktop-chat ou em teste de usabilidade, com o operador"] {humano}
+- [x] CHK012 - SC-007 (4 de 5 usuários chegam a "pronto" só com o guia) tem protocolo de teste e responsável definidos, já que a validação fica fora desta feature? [Ambiguity, Spec SC-007 "validado na desktop-chat ou em teste de usabilidade, com o operador"] {humano} **Decidido pelo operador em 2026-12-03:** o teste de usabilidade de SC-007 é feito na `desktop-chat`, com o fluxo completo do chat, com o operador como responsável e 5 pessoas reais; o protocolo entra na spec da `desktop-chat`.
 - [x] CHK013 - Os termos "completo", "parcial" e "ausente" do uso de tokens têm definição única? [Clareza, Spec FR-017 e Key Entities "Uso de tokens"; Data-model] {auto}
 
 ## Consistência
@@ -44,8 +44,8 @@
 
 - [x] CHK025 - A premissa de que o Ollama é opcional e nunca dependência da stack está explícita? [Premissa, Spec FR-027; Plan Constitution Check II] {auto}
 - [x] CHK026 - A restrição "só dois destinos de rede" está tratada como requisito e como teste? [Dependência, Spec FR-011; Plan SEC-02 "teste que falha se outro host for chamado"; Quickstart cenário 9] {auto}
-- [ ] CHK027 - Os contratos `llm-interface`, `assistant-http` e `desktop-assistant` estão marcados como PROPOSTA; quem valida e quando (antes do create-tasks ou durante o execute-task)? [Assumption, Contracts: "[PROPOSTA — a validar na implementação]"] {humano}
-- [ ] CHK028 - O texto final do aviso é aprovado na `desktop-chat`; há requisito de que o conteúdo mínimo desta feature (o que sai e o que não sai) seja suficiente para essa aprovação sem retrabalho do mecanismo de versão? [Assumption, Spec FR-006; Contracts assistant-http `GET /notice`] {humano}
+- [x] CHK027 - Os contratos `llm-interface`, `assistant-http` e `desktop-assistant` estão marcados como PROPOSTA; quem valida e quando (antes do create-tasks ou durante o execute-task)? [Assumption, Contracts: "[PROPOSTA — a validar na implementação]"] {humano} **Decidido pelo operador em 2026-12-03:** os contratos `llm-interface`, `assistant-http` e `desktop-assistant` valem como implementados e testados nesta feature. Mudanças necessárias entram pela spec da feature consumidora (`chat-engine`, `desktop-chat`).
+- [x] CHK028 - O texto final do aviso é aprovado na `desktop-chat`; há requisito de que o conteúdo mínimo desta feature (o que sai e o que não sai) seja suficiente para essa aprovação sem retrabalho do mecanismo de versão? [Assumption, Spec FR-006; Contracts assistant-http `GET /notice`] {humano} **Decidido pelo operador em 2026-12-03:** o conteúdo mínimo do aviso basta. O texto final é aprovado na `desktop-chat`; se mudar, só sobe `NOTICE_VERSION` e o usuário aceita de novo, sem mudar o mecanismo.
 
 ## Notes
 
