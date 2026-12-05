@@ -6,8 +6,13 @@ Como funciona (research Decision 10 e Decision 11, itens 8 e 14):
 
 - `stack/` e o mínimo do contexto de build são COPIADOS para uma pasta temporária; o `stack/.env`
   de teste vive só nessa cópia (nunca no repositório). As senhas são geradas em tempo de execução.
-- `COMPOSE_PROJECT_NAME` único isola containers, rede e volumes de teste de qualquer stack real do
-  usuário (o Compose dá a essa variável precedência sobre o `name:` do arquivo).
+- Projeto Compose isolado `artigo2md-it-<hex>` (guarda em `tests/stack_isolation.py`, tarefa 13.6, dec-091): os comandos
+  do Compose levam sempre `-p <projeto isolado>` (`IsolatedCompose`), que recusa o projeto `artigo2md`, os volumes, a rede
+  e os containers do operador ANTES de qualquer comando docker. A imagem da API tem tag PRÓPRIA do processo
+  (`artigo2md-api:it-<hex>`; a tag `artigo2md-api:local` do operador nunca é usada, construída nem removida) e as portas
+  nunca são as do operador (5432, 5672, 8778, 15672). Os testes DOS scripts `up.sh`/`down.sh` rodam a CÓPIA da pasta
+  temporária (nunca `stack/up.sh` do repositório), com a tag trocada na cópia, e só depois de o Compose resolver, no mesmo
+  ambiente, o projeto e os volumes isolados (`confirm_env_resolution`; falha fechado).
 - As portas são livres e escolhidas na hora, para não colidir com um Postgres/RabbitMQ existente.
 - Nenhum valor de credencial é impresso: toda saída capturada passa por `_scrub` antes de entrar numa
   mensagem de asserção, e a saída de `docker compose config` nunca é exibida.
@@ -33,6 +38,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from stack_isolation import (
+    PROCESS_IMAGE,
+    IsolatedCompose,
+    assert_isolated_image,
+    assert_isolated_project,
+    assert_no_operator_ports,
+    assert_safe_docker_argv,
+    assert_script_copy,
+    confirm_env_resolution,
+    ensure_process_image,
+    pin_copy_to_test_image,
+)
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("ARTIGO2MD_STACK"),
@@ -40,7 +57,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-API_IMAGE = "artigo2md-api:local"
+API_IMAGE = PROCESS_IMAGE  # tag própria do teste; a `artigo2md-api:local` é do operador e nunca é tocada (13.6)
 SERVICES = ("postgres", "rabbitmq", "api")
 PORT_VARS = (
     "ARTIGO2MD_POSTGRES_PORT",
@@ -52,9 +69,12 @@ UP_DEADLINE = 120  # SC-001: 2 minutos, com as imagens já baixadas e a da API j
 
 
 def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    while True:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        if port not in (5432, 5672, 8778, 15672):  # portas do operador (guarda: assert_no_operator_ports)
+            return port
 
 
 @dataclass
@@ -70,6 +90,13 @@ class Stack:
     # opt-in do painel de gestão (`up.sh --management-panel` + stack/compose.management.yaml): sem ele a 15672
     # não é publicada (block-004/dec-025)
     management_panel: bool = False
+    image: str = PROCESS_IMAGE
+
+    def __post_init__(self) -> None:
+        # falha fechado ANTES de qualquer comando docker: projeto, imagem e portas precisam ser os do teste (13.6)
+        assert_isolated_project(self.project)
+        assert_isolated_image(self.image)
+        assert_no_operator_ports(self.ports.values())
 
     # ── execução ────────────────────────────────────────────────────────────────
     def _scrub(self, text: str) -> str:
@@ -77,24 +104,37 @@ class Stack:
 
     def run(self, *cmd: str, timeout: int = 600, env: dict[str, str] | None = None,
             cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        assert_isolated_project(self.project)
+        assert_safe_docker_argv(cmd)
         return subprocess.run(
             list(cmd), env=env or self.env, cwd=cwd or self.work, capture_output=True, text=True,
             stdin=subprocess.DEVNULL, timeout=timeout,
         )
 
+    def compose_files(self) -> tuple[Path, ...]:
+        files = (self.work / "stack" / "compose.yaml",)
+        if self.management_panel:
+            files += (self.work / "stack" / "compose.management.yaml",)
+        return files
+
+    def compose(self) -> IsolatedCompose:
+        """`docker compose -p <projeto isolado> ...` com a guarda (recusa o projeto, os recursos e a imagem do operador)."""
+        return IsolatedCompose(self.project, self.work / "stack" / ".env", self.compose_files(),
+                               secrets=(self.password,), env=self.env, cwd=self.work)
+
     def script(self, name: str, *args: str) -> subprocess.CompletedProcess[str]:
+        """Roda a CÓPIA de `up.sh`/`down.sh` da pasta temporária. Antes: a cópia precisa estar na pasta do teste (nunca o
+        script do repositório) e o Compose, no MESMO ambiente do script, precisa resolver o projeto, os volumes e a imagem
+        isolados; qualquer divergência falha fechado sem rodar nada."""
+        assert_script_copy(self.work, self.work / "stack" / name, ROOT)
+        confirm_env_resolution(self.project, self.work / "stack" / ".env", self.compose_files(), self.env, self.work,
+                               self.image)
         if name == "up.sh" and self.management_panel and "--management-panel" not in args:
             args = (*args, "--management-panel")
         return self.run("sh", str(self.work / "stack" / name), *args)
 
     def dc(self, *args: str, timeout: int = 600) -> subprocess.CompletedProcess[str]:
-        files = ["-f", str(self.work / "stack" / "compose.yaml")]
-        if self.management_panel:
-            files += ["-f", str(self.work / "stack" / "compose.management.yaml")]
-        return self.run(
-            "docker", "compose", "--project-directory", str(self.work / "stack"),
-            "--env-file", str(self.work / "stack" / ".env"), *files, *args, timeout=timeout,
-        )
+        return self.compose().run(*args, timeout=timeout)
 
     def show(self, result: subprocess.CompletedProcess[str]) -> str:
         """Texto seguro (sem a senha) para mensagens de asserção."""
@@ -175,16 +215,21 @@ class Stack:
 
 @contextlib.contextmanager
 def launch_stack(tmp_path_factory: pytest.TempPathFactory, *, rebuild_api: bool = False,
-                 management_panel: bool = False):
-    """Projeto Compose descartável: cópia de `stack/` + código, `.env` de teste só na cópia, nome de projeto,
-    portas e senhas próprios; ao sair, `down --volumes` e conferência de que nada sobrou.
+                 management_panel: bool = False, extra_env: dict[str, str] | None = None):
+    """Projeto Compose descartável e ISOLADO: cópia de `stack/` + código, `.env` de teste só na cópia, nome de projeto
+    `artigo2md-it-<hex>`, portas livres (nunca as do operador) e senhas próprios; ao sair, `down --volumes` do projeto
+    isolado e conferência de que nada sobrou.
 
     `management_panel=True` sobe com o opt-in do painel de gestão do RabbitMQ (necessário aos testes que usam a API
-    HTTP do painel); por padrão a 15672 NÃO é publicada. Em ambos os modos o `down` do teardown cobre todos os containers
-    do projeto (conferido ao sair).
+    HTTP do painel); por padrão a 15672 NÃO é publicada.
 
-    `rebuild_api=True` reconstrói a imagem da API a partir do código atual (as camadas em cache tornam isso rápido):
-    sem isso uma imagem `artigo2md-api:local` antiga de outra feature seria testada no lugar do código de agora.
+    A imagem da API é construída UMA vez por processo a partir do código atual, com a tag PRÓPRIA
+    `artigo2md-api:it-<hex>` (`ensure_process_image`); a `artigo2md-api:local` do operador nunca é usada nem reconstruída.
+    `rebuild_api` é mantido por compatibilidade: a imagem do teste sempre reflete o código atual.
+
+    `extra_env` acrescenta variáveis `ARTIGO2MD_*` ao `.env` de teste (por exemplo o token do app do assistente).
+
+    Nada é baixado: as imagens do Postgres e do RabbitMQ precisam já estar locais (senão o teste é pulado).
     """
     if shutil.which("docker") is None or subprocess.run(
         ["docker", "info"], capture_output=True, stdin=subprocess.DEVNULL
@@ -193,6 +238,7 @@ def launch_stack(tmp_path_factory: pytest.TempPathFactory, *, rebuild_api: bool 
 
     work = tmp_path_factory.mktemp("stack-it").resolve()
     shutil.copytree(ROOT / "stack", work / "stack", ignore=shutil.ignore_patterns(".env"))
+    pin_copy_to_test_image(work / "stack", PROCESS_IMAGE)  # só a CÓPIA; o repositório nunca é alterado
     for name in ("pyproject.toml", "uv.lock", ".dockerignore"):
         shutil.copy2(ROOT / name, work / name)
     (work / "src").mkdir()
@@ -203,6 +249,7 @@ def launch_stack(tmp_path_factory: pytest.TempPathFactory, *, rebuild_api: bool 
     data_dir.mkdir()
 
     ports = {var: _free_port() for var in PORT_VARS}
+    assert_no_operator_ports(ports.values())
     password = secrets.token_urlsafe(24)
     user, db = "it_user", "it_db"
     env_text = "".join(f"{var}={port}\n" for var, port in ports.items()) + (
@@ -210,6 +257,9 @@ def launch_stack(tmp_path_factory: pytest.TempPathFactory, *, rebuild_api: bool 
         f"RABBITMQ_DEFAULT_USER={user}\nRABBITMQ_DEFAULT_PASS={password}\n"
         f"ARTIGO2MD_DATA_DIR={data_dir}\n"
     )
+    for key, value in (extra_env or {}).items():
+        assert key.startswith("ARTIGO2MD_") and "\n" not in value
+        env_text += f"{key}={value}\n"
     env_file = work / "stack" / ".env"
     env_file.write_text(env_text)
     env_file.chmod(0o600)
@@ -220,23 +270,25 @@ def launch_stack(tmp_path_factory: pytest.TempPathFactory, *, rebuild_api: bool 
         if key.startswith("ARTIGO2MD_") and key != "ARTIGO2MD_STACK":
             del env[key]
     st = Stack(work, project, env, ports, user, password, db, data_dir, management_panel)
-
-    # Pré-requisito de SC-001: imagens oficiais baixadas e imagem da API construída ANTES da medição.
-    # `--policy missing`: só baixa o que falta; nunca atualiza uma imagem que já está no cache local
-    pulled = st.dc("pull", "--policy", "missing", "postgres", "rabbitmq")
-    assert pulled.returncode == 0, st.show(pulled)
-    if rebuild_api or st.run("docker", "image", "inspect", API_IMAGE).returncode != 0:
-        built = st.dc("build", "api")
-        assert built.returncode == 0, st.show(built)
+    compose = st.compose()
+    compose.confirm_resolution()  # lê (sem subir nada) o projeto e os volumes resolvidos; falha fechado se não forem os isolados
 
     try:
+        # Sem baixar nada: as imagens oficiais já precisam estar locais. A da API é construída com a tag própria.
+        cfg = compose.run("config", "--format", "json")
+        assert cfg.returncode == 0, st.show(cfg)
+        for svc in ("postgres", "rabbitmq"):
+            image = json.loads(cfg.stdout)["services"][svc]["image"]
+            if subprocess.run(["docker", "image", "inspect", image], capture_output=True,
+                              stdin=subprocess.DEVNULL).returncode != 0:
+                pytest.skip(f"imagem {image.split('@')[0]} ausente localmente (os testes não baixam imagens)")
+        ensure_process_image(compose)
         yield st
     finally:
-        st.dc("down", "--volumes", "--remove-orphans")
-        left_c, left_v = st.project_containers(), st.project_volumes()
-        shutil.rmtree(work, ignore_errors=True)
-        assert not left_c, f"containers de teste órfãos: {left_c}"
-        assert not left_v, f"volumes de teste órfãos: {left_v}"
+        try:
+            compose.teardown()
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 @pytest.fixture(scope="module")

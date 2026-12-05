@@ -162,8 +162,17 @@ async def _apply_locked(connection: "asyncpg.Connection", migrations: Sequence[M
         except asyncpg.PostgresError as exc:
             # Só o SQLSTATE (código padronizado de 5 caracteres) entra na mensagem; nunca o texto do servidor.
             code = getattr(exc, "sqlstate", None) or "desconhecido"
+            hint = ""
+            if "CREATE EXTENSION" in migration.sql.upper():
+                # A migração depende de uma extensão que a imagem do banco precisa trazer (FR-037): diz o que fazer.
+                hint = (
+                    " Confira se o banco usa a imagem definida em stack/compose.yaml: derrube a stack com "
+                    "'sh stack/down.sh', rode 'sh stack/up.sh --atualizar-imagens' e tente de novo. "
+                    "Os dados existentes não foram alterados."
+                )
             raise MigrationFailedError(
                 f"A migração {migration.name} falhou e foi desfeita: o banco recusou o comando (SQLSTATE {code})."
+                + hint
             ) from None
         applied.append(migration.version)
     current = max([*history, *applied], default=0)

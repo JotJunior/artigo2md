@@ -10,10 +10,16 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# `document-index` (tarefa 6.7.4): a API também nunca carrega o worker de embeddings nem as bibliotecas de modelo; só
+# `artigo2md.embedding.contract`, `.topology` e `.settings` (biblioteca padrão e `jobqueue`) podem ser usados por ela.
+EMBEDDING_INFERENCE = ("artigo2md.embedding.model_process", "artigo2md.embedding.service",
+                       "artigo2md.embedding.download", "artigo2md.embedding.model_registry")
+MODEL_LIBRARIES = ("torch", "sentence_transformers", "transformers", "huggingface_hub")
 FORBIDDEN = ("docling", "pymupdf4llm", "pypdfium2", "markitdown", "artigo2md.router", "artigo2md.engines",
-             "artigo2md.pdfscan", "artigo2md.worker", "artigo2md.cli")
+             "artigo2md.pdfscan", "artigo2md.worker", "artigo2md.cli", *EMBEDDING_INFERENCE, *MODEL_LIBRARIES)
 CONVERSION_PACKAGES = ("docling", "pymupdf4llm", "pymupdf", "pypdfium2", "markitdown", "mineru", "torch",
-                       "torchvision", "transformers", "psutil")
+                       "torchvision", "transformers", "psutil", "sentence_transformers", "sentence-transformers",
+                       "huggingface_hub", "huggingface-hub")
 
 PRELUDE = f"""
 import sys
@@ -93,6 +99,35 @@ def test_every_api_module_imports_without_loading_conversion_modules():
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
+def test_every_api_route_module_imports_without_loading_conversion_or_inference_modules():
+    """6.7.4: as rotas (inclusive as de índice e busca, quando existirem) entram na mesma prova que os módulos da API."""
+    modules = sorted(p.stem for p in (ROOT / "src" / "artigo2md" / "api" / "routes").glob("*.py")
+                     if p.stem != "__init__")
+    assert modules, "pacote de rotas vazio"
+    proc = run_isolated("\n".join(f"import artigo2md.api.routes.{name}" for name in modules))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_the_api_can_use_the_embedding_contract_without_loading_the_inference_modules():
+    """O contrato de mensagens e a topologia são o que a API consome (`api/index_consumer.py`, `api/rpc.py`)."""
+    proc = run_isolated(
+        "import artigo2md.embedding.contract, artigo2md.embedding.topology, artigo2md.embedding.settings\n"
+        "import artigo2md.indexing\n"
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_index_consumer_and_rpc_modules_of_the_api_when_present_load_no_inference_module():
+    """Quando `index_consumer.py`/`rpc.py` nascerem (fases 8 e 9), o glob dos testes acima já os cobre; aqui fica a
+    prova de que o glob enxerga todo módulo novo e de que nenhum import estático proibido passa."""
+    api = ROOT / "src" / "artigo2md" / "api"
+    names = {p.stem for p in api.glob("*.py")}
+    for expected in ("index_consumer", "rpc"):
+        if expected in names:
+            proc = run_isolated(f"import artigo2md.api.{expected}")
+            assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
 def test_the_api_package_never_imports_conversion_modules_statically():
     offenders = []
     for path in sorted((ROOT / "src" / "artigo2md" / "api").rglob("*.py")):
@@ -101,12 +136,13 @@ def test_the_api_package_never_imports_conversion_modules_statically():
             target = match.group(1) or match.group(2)
             if target.startswith(".."):
                 name = target.lstrip(".").split(".")[0]
-                bad = name in ("router", "engines", "pdfscan", "worker", "web", "cli")
+                bad = name in ("router", "engines", "pdfscan", "worker", "web", "cli") or (
+                    target.lstrip(".").startswith(tuple(m.removeprefix("artigo2md.") for m in EMBEDDING_INFERENCE)))
             else:
                 head = target.split(".")[0]
                 bad = head in CONVERSION_PACKAGES or target.startswith(
                     ("artigo2md.router", "artigo2md.engines", "artigo2md.pdfscan", "artigo2md.worker", "artigo2md.cli",
-                     "artigo2md.web"))
+                     "artigo2md.web", *EMBEDDING_INFERENCE))
             if bad:
                 offenders.append(f"{path.relative_to(ROOT)}: {target}")
     assert offenders == []

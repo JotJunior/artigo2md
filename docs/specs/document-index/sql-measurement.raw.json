@@ -1,0 +1,3118 @@
+{
+ "schema": 1,
+ "started_at": "2026-12-05T06:33:33.201820+00:00",
+ "project_id": 2,
+ "server_version": "18.7 (Debian 18.7-1.pgdg13+2)",
+ "pgvector_version": "0.8.7",
+ "hnsw_index_definition": "CREATE INDEX chunks_embedding_hnsw_idx ON public.chunks USING hnsw (embedding vector_cosine_ops)",
+ "chunks_per_project": [
+  {
+   "project_id": 2,
+   "chunks": 722,
+   "documents": 61
+  },
+  {
+   "project_id": 3,
+   "chunks": 240,
+   "documents": 20
+  },
+  {
+   "project_id": 4,
+   "chunks": 4802,
+   "documents": 401
+  }
+ ],
+ "total_chunks": 5764,
+ "rows": [
+  {
+   "id": "q001",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.979,
+    "planning_ms": 0.315,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.07,
+    "planning_ms": 0.216,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q002",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.226,
+    "planning_ms": 0.119,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.052,
+    "planning_ms": 0.161,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q003",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.411,
+    "planning_ms": 0.129,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.057,
+    "planning_ms": 0.164,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q004",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.548,
+    "planning_ms": 0.138,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.058,
+    "planning_ms": 0.138,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q005",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.151,
+    "planning_ms": 0.099,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.056,
+    "planning_ms": 0.143,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q006",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.271,
+    "planning_ms": 0.135,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.052,
+    "planning_ms": 0.134,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q007",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.369,
+    "planning_ms": 0.108,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.031,
+    "planning_ms": 0.112,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q008",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.319,
+    "planning_ms": 0.115,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.045,
+    "planning_ms": 0.157,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q009",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.38,
+    "planning_ms": 0.13,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.038,
+    "planning_ms": 0.114,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q010",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.289,
+    "planning_ms": 0.122,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.033,
+    "planning_ms": 0.118,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q011",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.271,
+    "planning_ms": 0.109,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.044,
+    "planning_ms": 0.137,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q012",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.356,
+    "planning_ms": 0.139,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.039,
+    "planning_ms": 0.137,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q013",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.36,
+    "planning_ms": 0.147,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.041,
+    "planning_ms": 0.115,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q014",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.274,
+    "planning_ms": 0.118,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.047,
+    "planning_ms": 0.131,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q015",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.324,
+    "planning_ms": 0.124,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.03,
+    "planning_ms": 0.131,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q016",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.279,
+    "planning_ms": 0.124,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.039,
+    "planning_ms": 0.137,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q017",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.27,
+    "planning_ms": 0.113,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.027,
+    "planning_ms": 0.115,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q018",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.257,
+    "planning_ms": 0.116,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.037,
+    "planning_ms": 0.115,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q019",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.25,
+    "planning_ms": 0.11,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.024,
+    "planning_ms": 0.115,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q020",
+   "kind": "paraphrase",
+   "vector": {
+    "execution_ms": 1.15,
+    "planning_ms": 0.112,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.034,
+    "planning_ms": 0.105,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q021",
+   "kind": "acronym",
+   "vector": {
+    "execution_ms": 1.164,
+    "planning_ms": 0.108,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.061,
+    "planning_ms": 0.113,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q022",
+   "kind": "acronym",
+   "vector": {
+    "execution_ms": 1.158,
+    "planning_ms": 0.101,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.036,
+    "planning_ms": 0.12,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q023",
+   "kind": "acronym",
+   "vector": {
+    "execution_ms": 1.201,
+    "planning_ms": 0.117,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.033,
+    "planning_ms": 0.111,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q024",
+   "kind": "acronym",
+   "vector": {
+    "execution_ms": 1.195,
+    "planning_ms": 0.115,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.036,
+    "planning_ms": 0.11,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q025",
+   "kind": "acronym",
+   "vector": {
+    "execution_ms": 1.14,
+    "planning_ms": 0.108,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.033,
+    "planning_ms": 0.102,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q026",
+   "kind": "acronym",
+   "vector": {
+    "execution_ms": 1.161,
+    "planning_ms": 0.1,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.03,
+    "planning_ms": 0.1,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q027",
+   "kind": "acronym",
+   "vector": {
+    "execution_ms": 1.167,
+    "planning_ms": 0.103,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.03,
+    "planning_ms": 0.105,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q028",
+   "kind": "acronym",
+   "vector": {
+    "execution_ms": 1.183,
+    "planning_ms": 0.106,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.032,
+    "planning_ms": 0.105,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q029",
+   "kind": "table",
+   "vector": {
+    "execution_ms": 1.186,
+    "planning_ms": 0.108,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.029,
+    "planning_ms": 0.097,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q030",
+   "kind": "table",
+   "vector": {
+    "execution_ms": 1.181,
+    "planning_ms": 0.103,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.022,
+    "planning_ms": 0.105,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q031",
+   "kind": "table",
+   "vector": {
+    "execution_ms": 1.182,
+    "planning_ms": 0.105,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.022,
+    "planning_ms": 0.099,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q032",
+   "kind": "table",
+   "vector": {
+    "execution_ms": 1.184,
+    "planning_ms": 0.098,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.017,
+    "planning_ms": 0.098,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q033",
+   "kind": "table",
+   "vector": {
+    "execution_ms": 1.349,
+    "planning_ms": 0.114,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.034,
+    "planning_ms": 0.143,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q034",
+   "kind": "table",
+   "vector": {
+    "execution_ms": 1.401,
+    "planning_ms": 0.133,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.034,
+    "planning_ms": 0.154,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q035",
+   "kind": "table",
+   "vector": {
+    "execution_ms": 1.298,
+    "planning_ms": 0.106,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.027,
+    "planning_ms": 0.144,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q036",
+   "kind": "table",
+   "vector": {
+    "execution_ms": 1.387,
+    "planning_ms": 0.131,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.033,
+    "planning_ms": 0.136,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q037",
+   "kind": "name",
+   "vector": {
+    "execution_ms": 1.362,
+    "planning_ms": 0.12,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.044,
+    "planning_ms": 0.124,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q038",
+   "kind": "name",
+   "vector": {
+    "execution_ms": 1.373,
+    "planning_ms": 0.133,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.03,
+    "planning_ms": 0.12,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q039",
+   "kind": "name",
+   "vector": {
+    "execution_ms": 1.294,
+    "planning_ms": 0.105,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.033,
+    "planning_ms": 0.147,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q040",
+   "kind": "name",
+   "vector": {
+    "execution_ms": 1.344,
+    "planning_ms": 0.104,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.037,
+    "planning_ms": 0.132,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q041",
+   "kind": "name",
+   "vector": {
+    "execution_ms": 1.333,
+    "planning_ms": 0.122,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.04,
+    "planning_ms": 0.168,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q042",
+   "kind": "name",
+   "vector": {
+    "execution_ms": 1.322,
+    "planning_ms": 0.114,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.031,
+    "planning_ms": 0.124,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q043",
+   "kind": "name",
+   "vector": {
+    "execution_ms": 1.301,
+    "planning_ms": 0.152,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.032,
+    "planning_ms": 0.131,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  },
+  {
+   "id": "q044",
+   "kind": "name",
+   "vector": {
+    "execution_ms": 1.321,
+    "planning_ms": 0.135,
+    "hnsw": false,
+    "gin": false,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Hash Join",
+     "Index Scan (chunks_project_document_idx)",
+     "Hash",
+     "Seq Scan",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   },
+   "text": {
+    "execution_ms": 0.034,
+    "planning_ms": 0.134,
+    "hnsw": false,
+    "gin": true,
+    "nodes": [
+     "Limit",
+     "Sort",
+     "Nested Loop",
+     "Nested Loop",
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan (chunks_search_vector_idx)",
+     "Index Scan (index_documents_pkey)",
+     "Index Only Scan (index_runs_pkey)"
+    ]
+   }
+  }
+ ],
+ "vector_by_project": [
+  {
+   "project_id": 2,
+   "chunks": 722,
+   "execution_ms": 1.302,
+   "hnsw": false,
+   "nodes": [
+    "Limit",
+    "Sort",
+    "Nested Loop",
+    "Hash Join",
+    "Index Scan (chunks_project_document_idx)",
+    "Hash",
+    "Seq Scan",
+    "Index Only Scan (index_runs_pkey)"
+   ]
+  },
+  {
+   "project_id": 3,
+   "chunks": 240,
+   "execution_ms": 1.36,
+   "hnsw": false,
+   "nodes": [
+    "Limit",
+    "Sort",
+    "Nested Loop",
+    "Hash Join",
+    "Index Scan (chunks_project_document_idx)",
+    "Hash",
+    "Seq Scan",
+    "Index Only Scan (index_runs_pkey)"
+   ]
+  },
+  {
+   "project_id": 4,
+   "chunks": 4802,
+   "execution_ms": 12.433,
+   "hnsw": false,
+   "nodes": [
+    "Limit",
+    "Sort",
+    "Nested Loop",
+    "Nested Loop",
+    "Seq Scan",
+    "Bitmap Heap Scan",
+    "BitmapAnd",
+    "Bitmap Index Scan (chunks_project_document_idx)",
+    "Bitmap Index Scan (chunks_run_ordinal_key)",
+    "Index Only Scan (index_runs_pkey)"
+   ]
+  }
+ ],
+ "forced_hnsw": [
+  {
+   "project_id": 2,
+   "query_id": "q001",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.92,
+   "exact_ms": 2.067583001917228,
+   "hnsw_ms": 2.7369159797672182,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q002",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 1.6988749848678708,
+   "hnsw_ms": 3.399208013433963,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q003",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 1.6532079898752272,
+   "hnsw_ms": 2.76904201018624,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q004",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.9,
+   "exact_ms": 1.695042010396719,
+   "hnsw_ms": 2.452667016768828,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q005",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.88,
+   "exact_ms": 1.687457988737151,
+   "hnsw_ms": 2.1691670117434114,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q006",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.92,
+   "exact_ms": 1.9259999971836805,
+   "hnsw_ms": 2.664708998054266,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q007",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 1.9112500012852252,
+   "hnsw_ms": 2.5221249961759895,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q008",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 1.7980000120587647,
+   "hnsw_ms": 2.8292079805396497,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q009",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.88,
+   "exact_ms": 1.896333007607609,
+   "hnsw_ms": 3.2299580052495003,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q010",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.82,
+   "exact_ms": 2.2140830114949495,
+   "hnsw_ms": 3.0605839856434613,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q011",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.9,
+   "exact_ms": 1.9565830007195473,
+   "hnsw_ms": 2.7199169853702188,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q012",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.86,
+   "exact_ms": 1.918791007483378,
+   "hnsw_ms": 3.257375006796792,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q013",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 1.922666997415945,
+   "hnsw_ms": 2.7908750053029507,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q014",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 1.9145830010529608,
+   "hnsw_ms": 2.9325000068638474,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q015",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 1.9607919966802,
+   "hnsw_ms": 2.8369170031510293,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q016",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.88,
+   "exact_ms": 1.7742080090101808,
+   "hnsw_ms": 2.763624972430989,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q017",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.9,
+   "exact_ms": 1.9744589808396995,
+   "hnsw_ms": 3.167124988976866,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q018",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.92,
+   "exact_ms": 1.7930419999174774,
+   "hnsw_ms": 2.890582982217893,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q019",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.86,
+   "exact_ms": 1.7360420024488121,
+   "hnsw_ms": 3.0439579859375954,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q020",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.9,
+   "exact_ms": 2.538624976295978,
+   "hnsw_ms": 2.7860830014105886,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q021",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 1.7965000006370246,
+   "hnsw_ms": 3.7466660141944885,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q022",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 1.7281250038649887,
+   "hnsw_ms": 3.6455829977057874,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q023",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 1.8516669806558639,
+   "hnsw_ms": 3.6423330020625144,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q024",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 1.9402500183787197,
+   "hnsw_ms": 3.9500830171164125,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q025",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 2.1439589909277856,
+   "hnsw_ms": 3.602250013500452,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q026",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 2.18491701525636,
+   "hnsw_ms": 3.909042017767206,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q027",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 1.8644999945536256,
+   "hnsw_ms": 3.242374979890883,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q028",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 2.0362090144772083,
+   "hnsw_ms": 3.364457981660962,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q029",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 1.9905829976778477,
+   "hnsw_ms": 2.85799999255687,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q030",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 1.9702499848790467,
+   "hnsw_ms": 2.797666995320469,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q031",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 1.9417089933995157,
+   "hnsw_ms": 2.614167024148628,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q032",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 2.049292001174763,
+   "hnsw_ms": 2.947125001810491,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q033",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 1.8661250069271773,
+   "hnsw_ms": 3.3321249939035624,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q034",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 1.731209020363167,
+   "hnsw_ms": 3.0913749942556024,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q035",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 1.9832919933833182,
+   "hnsw_ms": 2.8712080093100667,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q036",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 2.0320420153439045,
+   "hnsw_ms": 3.0355420021805912,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q037",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 1.7925410065799952,
+   "hnsw_ms": 3.4349579946137965,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q038",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.82,
+   "exact_ms": 1.8934579857159406,
+   "hnsw_ms": 2.204749995144084,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q039",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.92,
+   "exact_ms": 1.6551660082768649,
+   "hnsw_ms": 2.458792005199939,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q040",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.88,
+   "exact_ms": 1.6778330027591437,
+   "hnsw_ms": 1.8260419892612845,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q041",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.92,
+   "exact_ms": 1.7934579809661955,
+   "hnsw_ms": 2.481792005710304,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q042",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.84,
+   "exact_ms": 1.8461669969838113,
+   "hnsw_ms": 2.7150420064572245,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q043",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.72,
+   "exact_ms": 1.7090420005843043,
+   "hnsw_ms": 2.1384169813245535,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 2,
+   "query_id": "q044",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.88,
+   "exact_ms": 1.8942499882541597,
+   "hnsw_ms": 2.502416988136247,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q001",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.9695419867057353,
+   "hnsw_ms": 3.654874977655709,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q002",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 1.0031670099124312,
+   "hnsw_ms": 4.351541982032359,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q003",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.9206249960698187,
+   "hnsw_ms": 4.102250008145347,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q004",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8509170147590339,
+   "hnsw_ms": 4.041250009322539,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q005",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.8326249953825027,
+   "hnsw_ms": 4.0640409861225635,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q006",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.9418750123586506,
+   "hnsw_ms": 4.623957996955141,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q007",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8984580053947866,
+   "hnsw_ms": 3.5480829828884453,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q008",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.9618749900255352,
+   "hnsw_ms": 2.6898749929387122,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q009",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.8550419879611582,
+   "hnsw_ms": 3.6595000128727406,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q010",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 0.8391250157728791,
+   "hnsw_ms": 3.3222080091945827,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q011",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.8061669941525906,
+   "hnsw_ms": 3.021375014213845,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q012",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 1.0010420228354633,
+   "hnsw_ms": 3.708542004460469,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q013",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8683750056661665,
+   "hnsw_ms": 3.30420900718309,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q014",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.9927080245688558,
+   "hnsw_ms": 3.611583000747487,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q015",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.8369999995920807,
+   "hnsw_ms": 3.99300002027303,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q016",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8076250087469816,
+   "hnsw_ms": 3.680333000374958,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q017",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.8729589753784239,
+   "hnsw_ms": 3.53804201586172,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q018",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8345000096596777,
+   "hnsw_ms": 3.1004580087028444,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q019",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8070830081123859,
+   "hnsw_ms": 3.4450000093784183,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q020",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.7890000124461949,
+   "hnsw_ms": 3.2364169892389327,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q021",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.7590420136693865,
+   "hnsw_ms": 4.501957999309525,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q022",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.7924579840619117,
+   "hnsw_ms": 4.034208977827802,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q023",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8704159990884364,
+   "hnsw_ms": 4.023375018732622,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q024",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8233340049628168,
+   "hnsw_ms": 4.2892089986708015,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q025",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.832833000458777,
+   "hnsw_ms": 4.760207986691967,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q026",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8236250141635537,
+   "hnsw_ms": 4.5975409739185125,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q027",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8182500023394823,
+   "hnsw_ms": 4.229082987876609,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q028",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8273749845102429,
+   "hnsw_ms": 3.698958025779575,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q029",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8343329827766865,
+   "hnsw_ms": 2.930791990365833,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q030",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8071250049397349,
+   "hnsw_ms": 3.088208002736792,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q031",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.831374985864386,
+   "hnsw_ms": 2.8473749989643693,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q032",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8450419991277158,
+   "hnsw_ms": 3.030334017239511,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q033",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8304170041810721,
+   "hnsw_ms": 3.929541999241337,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q034",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8206670172512531,
+   "hnsw_ms": 3.6939580168109387,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q035",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8323329966515303,
+   "hnsw_ms": 3.809082991210744,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q036",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.7993330073077232,
+   "hnsw_ms": 3.9775829936843365,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q037",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.935332995140925,
+   "hnsw_ms": 4.762458993354812,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q038",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 0.8529159822501242,
+   "hnsw_ms": 2.6664579927455634,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q039",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 0.8247079967986792,
+   "hnsw_ms": 2.4357920046895742,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q040",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 0.8923750137910247,
+   "hnsw_ms": 2.9060420056339353,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q041",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 0.8261250040959567,
+   "hnsw_ms": 3.1177079945337027,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q042",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.8583339804317802,
+   "hnsw_ms": 3.032541018910706,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q043",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 0.8489580068271607,
+   "hnsw_ms": 2.558291977038607,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 3,
+   "query_id": "q044",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 0.8424170082435012,
+   "hnsw_ms": 2.959500008728355,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q001",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.78,
+   "exact_ms": 9.501959022600204,
+   "hnsw_ms": 1.4056249929126352,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q002",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.7,
+   "exact_ms": 9.76845802506432,
+   "hnsw_ms": 1.4517499948851764,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q003",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.56,
+   "exact_ms": 8.653290977235883,
+   "hnsw_ms": 1.3939999917056412,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q004",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.74,
+   "exact_ms": 8.706624998012558,
+   "hnsw_ms": 1.4573750086128712,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q005",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.66,
+   "exact_ms": 8.691666007507592,
+   "hnsw_ms": 1.5272500168066472,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q006",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.84,
+   "exact_ms": 8.570375008275732,
+   "hnsw_ms": 1.445000001695007,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q007",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.74,
+   "exact_ms": 8.510915999067947,
+   "hnsw_ms": 1.56004200107418,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q008",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.84,
+   "exact_ms": 8.519291994161904,
+   "hnsw_ms": 1.3552499876823276,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q009",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.52,
+   "exact_ms": 8.500249998178333,
+   "hnsw_ms": 1.346791977994144,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q010",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.48,
+   "exact_ms": 8.435374998953193,
+   "hnsw_ms": 1.4765409869141877,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q011",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.68,
+   "exact_ms": 8.4186669846531,
+   "hnsw_ms": 1.4704170171171427,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q012",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.68,
+   "exact_ms": 8.623708999948576,
+   "hnsw_ms": 1.4917079824954271,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q013",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.72,
+   "exact_ms": 8.468832995276898,
+   "hnsw_ms": 1.345374999800697,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q014",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.8,
+   "exact_ms": 8.77791698439978,
+   "hnsw_ms": 1.49666698416695,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q015",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.56,
+   "exact_ms": 8.418541983701289,
+   "hnsw_ms": 1.4128329930827022,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q016",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.62,
+   "exact_ms": 8.39137498405762,
+   "hnsw_ms": 1.5004999877419323,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q017",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.6,
+   "exact_ms": 8.481750002829358,
+   "hnsw_ms": 1.5898330020718277,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q018",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.72,
+   "exact_ms": 8.37758302805014,
+   "hnsw_ms": 1.4575830136891454,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q019",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.68,
+   "exact_ms": 8.410374983213842,
+   "hnsw_ms": 1.3514580205082893,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q020",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.64,
+   "exact_ms": 8.42091700178571,
+   "hnsw_ms": 1.4239590091165155,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q021",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.86,
+   "exact_ms": 8.360667008673772,
+   "hnsw_ms": 1.291833003051579,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q022",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.82,
+   "exact_ms": 8.413417002884671,
+   "hnsw_ms": 1.3380410091485828,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q023",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.88,
+   "exact_ms": 8.39641600032337,
+   "hnsw_ms": 1.3582079845946282,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q024",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.82,
+   "exact_ms": 8.32558301044628,
+   "hnsw_ms": 1.3376249989960343,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q025",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 8.260583999799564,
+   "hnsw_ms": 1.2775829818565398,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q026",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.96,
+   "exact_ms": 8.558250003261492,
+   "hnsw_ms": 1.337832974968478,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q027",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.94,
+   "exact_ms": 8.4186669846531,
+   "hnsw_ms": 1.2857079855166376,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q028",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.92,
+   "exact_ms": 8.393583004362881,
+   "hnsw_ms": 1.3217079977039248,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q029",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 8.400124992476776,
+   "hnsw_ms": 1.2003330048173666,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q030",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 8.284459006972611,
+   "hnsw_ms": 1.1796249891631305,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q031",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 8.321791974594817,
+   "hnsw_ms": 1.1736669985111803,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q032",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.98,
+   "exact_ms": 8.581625006627291,
+   "hnsw_ms": 1.1826250120066106,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q033",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 8.356791018741205,
+   "hnsw_ms": 1.152874989202246,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q034",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 8.331832999829203,
+   "hnsw_ms": 1.148832991020754,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q035",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 8.2982910098508,
+   "hnsw_ms": 1.0877919849008322,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q036",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 1.0,
+   "exact_ms": 8.401042025070637,
+   "hnsw_ms": 1.473209005780518,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q037",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.84,
+   "exact_ms": 8.91491601942107,
+   "hnsw_ms": 1.2091249809600413,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q038",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.74,
+   "exact_ms": 8.414207986788824,
+   "hnsw_ms": 1.61870798910968,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q039",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.6,
+   "exact_ms": 8.441457990556955,
+   "hnsw_ms": 1.411292003467679,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q040",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.62,
+   "exact_ms": 8.437125012278557,
+   "hnsw_ms": 1.5313749900087714,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q041",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.76,
+   "exact_ms": 8.406042004935443,
+   "hnsw_ms": 1.449999981559813,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q042",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.64,
+   "exact_ms": 8.286249998491257,
+   "hnsw_ms": 1.3934580201748759,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q043",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.76,
+   "exact_ms": 8.849958016071469,
+   "hnsw_ms": 1.6713330114725977,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  },
+  {
+   "project_id": 4,
+   "query_id": "q044",
+   "exact_count": 50,
+   "hnsw_count": 50,
+   "overlap": 0.62,
+   "exact_ms": 9.186792012769729,
+   "hnsw_ms": 1.6150830197148025,
+   "exact_uses_hnsw": false,
+   "forced_uses_hnsw": true
+  }
+ ]
+}

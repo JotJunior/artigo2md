@@ -62,6 +62,7 @@ Comentários do arquivo em português; avisam que as senhas precisam de 12+ cara
 - `name: artigo2md` (nome de projeto fixo).
 - Serviços `postgres`, `rabbitmq`, `api`; todo `ports` na forma `"127.0.0.1:${ARTIGO2MD_…_PORT:?…}:<porta-container>"`. O `compose.yaml` publica só `5432`, `5672` e `8000` (a 15672 não consta); a publicação do painel está em `stack/compose.management.yaml`, na mesma forma com IP literal `127.0.0.1`.
 - Volumes nomeados `pgdata` (→ `/var/lib/postgresql`) e `rabbitmqdata` (→ `/var/lib/rabbitmq`).
+- `postgres` com `image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:<digest fixado no compose.yaml>` (feature `document-index`, FR-016 da spec); a troca preserva o volume `pgdata`, sem `--apagar-dados`, e a migração `0005_document_index.sql` roda numa única transação [reconciled:updated 2026-12-05 evidence=stack/compose.yaml:21]
 - `rabbitmq` com `hostname: rabbitmq`.
 - `postgres` e `rabbitmq`: `security_opt: ["no-new-privileges:true"]` e nenhum outro endurecimento além dos padrões das imagens oficiais (research D11.11, decisão do operador em block-004); a compatibilidade da opção com as imagens é validada no teste de integração.
 - Proibido em qualquer serviço: `privileged`, `network_mode`, montagem de `/var/run/docker.sock`, `ports` sem `127.0.0.1`.

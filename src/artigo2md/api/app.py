@@ -30,6 +30,8 @@ def create_app(
     consumer: Any | None = None,
     llm_probe: Any | None = None,
     llm_client: Any | None = None,
+    index_broker: Any | None = None,
+    rpc_client: Any | None = None,
     background: bool | None = None,
     background_options: dict[str, Any] | None = None,
 ) -> FastAPI:
@@ -51,10 +53,14 @@ def create_app(
     effective = settings if settings is not None else ApiSettings.from_env()
     services = Services(
         effective, store=store, broker=broker, store_factory=store_factory, consumer=consumer, llm_probe=llm_probe,
-        llm_client=llm_client,
+        llm_client=llm_client, index_broker=index_broker,
+        rpc_client=rpc_client,
     )
     if background is None:
-        background = all(item is None for item in (store, broker, store_factory, consumer, llm_probe, llm_client))
+        background = all(
+            item is None
+            for item in (store, broker, store_factory, consumer, llm_probe, llm_client, index_broker, rpc_client)
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

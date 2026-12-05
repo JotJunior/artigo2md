@@ -70,7 +70,7 @@ ConversionResult(markdown=<com marcadores>, page_map=<dict>, ...)
 `consumer._result` valida o `page_map` (contracts/queue-result-event.md §Validação), e chama
 `session.complete_job(..., page_map=PageMapRecord | None, page_map_status=..., page_map_warnings=...)`, que grava
 `job_results` + `job_page_maps` + evento na mesma transação. A leitura (`get_result`) devolve o estado e o mapa;
-`result_to_json` acrescenta `page_map` (contracts/http-result.md).
+`result_to_json` acrescenta `page_map` (contracts/http-result.md). Depois do COMMIT, o consumidor chama `_auto_index` (feature `document-index`, FR-036): só com carga completa confirmada e `auto_index` ligado, e qualquer falha é engolida sem afetar o resultado gravado (FR-018 da spec) [reconciled:added 2026-12-05 evidence=src/artigo2md/api/consumer.py:326].
 
 ### Mudanças por arquivo
 

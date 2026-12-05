@@ -70,10 +70,43 @@ ERRORS: dict[str, ErrorSpec] = {
     "assistant_not_configured": ErrorSpec(
         503, "O assistente não está configurado nesta API. Suba a stack com o app, que gera o token: sh stack/up.sh"
     ),
+    # Índice de busca (feature document-index, contracts/http-index.md §Erros novos; FR-033).
+    "index_removal_confirmation_required": ErrorSpec(
+        409, "A operação removeria documentos e trechos do índice. Confirme com a contagem informada."
+    ),
+    "index_removal_confirmation_invalid": ErrorSpec(
+        409, "A confirmação não vale mais (usada, vencida ou com contagem diferente). Peça uma nova."
+    ),
+    "index_sample_required": ErrorSpec(409, "Indexe e confira uma amostra antes da carga completa."),
+    "index_full_load_not_confirmed": ErrorSpec(
+        409, "A carga completa ainda não foi confirmada; só os documentos da amostra podem ser indexados."
+    ),
+    "project_archived": ErrorSpec(409, "O projeto está arquivado; desarquive para indexar ou buscar."),
+    "index_test_scope": ErrorSpec(
+        503, "Este banco está marcado como índice de teste e não pode ser usado pelo app."
+    ),
+    "search_unavailable": ErrorSpec(
+        503, "A busca não pôde rodar agora (nem por sentido nem por palavra exata). Tente de novo em instantes."
+    ),
+    "index_queue_unavailable": ErrorSpec(
+        503, "A fila de indexação não está disponível. Suba a stack com: sh stack/up.sh"
+    ),
+    "search_busy": ErrorSpec(503, "Há buscas demais em andamento. Tente de novo em instantes."),  # [PROPOSTA]
     "internal_error": ErrorSpec(500, "Erro interno da API. Tente de novo; se persistir, consulte o log."),
 }
 
 ASSISTANT_ERROR_CODES = frozenset({"app_token_invalid", "assistant_not_configured", "credential_invalid"})
+# Códigos do índice de busca: a tabela do contrato deles é docs/specs/document-index/contracts/http-index.md.
+INDEX_ERROR_CODES = frozenset({
+    "index_removal_confirmation_required", "index_removal_confirmation_invalid", "index_sample_required",
+    "index_full_load_not_confirmed", "project_archived", "index_test_scope", "search_unavailable",
+    "index_queue_unavailable", "search_busy",
+})
+# Texto do contrato para a recusa de remoção: o padrão da tabela não traz as contagens; a rota (fase 10) monta a
+# mensagem com `INDEX_REMOVAL_REQUIRED_TEMPLATE.format(documents=..., chunks=...)` (inteiros, nunca texto do cliente).
+INDEX_REMOVAL_REQUIRED_TEMPLATE = (
+    "A operação removeria {documents} documentos e {chunks} trechos do índice. Confirme com a contagem informada."
+)
 
 # Fora da tabela do contrato: método HTTP não permitido numa rota existente (resposta padrão do Starlette).
 METHOD_NOT_ALLOWED = "method_not_allowed"
@@ -87,13 +120,18 @@ STATE_VALIDATION_MESSAGES = frozenset({"O projeto já está arquivado.", "O proj
 class ApiError(Exception):
     """Erro de API com código da tabela. `message` opcional substitui o padrão (sempre em português)."""
 
-    def __init__(self, code: str, message: str | None = None):
+    def __init__(self, code: str, message: str | None = None, extra: dict[str, Any] | None = None):
         if code not in ERRORS:
             raise ValueError(f"Código de erro desconhecido: {code}")
         super().__init__(code)
         self.code = code
         self.status = ERRORS[code].status
         self.message = _clip(message) if message else ERRORS[code].message
+        # Campos de topo ao lado de `error` (hoje só `confirmation` da trava de remoção); nunca texto do cliente.
+        self.extra = extra
+
+    def __repr__(self) -> str:  # o `extra` pode levar o token de confirmação: nunca vai a log nem a traceback
+        return f"ApiError(code={self.code!r})"
 
 
 def _clip(message: str) -> str:
@@ -106,8 +144,11 @@ def error_body(code: str, message: str | None = None) -> dict[str, Any]:
     return {"error": {"code": code, "message": _clip(message) if message else spec.message}}
 
 
-def error_response(code: str, message: str | None = None) -> JSONResponse:
-    return JSONResponse(error_body(code, message), status_code=ERRORS[code].status)
+def error_response(code: str, message: str | None = None, extra: dict[str, Any] | None = None) -> JSONResponse:
+    body = error_body(code, message)
+    if extra:
+        body = {**body, **extra}
+    return JSONResponse(body, status_code=ERRORS[code].status)
 
 
 # ── tradução das exceções do store ──────────────────────────────────────────────
@@ -119,6 +160,8 @@ def translate_store_error(exc: BaseException) -> ApiError | None:
         return ApiError("active_job_exists", str(exc))
     if isinstance(exc, store_errors.InvalidJobTransitionError):
         return ApiError("invalid_transition", str(exc))
+    if isinstance(exc, store_errors.IndexScopeError):
+        return ApiError("database_unavailable")  # marca do índice ausente/ilegível: falha fechada, sem texto do store
     if isinstance(exc, store_errors.StoreNotFoundError):
         return ApiError("not_found", str(exc))
     if isinstance(exc, store_errors.StoreValidationError):
@@ -183,7 +226,7 @@ def validation_message(errors: list[dict[str, Any]]) -> str:
 # ── handlers ────────────────────────────────────────────────────────────────────
 async def _api_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ApiError)
-    return error_response(exc.code, exc.message)
+    return error_response(exc.code, exc.message, exc.extra)
 
 
 async def _store_error_handler(_: Request, exc: Exception) -> JSONResponse:

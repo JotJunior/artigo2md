@@ -19,15 +19,22 @@ import json
 import math
 import unicodedata
 from collections.abc import AsyncIterator, Sequence
+from datetime import datetime, timedelta
 from typing import Any
 
 import asyncpg
 
 from .config import DbSettings
 from .errors import (
+    ActiveIndexRunExistsError,
     ActiveJobExistsError,
     DatabaseUnavailableError,
     DocumentNotFoundError,
+    IndexRunIncompleteError,
+    IndexRunNotFoundError,
+    IndexScopeError,
+    IndexScopeRefusedError,
+    InvalidIndexRunTransitionError,
     InvalidJobTransitionError,
     JobNotFoundError,
     ProjectNameTakenError,
@@ -41,37 +48,82 @@ from .models import (
     ASSISTANT_PROVIDERS,
     DEFAULT_ASSISTANT_PROVIDER,
     DEFAULT_REMOTE_MODEL,
+    EMBEDDING_DIMENSION,
     EVENT_TYPES,
+    INDEX_DOCUMENT_STATES,
+    INDEX_ORIGINS,
+    INDEX_REMOVAL_OPERATIONS,
+    INDEX_REQUEST_KINDS,
+    INDEX_SCOPES,
+    REMOVAL_OPERATIONS,
     NOT_PROCESSED,
     REQUESTED_ENGINES,
     SOURCE_KINDS,
     SOURCE_MODES,
+    AbsentSync,
     ArchiveOutcome,
     AssistantSettings,
     Attempt,
+    ChunkInput,
     Document,
     DocumentStatus,
+    EmbeddingModel,
     HistoryEvent,
+    IndexChunk,
+    IndexClearOutcome,
+    IndexDocument,
+    IndexDocumentState,
+    IndexRemoval,
+    IndexRemovalConfirmation,
+    IndexRemovalOutcome,
+    IndexRemovalScope,
+    IndexRequest,
+    IndexRequestMeasures,
+    IndexRequestProgress,
+    IndexSampleFact,
+    IndexRun,
+    IndexScope,
+    IndexSettings,
+    IndexStatus,
+    IndexSwap,
     Job,
     PAGE_MAP_STATUSES,
     PageMapEntryRecord,
     PageMapRecord,
     NoticeAcceptance,
     Project,
+    ProjectDeletionAudit,
     QualityRecord,
     Result,
     ResultSummary,
     Source,
+    TextHit,
+    VectorHit,
+    VectorWriteOutcome,
+    is_test_database_name,
 )
 
 # Aviso do mapa que o banco recusou (a gravação do mapa degrada; o resultado do job é mantido — FR-013).
+INDEX_SCOPE_UNREADABLE = (
+    "Recusado: a marca do índice (real ou de teste) está ausente ou ilegível; nada foi alterado."
+)
+INDEX_SCOPE_NOT_TEST = "Recusado: este banco não está marcado como índice de teste; nada foi apagado."
+INDEX_SCOPE_NAME_NOT_TEST = "Recusado: o nome deste banco não é o de um banco de teste; nada foi alterado."
+
 PAGE_MAP_STORE_FAILED_WARNING = "O mapa de páginas não pôde ser gravado no banco; o resultado foi mantido sem ele."
 
 MAX_EVENTS_PAGE = 500
 MAX_UNPUBLISHED_PAGE = 100_000
 
+# Índice de busca (feature document-index): candidatos por parte da busca (research.md Decision 8, FR-018), tamanho
+# máximo do texto da consulta (contracts/http-index.md §Busca) e página da listagem de documentos do índice.
+INDEX_CANDIDATES = 50
+MAX_INDEX_QUERY_CHARS = 1000
+MAX_INDEX_DOCUMENTS_PAGE = 500
+
 _NAME_INDEX = "projects_active_name_key"
 _ACTIVE_JOB_INDEX = "jobs_one_active_per_document"
+_ACTIVE_INDEX_RUN_INDEX = "index_runs_one_active_per_document"
 
 # Transições de job (FR-010): estado novo -> (estados de origem aceitos, fragmento SET fixo).
 # Os fragmentos são constantes do código; nenhum valor do usuário entra neles.
@@ -142,6 +194,8 @@ def _translate(
                 return ProjectNameTakenError("Já existe um projeto ativo com esse nome.")
             if constraint == _ACTIVE_JOB_INDEX:
                 return ActiveJobExistsError("O documento já tem um job pendente ou em andamento.")
+            if constraint == _ACTIVE_INDEX_RUN_INDEX:
+                return ActiveIndexRunExistsError("O documento já tem uma indexação pendente ou em andamento.")
             return StoreDatabaseError("O banco recusou a gravação por duplicidade.")
         if isinstance(exc, asyncpg.ForeignKeyViolationError):
             return fk_error or StoreValidationError(
@@ -294,6 +348,193 @@ def _row_to_notice_acceptance(row: Any) -> NoticeAcceptance:
     return NoticeAcceptance(
         id=row["id"], notice_version=row["notice_version"], accepted_at=row["accepted_at"],
     )
+
+
+def _row_to_embedding_model(row: Any) -> EmbeddingModel:
+    return EmbeddingModel(
+        id=row["id"], name=row["name"], revision=row["revision"], dimension=row["dimension"],
+        created_at=row["created_at"],
+    )
+
+
+def _row_to_index_request(row: Any) -> IndexRequest:
+    return IndexRequest(
+        id=row["id"], project_id=row["project_id"], kind=row["kind"], document_count=row["document_count"],
+        created_at=row["created_at"], finished_at=row["finished_at"],
+    )
+
+
+def _row_to_index_settings(row: Any) -> IndexSettings:
+    return IndexSettings(
+        project_id=row["project_id"], auto_index=row["auto_index"], sample_request_id=row["sample_request_id"],
+        full_load_confirmed_at=row["full_load_confirmed_at"], updated_at=row["updated_at"],
+    )
+
+
+def _row_to_index_run(row: Any) -> IndexRun:
+    return IndexRun(
+        id=row["id"], project_id=row["project_id"], document_id=row["document_id"], request_id=row["request_id"],
+        job_id=row["job_id"], embedding_model_id=row["embedding_model_id"], status=row["status"],
+        batch_count=row["batch_count"], chunk_count=row["chunk_count"], attempts=row["attempts"],
+        error_code=row["error_code"], error_message=row["error_message"], requested_at=row["requested_at"],
+        started_at=row["started_at"], finished_at=row["finished_at"], run_nonce=row["run_nonce"],
+    )
+
+
+def _row_to_index_chunk(row: Any) -> IndexChunk:
+    return IndexChunk(
+        id=row["id"], run_id=row["run_id"], project_id=row["project_id"], document_id=row["document_id"],
+        embedding_model_id=row["embedding_model_id"], ordinal=row["ordinal"], page_kind=row["page_kind"],
+        page_start=row["page_start"], page_end=row["page_end"], char_start=row["char_start"],
+        char_end=row["char_end"], text=row["text"],
+    )
+
+
+def _row_to_removal_confirmation(row: Any) -> IndexRemovalConfirmation:
+    return IndexRemovalConfirmation(
+        id=row["id"], project_id=row["project_id"], operation=row["operation"],
+        documents_count=row["documents_count"], chunks_count=row["chunks_count"], created_at=row["created_at"],
+        expires_at=row["expires_at"], used_at=row["used_at"], token_sha256=bytes(row["token_sha256"]),
+    )
+
+
+def _row_to_index_removal(row: Any) -> IndexRemoval:
+    return IndexRemoval(
+        id=row["id"], project_id=row["project_id"], operation=row["operation"],
+        documents_count=row["documents_count"], chunks_count=row["chunks_count"], origin=row["origin"],
+        removed_at=row["removed_at"],
+    )
+
+
+def _row_to_deletion_audit(row: Any) -> ProjectDeletionAudit:
+    return ProjectDeletionAudit(
+        id=row["id"], project_id=row["project_id"], documents_count=row["documents_count"],
+        chunks_count=row["chunks_count"], origin=row["origin"], removed_at=row["removed_at"],
+    )
+
+
+# Mensagens fixas do histórico da trava (FR-030): só a operação e contagens inteiras; nunca nome, caminho, texto de
+# trecho nem token (FR-040).
+REMOVAL_LABELS = {
+    "delete_index": "apagar o índice do projeto",
+    "rebuild_index": "reindexar todo o índice do projeto",
+    "delete_project": "excluir o projeto com índice",
+    "delete_documents": "remover documentos do índice",
+    "document_reprocess": "reprocessar um documento",
+}
+
+
+def _removal_args(operation: Any, documents: Any, chunks: Any, *, reprocess: bool = False) -> tuple[str, int, int]:
+    allowed = INDEX_REMOVAL_OPERATIONS if reprocess else REMOVAL_OPERATIONS
+    return _choice(operation, allowed, "operation"), _count(documents, "documents"), _count(chunks, "chunks")
+
+
+def _row_count(tag: str) -> int:
+    return int(tag.rsplit(" ", 1)[-1])
+
+
+def _row_to_index_document(row: Any) -> IndexDocument:
+    return IndexDocument(
+        document_id=row["document_id"], project_id=row["project_id"], active_run_id=row["active_run_id"],
+        absent_at=row["absent_at"], updated_at=row["updated_at"],
+    )
+
+
+def _row_to_index_document_state(row: Any) -> IndexDocumentState:
+    return IndexDocumentState(
+        document_id=row["document_id"], project_id=row["project_id"], state=row["state"], reason=row["reason"],
+        active_run_id=row["active_run_id"], searchable_chunks=row["searchable_chunks"],
+        last_run_id=row["last_run_id"], last_run_status=row["last_run_status"],
+        last_error_code=row["last_error_code"], last_error_message=row["last_error_message"],
+        last_finished_at=row["last_finished_at"], last_attempts=row["last_attempts"],
+        path=row["path"], active_job_id=row["active_job_id"], stale_active=bool(row["stale_active"]),
+    )
+
+
+def _count(value: Any, label: str, *, minimum: int = 0) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value < 2**31:
+        raise StoreValidationError(f"O campo {label} precisa ser um inteiro maior ou igual a {minimum}.")
+    return value
+
+
+def vector_text(values: Any, label: str) -> str:
+    """Vetor como texto `[x,y,...]` para o cast `::vector` (dec-028; sem o pacote Python `pgvector`).
+
+    Recusa o que não for sequência de `EMBEDDING_DIMENSION` números finitos (NaN, infinito e booleanos incluídos).
+    """
+    if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
+        raise StoreValidationError(f"O vetor {label} precisa ser uma sequência de números.")
+    if len(values) != EMBEDDING_DIMENSION:
+        raise StoreValidationError(f"O vetor {label} precisa ter {EMBEDDING_DIMENSION} dimensões.")
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise StoreValidationError(f"O vetor {label} só aceita números finitos.")
+    return "[" + ",".join(repr(float(value)) for value in values) + "]"
+
+
+def index_status_from_states(project_id: int, states: Sequence[IndexDocumentState]) -> IndexStatus:
+    """Soma as categorias já calculadas do estado gravado (compartilhada com o `FakeStore`, FR-020, FR-021)."""
+
+    def count(name: str) -> int:
+        return sum(1 for item in states if item.state == name)
+
+    def reason(name: str) -> int:
+        return sum(1 for item in states if item.state == "not_eligible" and item.reason == name)
+
+    indexed, failed, pending = count("indexed"), count("failed"), count("pending")
+    in_progress, outdated = count("in_progress"), count("outdated")
+    eligible = indexed + failed + pending + in_progress + outdated
+    not_eligible, absent = count("not_eligible"), count("absent")
+    return IndexStatus(
+        project_id=project_id, total=eligible + not_eligible + absent, eligible=eligible, indexed=indexed,
+        failed=failed, pending=pending, in_progress=in_progress, outdated=outdated,
+        not_eligible=not_eligible, absent=absent,
+        not_eligible_no_result=reason("no_result"), not_eligible_no_page_map=reason("no_page_map"),
+        not_eligible_page_map_unavailable=reason("page_map_unavailable"),
+        searchable_chunks=sum(item.searchable_chunks for item in states),
+    )
+
+
+def _index_query(query: Any) -> str:
+    """Texto da busca: 1 a `MAX_INDEX_QUERY_CHARS` caracteres depois de tirar os espaços das pontas (FR-018)."""
+    clean = _text(query, "query").strip()
+    if not 1 <= len(clean) <= MAX_INDEX_QUERY_CHARS:
+        raise StoreValidationError(
+            f"A consulta precisa ter entre 1 e {MAX_INDEX_QUERY_CHARS} caracteres."
+        )
+    return clean
+
+
+MAX_SEARCH_DOCUMENT_IDS = 100  # teto do filtro `document_ids` da busca (contracts/http-index.md §POST search)
+MAX_SEARCH_STATEMENT_TIMEOUT_MS = 60_000
+
+
+def _search_document_ids(document_ids: Any) -> list[int] | None:
+    """Filtro de documentos da busca: `None` = sem filtro; senão 1 a 100 inteiros positivos (sem repetição)."""
+    if document_ids is None:
+        return None
+    if isinstance(document_ids, (str, bytes)) or not isinstance(document_ids, Sequence):
+        raise StoreValidationError("O filtro de documentos precisa ser uma lista de identificadores.")
+    ids = [_id(item, "document_id") for item in document_ids]
+    if not 1 <= len(ids) <= MAX_SEARCH_DOCUMENT_IDS:
+        raise StoreValidationError(f"O filtro de documentos aceita de 1 a {MAX_SEARCH_DOCUMENT_IDS} identificadores.")
+    return sorted(set(ids))
+
+
+def _statement_timeout(value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_SEARCH_STATEMENT_TIMEOUT_MS:
+        raise StoreValidationError(
+            f"O prazo da consulta precisa estar entre 1 e {MAX_SEARCH_STATEMENT_TIMEOUT_MS} milissegundos."
+        )
+    return value
+
+
+def _candidate_limit(limit: Any) -> int:
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= INDEX_CANDIDATES:
+        raise StoreValidationError(f"O limite de candidatos precisa estar entre 1 e {INDEX_CANDIDATES}.")
+    return limit
 
 
 def _version(value: Any) -> int:
@@ -813,6 +1054,29 @@ class StoreSession:
             return None
         return _row_to_result(row, _row_to_page_map(row))
 
+    async def get_document_result(self, document_id: int) -> Result | None:
+        """Resultado VIGENTE do documento (o do job `succeeded` mais recente, com o mapa de páginas), ou `None` se o
+        documento ainda não tem resultado; `DocumentNotFoundError` = documento inexistente. Mesma regra de
+        `last_result` em `list_documents`, mas de um só documento (a indexação consulta um por vez)."""
+        document_id = _id(document_id, "document_id")
+        row = await self._db.fetchrow(
+            "SELECT r.job_id, r.markdown_path, r.engine, r.score, r.accepted, "
+            "r.tables_found, r.tables_expected, r.chars_per_page, r.issues, r.created_at, "
+            "r.page_map_status, r.page_map_warnings, "
+            "pm.format_version AS pm_format_version, pm.page_count AS pm_page_count, pm.entries AS pm_entries, "
+            "pm.unlocated_pages AS pm_unlocated_pages "
+            "FROM jobs j JOIN job_results r ON r.job_id = j.id "
+            "LEFT JOIN job_page_maps pm ON pm.job_id = r.job_id "
+            "WHERE j.document_id = $1 AND j.status = 'succeeded' "
+            "ORDER BY j.requested_at DESC, j.id DESC LIMIT 1",
+            document_id,
+        )
+        if row is not None:
+            return _row_to_result(row, _row_to_page_map(row))
+        if await self._db.fetchval("SELECT 1 FROM documents WHERE id = $1", document_id) is None:
+            raise DocumentNotFoundError("Documento não encontrado.")
+        return None
+
     async def list_attempts(self, job_id: int) -> list[Attempt]:
         """Tentativas em ordem de `position`; lista vazia = job sem tentativas."""
         job_id = _id(job_id, "job_id")
@@ -924,6 +1188,958 @@ class StoreSession:
             )
         return _row_to_notice_acceptance(row)
 
+    # -- Índice de busca (migração 0005, feature document-index) --
+    #
+    # Regras (data-model.md, dec-050, dec-051): toda consulta é parametrizada; vetor como texto com cast `::vector`;
+    # a busca só lê trechos da run apontada por `index_documents.active_run_id`; a troca do ponteiro e a remoção dos
+    # trechos da run anterior acontecem na MESMA transação (FR-009); nenhum texto de trecho entra em erro (FR-040).
+
+    # -- Marca do índice: real ou de teste (FR-033, data-model.md §IndexScope) --
+    #
+    # Duas checagens independentes protegem o índice real: a marca gravada NO banco (`index_scope`) e o nome do banco
+    # (`current_database()`, perguntado ao servidor, nunca lido da configuração). Falha fechada: marca ausente,
+    # ilegível ou ambígua recusa. Nenhuma mensagem cita o nome do banco.
+
+    async def _read_index_scope(self, *, lock: bool = False) -> IndexScope:
+        try:
+            if lock:
+                rows = await self._db.fetch("SELECT scope, marked_at FROM index_scope FOR SHARE")
+            else:
+                rows = await self._db.fetch("SELECT scope, marked_at FROM index_scope")
+        except (StoreDatabaseError, DatabaseUnavailableError):
+            raise
+        except StoreError:
+            raise IndexScopeError(INDEX_SCOPE_UNREADABLE) from None
+        if len(rows) != 1 or rows[0]["scope"] not in INDEX_SCOPES:
+            raise IndexScopeError(INDEX_SCOPE_UNREADABLE)
+        return IndexScope(scope=rows[0]["scope"], marked_at=rows[0]["marked_at"])
+
+    async def _current_database_name(self) -> str:
+        name = await self._db.fetchval("SELECT current_database()")
+        if not isinstance(name, str) or name == "":
+            raise IndexScopeError(INDEX_SCOPE_UNREADABLE)
+        return name
+
+    async def get_index_scope(self) -> IndexScope:
+        """Marca do banco (`real` ou `test`); ausente, ilegível ou ambígua é `IndexScopeError` (falha fechada)."""
+        return await self._read_index_scope()
+
+    async def mark_index_scope_test(self) -> IndexScope:
+        """Preparo do banco de teste: grava `scope = 'test'` SÓ depois de conferir o prefixo `artigo2md_test_` do nome
+        do banco (perguntado ao servidor). Nome fora do prefixo: recusa e nada é marcado."""
+        if not is_test_database_name(await self._current_database_name()):
+            raise IndexScopeRefusedError(INDEX_SCOPE_NAME_NOT_TEST)
+        row = await self._db.fetchrow(
+            "UPDATE index_scope SET scope = 'test', marked_at = now() WHERE singleton RETURNING scope, marked_at"
+        )
+        if row is None:  # marca ausente: não se cria uma, o preparo recusa
+            raise IndexScopeError(INDEX_SCOPE_UNREADABLE)
+        return IndexScope(scope=row["scope"], marked_at=row["marked_at"])
+
+    async def clear_test_index(self) -> IndexClearOutcome:
+        """Limpeza do índice usada nos testes. Só age quando `scope = 'test'` E o nome do banco começa por
+        `artigo2md_test_` (duas checagens independentes, feitas ANTES de qualquer DELETE); caso contrário recusa
+        com `IndexScopeRefusedError` e nada é apagado. Apaga só o índice (projetos e documentos ficam)."""
+        scope = await self._read_index_scope(lock=True)  # trava a linha da marca até o fim da transação
+        name_ok = is_test_database_name(await self._current_database_name())
+        if scope.scope != "test":
+            raise IndexScopeRefusedError(INDEX_SCOPE_NOT_TEST)
+        if not name_ok:
+            raise IndexScopeRefusedError(INDEX_SCOPE_NAME_NOT_TEST.replace("alterado", "apagado"))
+        # Ordem das chaves estrangeiras; cada comando é constante (nenhum valor externo entra no SQL).
+        deleted = [
+            await self._db.execute("DELETE FROM project_index_settings"),
+            await self._db.execute("DELETE FROM index_documents"),
+            await self._db.execute("DELETE FROM chunks"),
+            await self._db.execute("DELETE FROM index_runs"),
+            await self._db.execute("DELETE FROM index_removal_confirmations"),
+            await self._db.execute("DELETE FROM index_removals"),
+            await self._db.execute("DELETE FROM index_requests"),
+        ]
+        counts = [int(tag.rsplit(" ", 1)[-1]) for tag in deleted]
+        return IndexClearOutcome(
+            chunks=counts[2], runs=counts[3], documents=counts[1], requests=counts[6],
+        )
+
+    async def register_embedding_model(
+        self, name: str, revision: str, dimension: int = EMBEDDING_DIMENSION
+    ) -> EmbeddingModel:
+        """Registra o modelo (idempotente por `(name, revision)`); só a dimensão fixa da coluna é aceita."""
+        clean_name = _text(name, "name").strip()
+        clean_revision = _text(revision, "revision").strip()
+        if isinstance(dimension, bool) or dimension != EMBEDDING_DIMENSION:
+            raise StoreValidationError(
+                f"A dimensão do modelo precisa ser {EMBEDDING_DIMENSION}; outra dimensão exige migração nova."
+            )
+        row = await self._db.fetchrow(
+            "INSERT INTO embedding_models (name, revision, dimension) VALUES ($1, $2, $3) "
+            "ON CONFLICT (name, revision) DO NOTHING RETURNING *",
+            clean_name, clean_revision, dimension,
+        )
+        if row is None:
+            row = await self._db.fetchrow(
+                "SELECT * FROM embedding_models WHERE name = $1 AND revision = $2", clean_name, clean_revision
+            )
+        return _row_to_embedding_model(row)
+
+    async def create_index_request(self, project_id: int, kind: str, document_count: int) -> IndexRequest:
+        """Abre um pedido de indexar (`finished_at` nulo = em curso); projeto inexistente é `ProjectNotFoundError`."""
+        project_id = _id(project_id, "project_id")
+        _choice(kind, INDEX_REQUEST_KINDS, "kind")
+        count = _count(document_count, "document_count")
+        row = await self._db.fetchrow(
+            "INSERT INTO index_requests (project_id, kind, document_count) VALUES ($1, $2, $3) RETURNING *",
+            project_id, kind, count,
+            fk_error=ProjectNotFoundError("Projeto não encontrado."),
+        )
+        return _row_to_index_request(row)
+
+    async def open_index_run(
+        self, request_id: int, document_id: int, job_id: int, embedding_model_id: int, run_nonce: str,
+        chunk_count: int = 0, batch_count: int = 0,
+    ) -> IndexRun:
+        """Abre a run `pending` do documento para o resultado `job_id`; uma run aberta por documento (FR-010).
+
+        `chunk_count` e `batch_count` são os totais previstos, conhecidos antes de abrir (o fatiamento é lógica
+        pura sobre o Markdown e o mapa de páginas). O job precisa ser um resultado `succeeded` do documento.
+        """
+        request_id = _id(request_id, "request_id")
+        document_id = _id(document_id, "document_id")
+        job_id = _id(job_id, "job_id")
+        embedding_model_id = _id(embedding_model_id, "embedding_model_id")
+        nonce = _text(run_nonce, "run_nonce")
+        chunks = _count(chunk_count, "chunk_count")
+        batches = _count(batch_count, "batch_count")
+        document = await self._db.fetchrow("SELECT id, project_id FROM documents WHERE id = $1", document_id)
+        if document is None:
+            raise DocumentNotFoundError("Documento não encontrado.")
+        project_id = document["project_id"]
+        if await self._db.fetchval(
+            "SELECT 1 FROM index_requests WHERE id = $1 AND project_id = $2", request_id, project_id
+        ) is None:
+            raise StoreValidationError("O pedido de indexação não existe ou não pertence a este projeto.")
+        if await self._db.fetchval(
+            "SELECT 1 FROM jobs j JOIN job_results r ON r.job_id = j.id "
+            "WHERE j.id = $1 AND j.document_id = $2 AND j.status = 'succeeded'",
+            job_id, document_id,
+        ) is None:
+            raise StoreValidationError("O job informado não é um resultado concluído deste documento.")
+        if await self._db.fetchval("SELECT 1 FROM embedding_models WHERE id = $1", embedding_model_id) is None:
+            raise StoreValidationError("O modelo de embeddings informado não está registrado.")
+        row = await self._db.fetchrow(
+            "INSERT INTO index_runs (project_id, document_id, request_id, job_id, embedding_model_id, run_nonce, "
+            "chunk_count, batch_count) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
+            "ON CONFLICT (document_id) WHERE status IN ('pending', 'running') DO NOTHING RETURNING *",
+            project_id, document_id, request_id, job_id, embedding_model_id, nonce, chunks, batches,
+        )
+        if row is None:
+            raise ActiveIndexRunExistsError("O documento já tem uma indexação pendente ou em andamento.")
+        return _row_to_index_run(row)
+
+    async def get_index_run(self, run_id: int) -> IndexRun:
+        row = await self._db.fetchrow("SELECT * FROM index_runs WHERE id = $1", _id(run_id, "run_id"))
+        if row is None:
+            raise IndexRunNotFoundError("Execução de indexação não encontrada.")
+        return _row_to_index_run(row)
+
+    async def get_open_index_run(self, document_id: int) -> IndexRun | None:
+        """Run `pending|running` do documento (no máximo uma, FR-010), ou `None`; `DocumentNotFoundError` se o
+        documento não existe."""
+        document_id = _id(document_id, "document_id")
+        row = await self._db.fetchrow(
+            "SELECT * FROM index_runs WHERE document_id = $1 AND status IN ('pending', 'running')", document_id
+        )
+        if row is not None:
+            return _row_to_index_run(row)
+        if await self._db.fetchval("SELECT 1 FROM documents WHERE id = $1", document_id) is None:
+            raise DocumentNotFoundError("Documento não encontrado.")
+        return None
+
+    async def list_open_index_runs(self, project_id: int | None = None) -> list[IndexRun]:
+        """Runs `pending|running` por `id`: de todos os projetos (o prazo de lotes varre estas) ou, com `project_id`,
+        só as do projeto (o arquivamento as cancela, FR-035)."""
+        only = None if project_id is None else _id(project_id, "project_id")
+        rows = await self._db.fetch(
+            "SELECT * FROM index_runs WHERE status IN ('pending', 'running') "
+            "AND ($1::bigint IS NULL OR project_id = $1) ORDER BY id",
+            only,
+        )
+        return [_row_to_index_run(row) for row in rows]
+
+    async def _index_run_for_write(self, run_id: int) -> Any:
+        """Trava a run com `FOR SHARE` (gravações de lotes concorrentes não se bloqueiam; a conclusão, que usa
+        `FOR UPDATE`, espera por elas) e exige estado `pending|running`."""
+        row = await self._db.fetchrow("SELECT * FROM index_runs WHERE id = $1 FOR SHARE", run_id)
+        if row is None:
+            raise IndexRunNotFoundError("Execução de indexação não encontrada.")
+        if row["status"] not in ("pending", "running"):
+            raise InvalidIndexRunTransitionError(
+                f"A execução de indexação está '{row['status']}' e não aceita novas gravações."
+            )
+        return row
+
+    async def add_index_chunks(self, run_id: int, chunks: Sequence[ChunkInput]) -> int:
+        """Grava trechos SEM vetor; devolve quantos entraram. Repetir um `ordinal` da run é no-op (FR-009)."""
+        run_id = _id(run_id, "run_id")
+        if isinstance(chunks, (str, bytes)) or not isinstance(chunks, Sequence) or len(chunks) == 0:
+            raise StoreValidationError("Informe ao menos um trecho para gravar.")
+        if not all(isinstance(chunk, ChunkInput) for chunk in chunks):
+            raise StoreValidationError("Os trechos precisam ser ChunkInput.")
+        run = await self._index_run_for_write(run_id)
+        if any(chunk.ordinal >= run["chunk_count"] for chunk in chunks):
+            raise StoreValidationError("O ordinal de um trecho excede o total previsto da execução.")
+        rows = await self._db.fetch(
+            "INSERT INTO chunks (run_id, project_id, document_id, embedding_model_id, ordinal, page_kind, "
+            "page_start, page_end, char_start, char_end, text, search_text) "
+            "SELECT $1, $2, $3, $4, t.ordinal, t.page_kind, t.page_start, t.page_end, t.char_start, t.char_end, "
+            "t.text, t.search_text "
+            "FROM unnest($5::int[], $6::text[], $7::int[], $8::int[], $9::int[], $10::int[], $11::text[], $12::text[]) "
+            "AS t(ordinal, page_kind, page_start, page_end, char_start, char_end, text, search_text) "
+            "ON CONFLICT (run_id, ordinal) DO NOTHING RETURNING id",
+            run_id, run["project_id"], run["document_id"], run["embedding_model_id"],
+            [c.ordinal for c in chunks], [c.page_kind for c in chunks], [c.page_start for c in chunks],
+            [c.page_end for c in chunks], [c.char_start for c in chunks], [c.char_end for c in chunks],
+            [c.text for c in chunks], [c.search_text for c in chunks],
+        )
+        return len(rows)
+
+    async def write_index_vectors(
+        self, run_id: int, vectors: Sequence[tuple[int, Sequence[float]]]
+    ) -> VectorWriteOutcome:
+        """Grava vetores por lote: `UPDATE ... WHERE run_id AND ordinal`; vetor já gravado é no-op (FR-009).
+
+        Ordinal repetido no lote é recusado. O primeiro vetor gravado de um trecho vale; reentrega não o troca.
+        """
+        run_id = _id(run_id, "run_id")
+        if isinstance(vectors, (str, bytes)) or not isinstance(vectors, Sequence) or len(vectors) == 0:
+            raise StoreValidationError("Informe ao menos um vetor para gravar.")
+        ordinals: list[int] = []
+        texts: list[str] = []
+        for item in vectors:
+            if not isinstance(item, tuple) or len(item) != 2:
+                raise StoreValidationError("Cada vetor precisa ser um par (ordinal, valores).")
+            ordinals.append(_count(item[0], "ordinal"))
+            texts.append(vector_text(item[1], "do trecho"))
+        if len(set(ordinals)) != len(ordinals):
+            raise StoreValidationError("O lote tem ordinais repetidos.")
+        await self._index_run_for_write(run_id)
+        row = await self._db.fetchrow(
+            "WITH incoming AS ("
+            "SELECT t.ordinal, t.embedding FROM unnest($2::int[], $3::text[]) AS t(ordinal, embedding)"
+            "), updated AS ("
+            "UPDATE chunks c SET embedding = i.embedding::vector FROM incoming i "
+            "WHERE c.run_id = $1 AND c.ordinal = i.ordinal AND c.embedding IS NULL RETURNING c.ordinal"
+            ") SELECT (SELECT count(*) FROM updated) AS written, "
+            "(SELECT count(*) FROM incoming i WHERE NOT EXISTS "
+            "(SELECT 1 FROM chunks c WHERE c.run_id = $1 AND c.ordinal = i.ordinal)) AS unknown",
+            run_id, ordinals, texts,
+        )
+        written, unknown = int(row["written"]), int(row["unknown"])
+        return VectorWriteOutcome(
+            written=written, already_present=len(ordinals) - written - unknown, unknown=unknown
+        )
+
+    async def _index_run_refusal(self, run_id: int, new_status: str) -> StoreError:
+        current = await self._db.fetchval("SELECT status FROM index_runs WHERE id = $1", run_id)
+        if current is None:
+            return IndexRunNotFoundError("Execução de indexação não encontrada.")
+        return InvalidIndexRunTransitionError(
+            f"Transição de estado recusada: a execução está '{current}' e não pode passar para '{new_status}'."
+        )
+
+    async def start_index_run(self, run_id: int) -> IndexRun:
+        """`pending -> running` (a run começou a receber lotes)."""
+        run_id = _id(run_id, "run_id")
+        row = await self._db.fetchrow(
+            "UPDATE index_runs SET status = 'running', started_at = now() "
+            "WHERE id = $1 AND status = 'pending' RETURNING *",
+            run_id,
+        )
+        if row is None:
+            raise await self._index_run_refusal(run_id, "running")
+        return _row_to_index_run(row)
+
+    async def fail_index_run(self, run_id: int, error_code: str, error_message: str) -> IndexRun:
+        """`pending|running -> failed` com o código estável e o motivo em português (FR-022); descarta os trechos
+        parciais da run (o ponteiro do documento não é tocado: o que já estava indexado segue pesquisável)."""
+        run_id = _id(run_id, "run_id")
+        code = _text(error_code, "error_code").strip()
+        message = _text(error_message, "error_message")
+        row = await self._db.fetchrow(
+            "UPDATE index_runs SET status = 'failed', finished_at = now(), error_code = $2, error_message = $3 "
+            "WHERE id = $1 AND status IN ('pending', 'running') RETURNING *",
+            run_id, code, message,
+        )
+        if row is None:
+            raise await self._index_run_refusal(run_id, "failed")
+        await self._db.execute("DELETE FROM chunks WHERE run_id = $1", run_id)
+        await self._close_request_if_done(row["request_id"])
+        return _row_to_index_run(row)
+
+    async def cancel_index_run(self, run_id: int) -> IndexRun:
+        """`pending|running -> cancelled` (projeto arquivado, documento excluído, nova run sob a trava)."""
+        run_id = _id(run_id, "run_id")
+        row = await self._db.fetchrow(
+            "UPDATE index_runs SET status = 'cancelled', finished_at = now() "
+            "WHERE id = $1 AND status IN ('pending', 'running') RETURNING *",
+            run_id,
+        )
+        if row is None:
+            raise await self._index_run_refusal(run_id, "cancelled")
+        await self._db.execute("DELETE FROM chunks WHERE run_id = $1", run_id)
+        await self._close_request_if_done(row["request_id"])
+        return _row_to_index_run(row)
+
+    async def complete_index_run(self, run_id: int) -> IndexSwap:
+        """`running -> succeeded`, troca do ponteiro `active_run_id` e remoção dos trechos da run anterior, numa
+        única transação (FR-009, FR-021): a busca nunca vê metade dos trechos antigos e metade dos novos.
+
+        Recusa (`IndexRunIncompleteError`) se faltar trecho previsto ou se algum trecho estiver sem vetor.
+        """
+        run_id = _id(run_id, "run_id")
+        run = await self._db.fetchrow("SELECT * FROM index_runs WHERE id = $1 FOR UPDATE", run_id)
+        if run is None:
+            raise IndexRunNotFoundError("Execução de indexação não encontrada.")
+        if run["status"] != "running":
+            raise InvalidIndexRunTransitionError(
+                f"Transição de estado recusada: a execução está '{run['status']}' e não pode passar para 'succeeded'."
+            )
+        counts = await self._db.fetchrow(
+            "SELECT count(*) AS total, count(embedding) AS embedded FROM chunks WHERE run_id = $1", run_id
+        )
+        if counts["total"] != run["chunk_count"] or counts["embedded"] != counts["total"]:
+            raise IndexRunIncompleteError("A indexação ainda tem trechos sem gravar ou sem vetor.")
+        await self._db.execute(
+            "INSERT INTO index_documents (document_id, project_id) VALUES ($1, $2) "
+            "ON CONFLICT (document_id) DO NOTHING",
+            run["document_id"], run["project_id"],
+        )
+        previous = await self._db.fetchval(
+            "SELECT active_run_id FROM index_documents WHERE document_id = $1 FOR UPDATE", run["document_id"]
+        )
+        done = await self._db.fetchrow(
+            "UPDATE index_runs SET status = 'succeeded', finished_at = now() WHERE id = $1 RETURNING *", run_id
+        )
+        await self._db.execute(
+            "UPDATE index_documents SET active_run_id = $2, updated_at = now() WHERE document_id = $1",
+            run["document_id"], run_id,
+        )
+        removed = 0
+        if previous is not None and previous != run_id:
+            removed = len(await self._db.fetch("DELETE FROM chunks WHERE run_id = $1 RETURNING id", previous))
+        await self._close_request_if_done(run["request_id"])
+        return IndexSwap(run=_row_to_index_run(done), replaced_run_id=previous, removed_chunks=removed)
+
+    async def set_index_document_absent(self, document_id: int, absent: bool) -> IndexDocument:
+        """Marca (ou desmarca) o documento como ausente da lista da fonte (FR-031); nada é apagado."""
+        document_id = _id(document_id, "document_id")
+        if not isinstance(absent, bool):
+            raise StoreValidationError("O campo absent precisa ser verdadeiro ou falso.")
+        document = await self._db.fetchrow("SELECT id, project_id FROM documents WHERE id = $1", document_id)
+        if document is None:
+            raise DocumentNotFoundError("Documento não encontrado.")
+        row = await self._db.fetchrow(
+            "INSERT INTO index_documents (document_id, project_id, absent_at) "
+            "VALUES ($1, $2, CASE WHEN $3::boolean THEN now() END) "
+            "ON CONFLICT (document_id) DO UPDATE SET "
+            "absent_at = CASE WHEN $3::boolean THEN COALESCE(index_documents.absent_at, now()) END, "
+            "updated_at = now() RETURNING *",
+            document_id, document["project_id"], absent,
+        )
+        return _row_to_index_document(row)
+
+    async def get_index_document(self, document_id: int) -> IndexDocument | None:
+        """`None` = o documento existe e nunca teve estado de índice; `DocumentNotFoundError` = inexistente."""
+        document_id = _id(document_id, "document_id")
+        row = await self._db.fetchrow("SELECT * FROM index_documents WHERE document_id = $1", document_id)
+        if row is not None:
+            return _row_to_index_document(row)
+        if await self._db.fetchval("SELECT 1 FROM documents WHERE id = $1", document_id) is None:
+            raise DocumentNotFoundError("Documento não encontrado.")
+        return None
+
+    async def list_index_chunks(self, run_id: int) -> list[IndexChunk]:
+        """Trechos da run por `ordinal` (sem vetor nem texto normalizado)."""
+        run_id = _id(run_id, "run_id")
+        rows = await self._db.fetch(
+            "SELECT id, run_id, project_id, document_id, embedding_model_id, ordinal, page_kind, page_start, "
+            "page_end, char_start, char_end, text FROM chunks WHERE run_id = $1 ORDER BY ordinal",
+            run_id,
+        )
+        if not rows and await self._db.fetchval("SELECT 1 FROM index_runs WHERE id = $1", run_id) is None:
+            raise IndexRunNotFoundError("Execução de indexação não encontrada.")
+        return [_row_to_index_chunk(row) for row in rows]
+
+    async def list_index_documents(
+        self, project_id: int, embedding_model_id: int, state: str | None = None, limit: int | None = None,
+        offset: int = 0,
+    ) -> list[IndexDocumentState]:
+        """Categoria de cada documento do projeto, calculada do estado gravado (FR-020, FR-021), por `document_id`.
+
+        Precedência de data-model.md §Categoria: `absent`, `not_eligible`, `in_progress`, `failed`, `outdated`,
+        `indexed`, `pending`. `failed` = última run `failed` e nenhum trecho ativo (`active_run_id` nulo); com ponteiro
+        ativo o documento fica `outdated`/`indexed` e o erro da última run segue em `last_error_*`. `outdated` =
+        resultado vigente ou modelo (`embedding_model_id`, o vigente) diferentes dos da run ativa.
+        """
+        project_id = _id(project_id, "project_id")
+        model_id = _id(embedding_model_id, "embedding_model_id")
+        if state is not None:
+            _choice(state, INDEX_DOCUMENT_STATES, "state")
+        if limit is not None and (
+            isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_INDEX_DOCUMENTS_PAGE
+        ):
+            raise StoreValidationError(f"O limite precisa estar entre 1 e {MAX_INDEX_DOCUMENTS_PAGE}.")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise StoreValidationError("O deslocamento (offset) não pode ser negativo.")
+        rows = await self._db.fetch(
+            """
+            WITH base AS (
+                SELECT d.id AS document_id, d.project_id, d.path, x.absent_at, x.active_run_id,
+                       cur.job_id AS current_job_id, cur.page_map_status,
+                       act.job_id AS active_job_id, act.embedding_model_id AS active_model_id,
+                       COALESCE(ch.searchable_chunks, 0) AS searchable_chunks,
+                       EXISTS (SELECT 1 FROM index_runs o
+                                WHERE o.document_id = d.id AND o.status IN ('pending', 'running')) AS has_open_run,
+                       lr.id AS last_run_id, lr.status AS last_run_status, lr.error_code AS last_error_code,
+                       lr.error_message AS last_error_message, lr.finished_at AS last_finished_at,
+                       COALESCE(lr.attempts, 0) AS last_attempts
+                  FROM documents d
+                  LEFT JOIN index_documents x ON x.document_id = d.id
+                  LEFT JOIN LATERAL (
+                        SELECT j.id AS job_id, r.page_map_status
+                          FROM jobs j JOIN job_results r ON r.job_id = j.id
+                         WHERE j.document_id = d.id AND j.status = 'succeeded'
+                         ORDER BY j.requested_at DESC, j.id DESC LIMIT 1
+                  ) cur ON true
+                  LEFT JOIN index_runs act ON act.id = x.active_run_id
+                  LEFT JOIN LATERAL (
+                        SELECT count(*) AS searchable_chunks FROM chunks c WHERE c.run_id = x.active_run_id
+                  ) ch ON true
+                  LEFT JOIN LATERAL (
+                        SELECT l.id, l.status, l.error_code, l.error_message, l.finished_at, l.attempts
+                          FROM index_runs l WHERE l.document_id = d.id ORDER BY l.id DESC LIMIT 1
+                  ) lr ON true
+                 WHERE d.project_id = $1
+            ), classified AS (
+                SELECT base.*,
+                       CASE
+                         WHEN absent_at IS NOT NULL THEN 'absent'
+                         WHEN current_job_id IS NULL OR page_map_status IS NULL OR page_map_status = 'unavailable'
+                              THEN 'not_eligible'
+                         WHEN has_open_run THEN 'in_progress'
+                         WHEN active_run_id IS NULL AND last_run_status = 'failed' THEN 'failed'
+                         WHEN active_run_id IS NOT NULL
+                              AND (active_job_id <> current_job_id OR active_model_id <> $2) THEN 'outdated'
+                         WHEN active_run_id IS NOT NULL THEN 'indexed'
+                         ELSE 'pending'
+                       END AS state,
+                       CASE
+                         WHEN absent_at IS NOT NULL THEN NULL
+                         WHEN current_job_id IS NULL THEN 'no_result'
+                         WHEN page_map_status IS NULL THEN 'no_page_map'
+                         WHEN page_map_status = 'unavailable' THEN 'page_map_unavailable'
+                       END AS reason,
+                       COALESCE(active_run_id IS NOT NULL
+                                AND (active_job_id <> current_job_id OR active_model_id <> $2), false) AS stale_active
+                  FROM base
+            )
+            SELECT * FROM classified WHERE ($3::text IS NULL OR state = $3)
+             ORDER BY document_id LIMIT $4 OFFSET $5
+            """,
+            project_id, model_id, state, limit, offset,
+        )
+        if not rows:
+            await self._require_project(project_id)
+        return [_row_to_index_document_state(row) for row in rows]
+
+    async def _close_request_if_done(self, request_id: int) -> bool:
+        """Fecha o pedido (`finished_at = now()`) quando nenhuma run dele está aberta e todas as previstas já
+        existem (`document_count`). Devolve `True` se fechou agora; pedido já fechado é no-op."""
+        row = await self._db.fetchrow(
+            "UPDATE index_requests r SET finished_at = now() "
+            "WHERE r.id = $1 AND r.finished_at IS NULL "
+            "AND NOT EXISTS (SELECT 1 FROM index_runs o WHERE o.request_id = r.id "
+            "                AND o.status IN ('pending', 'running')) "
+            "AND (SELECT count(*) FROM index_runs x WHERE x.request_id = r.id) >= r.document_count "
+            "RETURNING r.id",
+            request_id,
+        )
+        return row is not None
+
+    async def finish_index_request(self, request_id: int, expected_runs: int | None = None) -> IndexRequest:
+        """Fecha o pedido se já terminou (sem run aberta e com todas as runs previstas criadas); chamado por quem
+        abre as runs, ao fim do laço (pedido de zero documentos, ou runs que já terminaram durante a abertura).
+
+        `expected_runs`: quantas runs o pedido de fato criou. Se menor que o previsto (`document_count`), o total
+        previsto é reduzido a esse valor (nunca aumentado) antes do fechamento: documento que deixou de ser apto no
+        meio do laço não deixa o pedido preso em curso."""
+        request_id = _id(request_id, "request_id")
+        if expected_runs is not None:
+            expected = _count(expected_runs, "expected_runs")
+            await self._db.execute(
+                "UPDATE index_requests SET document_count = $2 "
+                "WHERE id = $1 AND finished_at IS NULL AND $2 < document_count",
+                request_id, expected,
+            )
+        await self._close_request_if_done(request_id)
+        row = await self._db.fetchrow("SELECT * FROM index_requests WHERE id = $1", request_id)
+        if row is None:
+            raise StoreValidationError("O pedido de indexação não existe.")
+        return _row_to_index_request(row)
+
+    async def get_index_request(self, request_id: int) -> IndexRequest | None:
+        """O pedido de indexar, ou `None` se não existe."""
+        row = await self._db.fetchrow("SELECT * FROM index_requests WHERE id = $1", _id(request_id, "request_id"))
+        return None if row is None else _row_to_index_request(row)
+
+    async def get_latest_index_request(self, project_id: int, kind: str) -> IndexRequest | None:
+        """O pedido mais recente do projeto com o `kind` dado (ou `None`); projeto inexistente é `ProjectNotFoundError`."""
+        project_id = _id(project_id, "project_id")
+        _choice(kind, INDEX_REQUEST_KINDS, "kind")
+        row = await self._db.fetchrow(
+            "SELECT * FROM index_requests WHERE project_id = $1 AND kind = $2 ORDER BY id DESC LIMIT 1",
+            project_id, kind,
+        )
+        if row is None:
+            await self._require_project(project_id)
+            return None
+        return _row_to_index_request(row)
+
+    async def list_index_request_document_ids(self, request_id: int) -> list[int]:
+        """Documentos que o pedido de fato indexou (têm run dele), em ordem crescente de id."""
+        rows = await self._db.fetch(
+            "SELECT DISTINCT document_id FROM index_runs WHERE request_id = $1 ORDER BY document_id",
+            _id(request_id, "request_id"),
+        )
+        return [row["document_id"] for row in rows]
+
+    async def list_index_sample_facts(self, project_id: int) -> list[IndexSampleFact]:
+        """Motor e tamanho do Markdown (em code points) do resultado vigente de cada documento com resultado e mapa
+        de páginas presente, por `document_id`; base da amostra proposta (FR-024)."""
+        project_id = _id(project_id, "project_id")
+        rows = await self._db.fetch(
+            "SELECT d.id AS document_id, cur.engine, "
+            "       COALESCE((SELECT max((e->>'end')::bigint) FROM jsonb_array_elements(pm.entries) e), 0) AS chars "
+            "FROM documents d "
+            "JOIN LATERAL (SELECT j.id AS job_id, r.engine FROM jobs j JOIN job_results r ON r.job_id = j.id "
+            "               WHERE j.document_id = d.id AND j.status = 'succeeded' "
+            "               ORDER BY j.requested_at DESC, j.id DESC LIMIT 1) cur ON true "
+            "JOIN job_page_maps pm ON pm.job_id = cur.job_id "
+            "WHERE d.project_id = $1 ORDER BY d.id",
+            project_id,
+        )
+        if not rows:
+            await self._require_project(project_id)
+        return [IndexSampleFact(row["document_id"], row["engine"], int(row["chars"])) for row in rows]
+
+    async def get_index_request_measures(self, request_id: int) -> IndexRequestMeasures:
+        """Medições do pedido a partir das runs e dos trechos gravados (FR-025)."""
+        request_id = _id(request_id, "request_id")
+        if await self._db.fetchval("SELECT 1 FROM index_requests WHERE id = $1", request_id) is None:
+            raise StoreValidationError("O pedido de indexação não existe.")
+        runs = await self._db.fetchrow(
+            "SELECT count(*) AS runs, count(*) FILTER (WHERE status = 'succeeded') AS succeeded, "
+            "       count(*) FILTER (WHERE status = 'failed') AS failed, "
+            "       COALESCE(sum(EXTRACT(EPOCH FROM (finished_at - started_at))) "
+            "                FILTER (WHERE started_at IS NOT NULL AND finished_at IS NOT NULL), 0)::float8 AS seconds "
+            "FROM index_runs WHERE request_id = $1",
+            request_id,
+        )
+        stored = await self._db.fetchrow(
+            "SELECT count(*) AS chunks, COALESCE(sum(pg_column_size(c)), 0)::bigint AS bytes "
+            "FROM chunks c JOIN index_runs r ON r.id = c.run_id WHERE r.request_id = $1 AND r.status = 'succeeded'",
+            request_id,
+        )
+        return IndexRequestMeasures(
+            request_id=request_id, runs=int(runs["runs"]), succeeded=int(runs["succeeded"]),
+            failed=int(runs["failed"]), seconds=float(runs["seconds"]), chunks=int(stored["chunks"]),
+            bytes=int(stored["bytes"]),
+        )
+
+    async def get_current_index_request(self, project_id: int) -> IndexRequestProgress | None:
+        """Pedido em curso do projeto (`finished_at` nulo; o mais recente) com o progresso das runs, ou `None`."""
+        project_id = _id(project_id, "project_id")
+        row = await self._db.fetchrow(
+            "SELECT r.*, (SELECT count(*) FROM index_runs x WHERE x.request_id = r.id "
+            "             AND x.status IN ('succeeded', 'failed', 'cancelled')) AS done "
+            "FROM index_requests r WHERE r.project_id = $1 AND r.finished_at IS NULL "
+            "ORDER BY r.id DESC LIMIT 1",
+            project_id,
+        )
+        if row is None:
+            await self._require_project(project_id)
+            return None
+        return IndexRequestProgress(request=_row_to_index_request(row), done=int(row["done"]))
+
+    async def get_index_settings(self, project_id: int) -> IndexSettings:
+        """Configuração do índice do projeto; sem linha, os padrões (FR-036: indexação automática ligada)."""
+        project_id = _id(project_id, "project_id")
+        row = await self._db.fetchrow("SELECT * FROM project_index_settings WHERE project_id = $1", project_id)
+        if row is None:
+            await self._require_project(project_id)
+            return IndexSettings(project_id=project_id)
+        return _row_to_index_settings(row)
+
+    async def update_index_settings(
+        self, project_id: int, *, auto_index: bool | None = None, set_sample: bool = False,
+        sample_request_id: int | None = None, confirm_full_load: bool = False,
+    ) -> IndexSettings:
+        """Grava só o que foi pedido (upsert): `auto_index`, a amostra corrente (`set_sample=True` aponta para
+        `sample_request_id`, que precisa ser pedido do projeto) e a confirmação da carga completa (grava o instante
+        só na primeira vez)."""
+        project_id = _id(project_id, "project_id")
+        if auto_index is not None and not isinstance(auto_index, bool):
+            raise StoreValidationError("O campo auto_index precisa ser verdadeiro ou falso.")
+        if not isinstance(set_sample, bool) or not isinstance(confirm_full_load, bool):
+            raise StoreValidationError("Os indicadores de gravação precisam ser verdadeiro ou falso.")
+        if set_sample and sample_request_id is not None:
+            sample_request_id = _id(sample_request_id, "sample_request_id")
+            if await self._db.fetchval(
+                "SELECT 1 FROM index_requests WHERE id = $1 AND project_id = $2", sample_request_id, project_id
+            ) is None:
+                raise StoreValidationError("O pedido de amostra não existe ou não pertence a este projeto.")
+        row = await self._db.fetchrow(
+            "INSERT INTO project_index_settings (project_id, auto_index, sample_request_id, full_load_confirmed_at) "
+            "VALUES ($1, COALESCE($2::boolean, true), CASE WHEN $3::boolean THEN $4::bigint END, "
+            "        CASE WHEN $5::boolean THEN now() END) "
+            "ON CONFLICT (project_id) DO UPDATE SET "
+            "  auto_index = COALESCE($2::boolean, project_index_settings.auto_index), "
+            "  sample_request_id = CASE WHEN $3::boolean THEN $4::bigint "
+            "                           ELSE project_index_settings.sample_request_id END, "
+            "  full_load_confirmed_at = CASE WHEN $5::boolean "
+            "      THEN COALESCE(project_index_settings.full_load_confirmed_at, now()) "
+            "      ELSE project_index_settings.full_load_confirmed_at END, "
+            "  updated_at = now() "
+            "RETURNING *",
+            project_id, auto_index, set_sample, sample_request_id, confirm_full_load,
+            fk_error=ProjectNotFoundError("Projeto não encontrado."),
+        )
+        return _row_to_index_settings(row)
+
+    async def get_index_status(self, project_id: int, embedding_model_id: int) -> IndexStatus:
+        """Contagens do status do índice a partir do estado gravado, nunca de contador em memória (FR-020, FR-021).
+
+        Calculada sobre `list_index_documents`: cada documento está em exatamente uma categoria, então
+        `eligible = indexed + failed + pending + in_progress + outdated` e `total = eligible + not_eligible + absent`.
+        """
+        states = await self.list_index_documents(project_id, embedding_model_id)
+        return index_status_from_states(project_id, states)
+
+    # -- Trava contra remoção em massa (FR-027 a FR-032; data-model.md §IndexRemovalConfirmation e §IndexRemoval) --
+
+    async def lock_index_removal_scope(self, project_id: int) -> IndexRemovalScope:
+        """Trava o projeto até o fim da transação (serializa pedidos de remoção) e devolve o que o índice tem agora:
+        documentos com ponteiro ativo (inclusive `absent`) e os trechos desses ponteiros. 404 se o projeto não existe."""
+        project_id = _id(project_id, "project_id")
+        await self._lock_project(project_id)
+        row = await self._db.fetchrow(
+            "SELECT count(*) AS documents, COALESCE(sum(c.n), 0) AS chunks FROM index_documents x "
+            "CROSS JOIN LATERAL (SELECT count(*) AS n FROM chunks k WHERE k.run_id = x.active_run_id) c "
+            "WHERE x.project_id = $1 AND x.active_run_id IS NOT NULL",
+            project_id,
+        )
+        return IndexRemovalScope(documents=int(row["documents"]), chunks=int(row["chunks"]))
+
+    async def sum_index_removals_in_window(self, project_id: int, window: timedelta) -> int:
+        """Documentos removidos na janela (`removed_at > agora - window`), sem `document_reprocess` (FR-032)."""
+        project_id = _id(project_id, "project_id")
+        if not isinstance(window, timedelta) or window <= timedelta(0):
+            raise StoreValidationError("A janela precisa ser uma duração positiva.")
+        total = await self._db.fetchval(
+            "SELECT COALESCE(sum(documents_count), 0) FROM index_removals "
+            "WHERE project_id = $1 AND operation <> 'document_reprocess' AND removed_at > now() - $2::interval",
+            project_id, window,
+        )
+        return int(total)
+
+    async def issue_index_removal_confirmation(
+        self, project_id: int, operation: str, token_sha256: bytes, documents: int, chunks: int, ttl: timedelta
+    ) -> IndexRemovalConfirmation:
+        """Emite a confirmação (só o SHA-256 do token vai ao banco). Na mesma transação apaga o token ainda não usado
+        da mesma (projeto, operação) e as linhas vencidas (um token vivo por (projeto, operação))."""
+        project_id = _id(project_id, "project_id")
+        operation, documents, chunks = _removal_args(operation, documents, chunks)
+        if not isinstance(token_sha256, (bytes, bytearray)) or len(token_sha256) != 32:
+            raise StoreValidationError("O hash do token precisa ter 32 bytes.")
+        if not isinstance(ttl, timedelta) or ttl <= timedelta(0):
+            raise StoreValidationError("A validade precisa ser uma duração positiva.")
+        await self._db.execute(
+            "DELETE FROM index_removal_confirmations "
+            "WHERE expires_at <= now() OR (project_id = $1 AND operation = $2 AND used_at IS NULL)",
+            project_id, operation,
+        )
+        row = await self._db.fetchrow(
+            "INSERT INTO index_removal_confirmations "
+            "(project_id, operation, token_sha256, documents_count, chunks_count, expires_at) "
+            "VALUES ($1, $2, $3, $4, $5, now() + $6::interval) RETURNING *",
+            project_id, operation, bytes(token_sha256), documents, chunks, ttl,
+            fk_error=ProjectNotFoundError("Projeto não encontrado."),
+        )
+        return _row_to_removal_confirmation(row)
+
+    async def get_live_index_removal_confirmation(
+        self, project_id: int, operation: str
+    ) -> tuple[IndexRemovalConfirmation, datetime] | None:
+        """Confirmação ainda não usada da (projeto, operação), vencida ou não, e o instante `now()` do banco (para
+        o serviço conferir a validade sem relógio próprio); `None` se não há nenhuma."""
+        project_id = _id(project_id, "project_id")
+        operation = _choice(operation, REMOVAL_OPERATIONS, "operation")
+        row = await self._db.fetchrow(
+            "SELECT c.*, now() AS db_now FROM index_removal_confirmations c "
+            "WHERE c.project_id = $1 AND c.operation = $2 AND c.used_at IS NULL",
+            project_id, operation,
+        )
+        if row is None:
+            return None
+        return _row_to_removal_confirmation(row), row["db_now"]
+
+    async def consume_index_removal_confirmation(
+        self, project_id: int, operation: str, token_sha256: bytes, documents: int, chunks: int
+    ) -> bool:
+        """Consumo atômico de uso único: `used_at = now()` só se ainda não usada, não vencida, do mesmo projeto e da
+        mesma operação, com as contagens apresentadas. `False` = nada consumido (o chamador recusa e emite outra)."""
+        project_id = _id(project_id, "project_id")
+        operation, documents, chunks = _removal_args(operation, documents, chunks)
+        if not isinstance(token_sha256, (bytes, bytearray)):
+            raise StoreValidationError("O hash do token precisa ser binário.")
+        row = await self._db.fetchrow(
+            "UPDATE index_removal_confirmations SET used_at = now() "
+            "WHERE token_sha256 = $1 AND used_at IS NULL AND expires_at > now() AND project_id = $2 "
+            "AND operation = $3 AND documents_count = $4 AND chunks_count = $5 RETURNING id",
+            bytes(token_sha256), project_id, operation, documents, chunks,
+        )
+        return row is not None
+
+    async def record_index_removal(
+        self, project_id: int, operation: str, documents: int, chunks: int, origin: str
+    ) -> IndexRemoval:
+        """Remoção efetivada: linha em `index_removals` (alimenta a soma da janela) e evento `index_removed` (FR-028)."""
+        project_id = _id(project_id, "project_id")
+        operation, documents, chunks = _removal_args(operation, documents, chunks, reprocess=True)
+        _choice(origin, INDEX_ORIGINS, "origin")
+        row = await self._db.fetchrow(
+            "INSERT INTO index_removals (project_id, operation, documents_count, chunks_count, origin) "
+            "VALUES ($1, $2, $3, $4, $5) RETURNING *",
+            project_id, operation, documents, chunks, origin,
+            fk_error=ProjectNotFoundError("Projeto não encontrado."),
+        )
+        await self._emit(
+            project_id, "index_removed",
+            f"Remoção do índice efetivada ({REMOVAL_LABELS[operation]}): {documents} documentos e {chunks} trechos.",
+        )
+        return _row_to_index_removal(row)
+
+    async def record_index_removal_refusal(
+        self, project_id: int, operation: str, documents: int, chunks: int
+    ) -> HistoryEvent:
+        """Recusa da trava no histórico, só-acréscimo (FR-030); nada é apagado."""
+        project_id = _id(project_id, "project_id")
+        operation, documents, chunks = _removal_args(operation, documents, chunks)
+        return await self._emit(
+            project_id, "index_removal_refused",
+            f"Remoção recusada sem confirmação ({REMOVAL_LABELS[operation]}): "
+            f"removeria {documents} documentos e {chunks} trechos.",
+        )
+
+    async def record_project_deletion_audit(
+        self, project_id: int, documents: int, chunks: int, origin: str
+    ) -> ProjectDeletionAudit:
+        """Auditoria da exclusão de projeto com índice, FORA da cascata (block-008): só o identificador numérico, as
+        contagens, a origem e o instante. Chamar na MESMA transação que exclui o projeto."""
+        project_id = _id(project_id, "project_id")
+        documents, chunks = _count(documents, "documents"), _count(chunks, "chunks")
+        _choice(origin, INDEX_ORIGINS, "origin")
+        row = await self._db.fetchrow(
+            "INSERT INTO project_deletion_audit (project_id, documents_count, chunks_count, origin) "
+            "VALUES ($1, $2, $3, $4) RETURNING *",
+            project_id, documents, chunks, origin,
+        )
+        return _row_to_deletion_audit(row)
+
+    async def list_project_deletion_audit(self, project_id: int) -> list[ProjectDeletionAudit]:
+        """Linhas de auditoria do projeto (por id), inclusive de um projeto que já foi excluído; só leitura."""
+        rows = await self._db.fetch(
+            "SELECT * FROM project_deletion_audit WHERE project_id = $1 ORDER BY id", _id(project_id, "project_id")
+        )
+        return [_row_to_deletion_audit(row) for row in rows]
+
+    async def mark_absent_documents(
+        self, project_id: int, source_id: int, present_paths: Sequence[str]
+    ) -> AbsentSync:
+        """Lista de documentos de uma fonte que encolheu (pasta vazia ou inacessível): os documentos da fonte cujo
+        caminho NÃO está em `present_paths` ficam marcados `absent` (`absent_at`) e os que voltaram à lista são
+        desmarcados. Nada é apagado do índice nem dos documentos (FR-031); a remoção definitiva passa pela trava
+        (`delete_documents`). Lista vazia marca todos. Nenhuma rota atual chama esta operação (tarefa 10.6.3)."""
+        project_id = _id(project_id, "project_id")
+        source_id = _id(source_id, "source_id")
+        if isinstance(present_paths, (str, bytes)) or not isinstance(present_paths, Sequence):
+            raise StoreValidationError("O campo present_paths precisa ser uma lista de caminhos.")
+        paths = [_text(path, "present_paths") for path in present_paths]
+        await self._lock_project(project_id)
+        if await self._db.fetchval(
+            "SELECT 1 FROM sources WHERE id = $1 AND project_id = $2", source_id, project_id
+        ) is None:
+            raise StoreValidationError("A fonte informada não existe ou não pertence a este projeto.")
+        gone = await self._db.fetch(
+            "SELECT d.id FROM documents d LEFT JOIN index_documents x ON x.document_id = d.id "
+            "WHERE d.project_id = $1 AND d.source_id = $2 AND NOT (d.path = ANY($3::text[])) "
+            "AND x.absent_at IS NULL ORDER BY d.id",
+            project_id, source_id, paths,
+        )
+        marked = [row["id"] for row in gone]
+        if marked:
+            await self._db.execute(
+                "INSERT INTO index_documents (document_id, project_id, absent_at) "
+                "SELECT d.id, d.project_id, now() FROM documents d WHERE d.id = ANY($1::bigint[]) "
+                "ON CONFLICT (document_id) DO UPDATE SET absent_at = now(), updated_at = now()",
+                marked,
+            )
+        back = await self._db.fetch(
+            "UPDATE index_documents x SET absent_at = NULL, updated_at = now() FROM documents d "
+            "WHERE d.id = x.document_id AND d.project_id = $1 AND d.source_id = $2 "
+            "AND d.path = ANY($3::text[]) AND x.absent_at IS NOT NULL RETURNING x.document_id",
+            project_id, source_id, paths,
+        )
+        return AbsentSync(marked=tuple(marked), cleared=tuple(sorted(row["document_id"] for row in back)))
+
+    async def list_absent_indexed_documents(self, project_id: int) -> list[tuple[int, int]]:
+        """`(document_id, chunks)` dos documentos `absent` que ainda têm trechos ativos no índice, por id."""
+        project_id = _id(project_id, "project_id")
+        rows = await self._db.fetch(
+            "SELECT x.document_id, (SELECT count(*) FROM chunks k WHERE k.run_id = x.active_run_id) AS chunks "
+            "FROM index_documents x WHERE x.project_id = $1 AND x.absent_at IS NOT NULL "
+            "AND x.active_run_id IS NOT NULL ORDER BY x.document_id",
+            project_id,
+        )
+        if not rows:
+            await self._require_project(project_id)
+        return [(row["document_id"], int(row["chunks"])) for row in rows]
+
+    async def delete_documents_index(self, project_id: int, document_ids: Sequence[int]) -> IndexRemovalOutcome:
+        """Apaga o índice dos documentos indicados (trechos, runs e ponteiro); os documentos e a marca `absent`
+        ficam. O CHAMADOR confere a trava antes, com a operação `delete_documents` (FR-027, FR-031)."""
+        project_id = _id(project_id, "project_id")
+        ids = sorted({_id(value, "document_ids") for value in document_ids})
+        await self._lock_project(project_id)
+        pointed = await self._db.fetchval(
+            "SELECT count(*) FROM index_documents WHERE project_id = $1 AND document_id = ANY($2::bigint[]) "
+            "AND active_run_id IS NOT NULL",
+            project_id, ids,
+        )
+        await self._db.execute(
+            "UPDATE index_documents SET active_run_id = NULL, updated_at = now() "
+            "WHERE project_id = $1 AND document_id = ANY($2::bigint[])",
+            project_id, ids,
+        )
+        await self._db.execute(
+            "DELETE FROM index_documents WHERE project_id = $1 AND document_id = ANY($2::bigint[]) "
+            "AND absent_at IS NULL",
+            project_id, ids,
+        )
+        chunks = _row_count(await self._db.execute(
+            "DELETE FROM chunks WHERE project_id = $1 AND document_id = ANY($2::bigint[])", project_id, ids
+        ))
+        runs = _row_count(await self._db.execute(
+            "DELETE FROM index_runs WHERE project_id = $1 AND document_id = ANY($2::bigint[])", project_id, ids
+        ))
+        return IndexRemovalOutcome(documents=int(pointed), chunks=chunks, runs=runs, requests=0)
+
+    async def delete_project_index(self, project_id: int) -> IndexRemovalOutcome:
+        """Apaga o índice do projeto (trechos, runs, pedidos e o ponteiro de cada documento); projeto, fontes,
+        documentos, configuração do índice e a marca `absent` ficam. O CHAMADOR confere a trava antes (FR-027)."""
+        project_id = _id(project_id, "project_id")
+        await self._lock_project(project_id)
+        pointed = await self._db.fetchval(
+            "SELECT count(*) FROM index_documents WHERE project_id = $1 AND active_run_id IS NOT NULL", project_id
+        )
+        # Ordem das chaves estrangeiras; cada comando é constante e o único valor entra como parâmetro.
+        await self._db.execute(
+            "UPDATE index_documents SET active_run_id = NULL, updated_at = now() WHERE project_id = $1", project_id
+        )
+        await self._db.execute("DELETE FROM index_documents WHERE project_id = $1 AND absent_at IS NULL", project_id)
+        chunks = _row_count(await self._db.execute("DELETE FROM chunks WHERE project_id = $1", project_id))
+        runs = _row_count(await self._db.execute("DELETE FROM index_runs WHERE project_id = $1", project_id))
+        await self._db.execute(
+            "UPDATE project_index_settings SET sample_request_id = NULL, updated_at = now() WHERE project_id = $1",
+            project_id,
+        )
+        requests = _row_count(await self._db.execute("DELETE FROM index_requests WHERE project_id = $1", project_id))
+        return IndexRemovalOutcome(documents=int(pointed), chunks=chunks, runs=runs, requests=requests)
+
+    async def _set_search_timeout(self, statement_timeout_ms: int | None) -> None:
+        """`statement_timeout` só desta transação (`set_config(..., true)` = `SET LOCAL`); o valor é inteiro validado e
+        vai como parâmetro. Estouro vira `DatabaseUnavailableError` (`QueryCanceledError` em `_translate`)."""
+        if statement_timeout_ms is not None:
+            await self._db.fetchval("SELECT set_config('statement_timeout', $1, true)", str(statement_timeout_ms))
+
+    async def search_index_text(
+        self, project_id: int, query: str, embedding_model_id: int, limit: int = INDEX_CANDIDATES,
+        document_ids: Sequence[int] | None = None, statement_timeout_ms: int | None = None,
+    ) -> list[TextHit]:
+        """Candidatos da busca textual: só trechos da run ativa, do projeto e do modelo vigente (FR-015, FR-018).
+
+        O texto da consulta é SEMPRE parâmetro posicional de `websearch_to_tsquery('simple', ...)`: aspas, barras e
+        comandos de banco viram texto comum. Quem chama normaliza a consulta como normalizou `search_text`.
+        """
+        project_id = _id(project_id, "project_id")
+        model_id = _id(embedding_model_id, "embedding_model_id")
+        clean = _index_query(query)
+        limit = _candidate_limit(limit)
+        only = _search_document_ids(document_ids)
+        await self._set_search_timeout(_statement_timeout(statement_timeout_ms))
+        rows = await self._db.fetch(
+            "SELECT c.id, c.run_id, c.project_id, c.document_id, c.embedding_model_id, c.ordinal, c.page_kind, "
+            "c.page_start, c.page_end, c.char_start, c.char_end, c.text, r.job_id, "
+            "ts_rank_cd(c.search_vector, q.query) AS text_rank "
+            "FROM chunks c "
+            "JOIN index_documents x ON x.active_run_id = c.run_id AND x.document_id = c.document_id "
+            "JOIN index_runs r ON r.id = c.run_id "
+            "CROSS JOIN websearch_to_tsquery('simple', $2) AS q(query) "
+            "WHERE c.project_id = $1 AND c.embedding_model_id = $3 AND c.search_vector @@ q.query "
+            "AND ($5::bigint[] IS NULL OR c.document_id = ANY($5::bigint[])) "
+            "ORDER BY text_rank DESC, c.id LIMIT $4",
+            project_id, clean, model_id, limit, only,
+        )
+        if not rows:
+            await self._require_project(project_id)
+        return [TextHit(chunk=_row_to_index_chunk(row), job_id=row["job_id"], rank=float(row["text_rank"])) for row in rows]
+
+    async def search_index_vector(
+        self, project_id: int, query_vector: Sequence[float], embedding_model_id: int, limit: int = INDEX_CANDIDATES,
+        document_ids: Sequence[int] | None = None, statement_timeout_ms: int | None = None,
+    ) -> list[VectorHit]:
+        """Candidatos da busca vetorial por distância de cosseno (FR-015, dec-050).
+
+        Filtra por `project_id` e `embedding_model_id` e usa `SET LOCAL hnsw.iterative_scan = relaxed_order`: o filtro
+        do pgvector 0.8.7 é aplicado depois da varredura do índice, e a varredura iterativa evita devolver menos do
+        que existe. O `relaxed_order` pode trocar a ordem de vizinhos próximos, então o `ORDER BY` externo reordena
+        por distância. O `SET LOCAL` vale até o fim da transação corrente (uma busca avulsa tem a sua).
+        """
+        project_id = _id(project_id, "project_id")
+        model_id = _id(embedding_model_id, "embedding_model_id")
+        vector = vector_text(query_vector, "da consulta")
+        limit = _candidate_limit(limit)
+        only = _search_document_ids(document_ids)
+        await self._set_search_timeout(_statement_timeout(statement_timeout_ms))
+        await self._db.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
+        rows = await self._db.fetch(
+            "SELECT cand.* FROM ("
+            "SELECT c.id, c.run_id, c.project_id, c.document_id, c.embedding_model_id, c.ordinal, c.page_kind, "
+            "c.page_start, c.page_end, c.char_start, c.char_end, c.text, r.job_id, "
+            "c.embedding <=> $1::vector AS distance "
+            "FROM chunks c "
+            "JOIN index_documents x ON x.active_run_id = c.run_id AND x.document_id = c.document_id "
+            "JOIN index_runs r ON r.id = c.run_id "
+            "WHERE c.project_id = $2 AND c.embedding_model_id = $3 AND c.embedding IS NOT NULL "
+            "AND ($5::bigint[] IS NULL OR c.document_id = ANY($5::bigint[])) "
+            "ORDER BY c.embedding <=> $1::vector LIMIT $4"
+            ") AS cand ORDER BY cand.distance, cand.id",
+            vector, project_id, model_id, limit, only,
+        )
+        if not rows:
+            await self._require_project(project_id)
+        return [VectorHit(chunk=_row_to_index_chunk(row), job_id=row["job_id"], distance=float(row["distance"])) for row in rows]
+
 
 # Operações públicas replicadas em `Store` (cada uma numa transação curta).
 _OPERATIONS = (
@@ -937,6 +2153,24 @@ _OPERATIONS = (
     "list_open_jobs",
     # llm-providers (migração 0004)
     "get_assistant_settings", "save_assistant_settings", "list_notice_acceptances", "accept_notice",
+    # document-index (migração 0005)
+    "register_embedding_model", "create_index_request", "open_index_run", "get_index_run", "add_index_chunks",
+    "write_index_vectors", "start_index_run", "fail_index_run", "cancel_index_run", "complete_index_run",
+    "set_index_document_absent", "get_index_document", "list_index_chunks", "list_index_documents",
+    "get_index_status", "search_index_text", "search_index_vector",
+    # document-index: marca real/teste do índice (FR-033)
+    "get_index_scope", "mark_index_scope_test", "clear_test_index",
+    # document-index (fase 8): consultas de um documento para o serviço de indexação
+    "get_document_result", "get_open_index_run", "list_open_index_runs",
+    # document-index (fase 8): configuração por projeto e ciclo de vida do pedido de indexar
+    "get_index_settings", "update_index_settings", "get_current_index_request", "finish_index_request",
+    "get_index_request", "get_latest_index_request", "list_index_request_document_ids", "list_index_sample_facts",
+    "get_index_request_measures",
+    # document-index (fase 10): trava contra remoção em massa
+    "lock_index_removal_scope", "sum_index_removals_in_window", "issue_index_removal_confirmation",
+    "get_live_index_removal_confirmation", "consume_index_removal_confirmation", "record_index_removal",
+    "record_index_removal_refusal", "record_project_deletion_audit", "list_project_deletion_audit",
+    "delete_project_index", "mark_absent_documents", "list_absent_indexed_documents", "delete_documents_index",
 )
 
 

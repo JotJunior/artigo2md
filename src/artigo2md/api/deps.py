@@ -15,7 +15,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
-from fastapi import Request
+from fastapi import APIRouter, Depends, Request
 
 from .errors import ApiError
 from .live import LiveHub
@@ -71,9 +71,14 @@ class Services:
         consumer: Any | None = None,
         llm_probe: LocalProbe | None = None,
         llm_client: Any | None = None,
+        index_broker: Publisher | None = None,
+        rpc_client: Any | None = None,
     ) -> None:
         self.settings = settings
         self.broker = broker
+        self.index_broker = index_broker  # publicadora de `index_batch` (`api/index_broker.py`); `None` = fila fora
+        self.rpc_client = rpc_client  # cliente RPC da busca (`api/rpc.py`); `None` = busca por sentido indisponível
+        self._search_semaphore: asyncio.Semaphore | None = None
         self.inflight: set[int] = set()  # jobs que uma requisição desta API está publicando agora (não republicar)
         self.export_active = False  # uma exportação em zip por vez (S-04)
         self.live = LiveHub()  # fluxo ao vivo por projeto (SSE, `api/live.py`)
@@ -87,6 +92,29 @@ class Services:
         self._injected = store is not None
         self._factory = store_factory or _open_real_store
         self._lock = asyncio.Lock()
+        self._embedding_model: Any | None = None  # modelo vigente já registrado em `embedding_models`
+        self._embedding_model_lock = asyncio.Lock()
+
+    @property
+    def search_semaphore(self) -> asyncio.Semaphore:
+        """Semáforo de buscas simultâneas (`ARTIGO2MD_SEARCH_MAX_CONCURRENT`), criado na primeira busca."""
+        if self._search_semaphore is None:
+            self._search_semaphore = asyncio.Semaphore(max(1, self.settings.index.search_max_concurrent))
+        return self._search_semaphore
+
+    async def get_embedding_model(self) -> Any:
+        """Modelo de embeddings vigente, registrado em `embedding_models` na primeira vez que a API o vê (idempotente
+        por nome + commit). Só o sucesso é guardado: com o banco fora, a próxima chamada tenta de novo."""
+        config = self.settings.index
+        cached = self._embedding_model
+        if cached is not None and (cached.name, cached.revision) == (config.embedding_model, config.embedding_revision):
+            return cached
+        async with self._embedding_model_lock:
+            store = await self.get_store()
+            self._embedding_model = await store.register_embedding_model(
+                config.embedding_model, config.embedding_revision
+            )
+            return self._embedding_model
 
     async def get_store(self) -> Any:
         """O `Store` aberto. Falha de abertura vira `ApiError`/`StoreError` (503 `database_unavailable`) e é refeita
@@ -161,6 +189,12 @@ class Services:
             raise ApiError("broker_unavailable")
         return self.broker
 
+    def get_index_broker(self) -> Publisher:
+        """Publicadora da fila de indexação; ausente → 503 `index_queue_unavailable` (não `broker_unavailable`)."""
+        if self.index_broker is None:
+            raise ApiError("index_queue_unavailable")
+        return self.index_broker
+
     async def close(self) -> None:
         self.live.close_all()  # os fluxos SSE terminam com a API
         if self._vault is not None:
@@ -185,3 +219,28 @@ async def get_store(request: Request) -> Any:
 def get_broker(request: Request) -> Publisher:
     """Dependência do FastAPI: `Depends(get_broker)`."""
     return get_services(request).get_broker()
+
+
+async def require_real_index(store: Any = Depends(get_store)) -> None:
+    """Guarda das rotas do índice e da busca (FR-033): o app só serve um banco marcado como índice REAL.
+
+    Consulta a marca (`index_scope`) a cada requisição, sem cache: `test` → 503 `index_test_scope`. Marca ausente,
+    ilegível ou ambígua falha fechada → 503 `database_unavailable` (nunca serve). Nenhum texto do store sai na resposta.
+    """
+    from ..store import errors as store_errors
+
+    try:
+        scope = await store.get_index_scope()
+    except store_errors.IndexScopeError:
+        raise ApiError("database_unavailable") from None
+    if scope.scope != "real":
+        raise ApiError("index_test_scope")
+
+
+def index_router(**kwargs: Any) -> APIRouter:
+    """Roteador para TODA rota de índice ou de busca: já nasce com `require_real_index` (FR-033).
+
+    Rotas novas do índice (fase 8 em diante) usam esta função em vez de `APIRouter(...)`; `build_v1_router` ainda
+    recusa montar a API se uma rota de índice/busca ficar sem a guarda."""
+    dependencies = list(kwargs.pop("dependencies", None) or [])
+    return APIRouter(dependencies=[Depends(require_real_index), *dependencies], **kwargs)

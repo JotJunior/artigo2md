@@ -1,0 +1,1128 @@
+{
+ "schema": 1,
+ "collected_at": "2026-12-05T06:35:13.709810+00:00",
+ "machine": {
+  "hw_model": "Mac17,14",
+  "hw_memsize_bytes": "68719476736",
+  "cpu": "Apple M5 Max",
+  "sw_vers": "ProductName:\t\tmacOS\nProductVersion:\t\t27.2.1\nBuildVersion:\t\t26B131",
+  "machine": "arm64",
+  "python": "3.12.16"
+ },
+ "states": [
+  {
+   "schema": 1,
+   "created_at": "2026-12-05T06:19:27.347352+00:00",
+   "project_id": 2,
+   "project_name": "referencia-a",
+   "documents_requested": 61,
+   "document_ids": {
+    "doc-001.pdf": 3,
+    "doc-002.pdf": 4,
+    "doc-003.pdf": 5,
+    "doc-004.pdf": 6,
+    "doc-005.pdf": 7,
+    "doc-006.pdf": 8,
+    "doc-007.pdf": 9,
+    "doc-008.pdf": 10,
+    "doc-009.pdf": 11,
+    "doc-010.pdf": 12,
+    "doc-011.pdf": 13,
+    "doc-012.pdf": 14,
+    "doc-013.pdf": 15,
+    "doc-014.pdf": 16,
+    "doc-015.pdf": 17,
+    "doc-016.pdf": 18,
+    "doc-017.pdf": 19,
+    "doc-018.pdf": 20,
+    "doc-019.pdf": 21,
+    "doc-020.pdf": 22,
+    "doc-021.pdf": 23,
+    "doc-022.pdf": 24,
+    "doc-023.pdf": 25,
+    "doc-024.pdf": 26,
+    "doc-025.pdf": 27,
+    "doc-026.pdf": 28,
+    "doc-027.pdf": 29,
+    "doc-028.pdf": 30,
+    "doc-029.pdf": 31,
+    "doc-030.pdf": 32,
+    "doc-031.pdf": 33,
+    "doc-032.pdf": 34,
+    "doc-033.pdf": 35,
+    "doc-034.pdf": 36,
+    "doc-035.pdf": 37,
+    "doc-036.pdf": 38,
+    "doc-037.pdf": 39,
+    "doc-038.pdf": 40,
+    "doc-039.pdf": 41,
+    "doc-040.pdf": 42,
+    "doc-041.pdf": 43,
+    "doc-042.pdf": 44,
+    "doc-043.pdf": 45,
+    "doc-044.pdf": 46,
+    "doc-045.pdf": 47,
+    "doc-046.pdf": 48,
+    "doc-047.pdf": 49,
+    "doc-048.pdf": 50,
+    "doc-049.pdf": 51,
+    "doc-050.pdf": 52,
+    "doc-051.pdf": 53,
+    "doc-052.pdf": 54,
+    "doc-053.pdf": 55,
+    "doc-054.pdf": 56,
+    "doc-055.pdf": 57,
+    "doc-056.pdf": 58,
+    "doc-057.pdf": 59,
+    "doc-058.pdf": 60,
+    "doc-059.pdf": 61,
+    "doc-060.pdf": 62,
+    "doc-recheado.pdf": 63
+   },
+   "convert_seconds": 22.4,
+   "index_seconds": 7.0,
+   "conversion_failed": [],
+   "needle_checks": [
+    {
+     "id": "q001",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q002",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q003",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q004",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q005",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q006",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q007",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q008",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q009",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q010",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q011",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q012",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q013",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q014",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q015",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q016",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q017",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q018",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q019",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q020",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q021",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q022",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q023",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q024",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q025",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q026",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q027",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q028",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q029",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q030",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q031",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q032",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q033",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q034",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q035",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q036",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q037",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q038",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q039",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q040",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q041",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q042",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q043",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q044",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "recheado-acronym",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "recheado-name",
+     "found_on_expected_page": true
+    }
+   ],
+   "sample": {
+    "request_id": 1,
+    "kind": "sample",
+    "document_count": 5,
+    "is_full_load": false
+   },
+   "sample_result": {
+    "request_id": 1,
+    "finished": true,
+    "documents": 5,
+    "indexed": 5,
+    "failed": 0,
+    "failure_rate": 0.0,
+    "measured": {
+     "seconds": 3.412757,
+     "bytes": 482408,
+     "chunks": 50
+    },
+    "full_load_estimate": {
+     "label": "estimativa derivada do medido",
+     "documents": 56,
+     "seconds": 38.2228784,
+     "bytes": 5402969
+    }
+   },
+   "full_load": {
+    "request_id": 2,
+    "kind": "full_load",
+    "document_count": 56
+   },
+   "index_status": {
+    "project_id": 2,
+    "embedding_model": {
+     "name": "Alibaba-NLP/gte-multilingual-base",
+     "revision": "6dde5e2ebcac02a5459a3cf310346901fa1dc8ff",
+     "dimension": 768
+    },
+    "counts": {
+     "total": 61,
+     "eligible": 61,
+     "indexed": 61,
+     "failed": 0,
+     "pending": 0,
+     "in_progress": 0,
+     "outdated": 0,
+     "not_eligible": 0,
+     "absent": 0
+    },
+    "searchable_chunks": 722,
+    "auto_index": true,
+    "full_load_confirmed_at": "2026-12-05T06:19:22.494527+00:00",
+    "current_request": null
+   },
+   "role": "referência (SC-003, SC-001, SC-002)"
+  },
+  {
+   "schema": 1,
+   "created_at": "2026-12-05T06:19:49.384280+00:00",
+   "project_id": 3,
+   "project_name": "referencia-b",
+   "documents_requested": 20,
+   "document_ids": {
+    "doc-001.pdf": 64,
+    "doc-002.pdf": 65,
+    "doc-003.pdf": 66,
+    "doc-004.pdf": 67,
+    "doc-005.pdf": 68,
+    "doc-006.pdf": 69,
+    "doc-007.pdf": 70,
+    "doc-008.pdf": 71,
+    "doc-009.pdf": 72,
+    "doc-010.pdf": 73,
+    "doc-011.pdf": 74,
+    "doc-012.pdf": 75,
+    "doc-013.pdf": 76,
+    "doc-014.pdf": 77,
+    "doc-015.pdf": 78,
+    "doc-016.pdf": 79,
+    "doc-017.pdf": 80,
+    "doc-018.pdf": 81,
+    "doc-019.pdf": 82,
+    "doc-020.pdf": 83
+   },
+   "convert_seconds": 6.1,
+   "index_seconds": 4.3,
+   "conversion_failed": [],
+   "needle_checks": [
+    {
+     "id": "q001",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q002",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q003",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q004",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q005",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q006",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q007",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q008",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q009",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q010",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q011",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q012",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q013",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q014",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q015",
+     "found_on_expected_page": true
+    }
+   ],
+   "sample": {
+    "request_id": 3,
+    "kind": "sample",
+    "document_count": 5,
+    "is_full_load": false
+   },
+   "sample_result": {
+    "request_id": 3,
+    "finished": true,
+    "documents": 5,
+    "indexed": 5,
+    "failed": 0,
+    "failure_rate": 0.0,
+    "measured": {
+     "seconds": 1.203456,
+     "bytes": 592412,
+     "chunks": 60
+    },
+    "full_load_estimate": {
+     "label": "estimativa derivada do medido",
+     "documents": 15,
+     "seconds": 3.6103680000000002,
+     "bytes": 1777236
+    }
+   },
+   "full_load": {
+    "request_id": 4,
+    "kind": "full_load",
+    "document_count": 15
+   },
+   "index_status": {
+    "project_id": 3,
+    "embedding_model": {
+     "name": "Alibaba-NLP/gte-multilingual-base",
+     "revision": "6dde5e2ebcac02a5459a3cf310346901fa1dc8ff",
+     "dimension": 768
+    },
+    "counts": {
+     "total": 20,
+     "eligible": 20,
+     "indexed": 20,
+     "failed": 0,
+     "pending": 0,
+     "in_progress": 0,
+     "outdated": 0,
+     "not_eligible": 0,
+     "absent": 0
+    },
+    "searchable_chunks": 240,
+    "auto_index": true,
+    "full_load_confirmed_at": "2026-12-05T06:19:47.164339+00:00",
+    "current_request": null
+   },
+   "role": "segundo projeto populado (12.5)"
+  },
+  {
+   "schema": 1,
+   "created_at": "2026-12-05T06:28:53.496744+00:00",
+   "project_id": 4,
+   "project_name": "referencia-escala",
+   "documents_requested": 401,
+   "document_ids": {
+    "doc-001.pdf": 84,
+    "doc-002.pdf": 85,
+    "doc-003.pdf": 86,
+    "doc-004.pdf": 87,
+    "doc-005.pdf": 88,
+    "doc-006.pdf": 89,
+    "doc-007.pdf": 90,
+    "doc-008.pdf": 91,
+    "doc-009.pdf": 92,
+    "doc-010.pdf": 93,
+    "doc-011.pdf": 94,
+    "doc-012.pdf": 95,
+    "doc-013.pdf": 96,
+    "doc-014.pdf": 97,
+    "doc-015.pdf": 98,
+    "doc-016.pdf": 99,
+    "doc-017.pdf": 100,
+    "doc-018.pdf": 101,
+    "doc-019.pdf": 102,
+    "doc-020.pdf": 103,
+    "doc-021.pdf": 104,
+    "doc-022.pdf": 105,
+    "doc-023.pdf": 106,
+    "doc-024.pdf": 107,
+    "doc-025.pdf": 108,
+    "doc-026.pdf": 109,
+    "doc-027.pdf": 110,
+    "doc-028.pdf": 111,
+    "doc-029.pdf": 112,
+    "doc-030.pdf": 113,
+    "doc-031.pdf": 114,
+    "doc-032.pdf": 115,
+    "doc-033.pdf": 116,
+    "doc-034.pdf": 117,
+    "doc-035.pdf": 118,
+    "doc-036.pdf": 119,
+    "doc-037.pdf": 120,
+    "doc-038.pdf": 121,
+    "doc-039.pdf": 122,
+    "doc-040.pdf": 123,
+    "doc-041.pdf": 124,
+    "doc-042.pdf": 125,
+    "doc-043.pdf": 126,
+    "doc-044.pdf": 127,
+    "doc-045.pdf": 128,
+    "doc-046.pdf": 129,
+    "doc-047.pdf": 130,
+    "doc-048.pdf": 131,
+    "doc-049.pdf": 132,
+    "doc-050.pdf": 133,
+    "doc-051.pdf": 134,
+    "doc-052.pdf": 135,
+    "doc-053.pdf": 136,
+    "doc-054.pdf": 137,
+    "doc-055.pdf": 138,
+    "doc-056.pdf": 139,
+    "doc-057.pdf": 140,
+    "doc-058.pdf": 141,
+    "doc-059.pdf": 142,
+    "doc-060.pdf": 143,
+    "doc-061.pdf": 144,
+    "doc-062.pdf": 145,
+    "doc-063.pdf": 146,
+    "doc-064.pdf": 147,
+    "doc-065.pdf": 148,
+    "doc-066.pdf": 149,
+    "doc-067.pdf": 150,
+    "doc-068.pdf": 151,
+    "doc-069.pdf": 152,
+    "doc-070.pdf": 153,
+    "doc-071.pdf": 154,
+    "doc-072.pdf": 155,
+    "doc-073.pdf": 156,
+    "doc-074.pdf": 157,
+    "doc-075.pdf": 158,
+    "doc-076.pdf": 159,
+    "doc-077.pdf": 160,
+    "doc-078.pdf": 161,
+    "doc-079.pdf": 162,
+    "doc-080.pdf": 163,
+    "doc-081.pdf": 164,
+    "doc-082.pdf": 165,
+    "doc-083.pdf": 166,
+    "doc-084.pdf": 167,
+    "doc-085.pdf": 168,
+    "doc-086.pdf": 169,
+    "doc-087.pdf": 170,
+    "doc-088.pdf": 171,
+    "doc-089.pdf": 172,
+    "doc-090.pdf": 173,
+    "doc-091.pdf": 174,
+    "doc-092.pdf": 175,
+    "doc-093.pdf": 176,
+    "doc-094.pdf": 177,
+    "doc-095.pdf": 178,
+    "doc-096.pdf": 179,
+    "doc-097.pdf": 180,
+    "doc-098.pdf": 181,
+    "doc-099.pdf": 182,
+    "doc-100.pdf": 183,
+    "doc-101.pdf": 184,
+    "doc-102.pdf": 185,
+    "doc-103.pdf": 186,
+    "doc-104.pdf": 187,
+    "doc-105.pdf": 188,
+    "doc-106.pdf": 189,
+    "doc-107.pdf": 190,
+    "doc-108.pdf": 191,
+    "doc-109.pdf": 192,
+    "doc-110.pdf": 193,
+    "doc-111.pdf": 194,
+    "doc-112.pdf": 195,
+    "doc-113.pdf": 196,
+    "doc-114.pdf": 197,
+    "doc-115.pdf": 198,
+    "doc-116.pdf": 199,
+    "doc-117.pdf": 200,
+    "doc-118.pdf": 201,
+    "doc-119.pdf": 202,
+    "doc-120.pdf": 203,
+    "doc-121.pdf": 204,
+    "doc-122.pdf": 205,
+    "doc-123.pdf": 206,
+    "doc-124.pdf": 207,
+    "doc-125.pdf": 208,
+    "doc-126.pdf": 209,
+    "doc-127.pdf": 210,
+    "doc-128.pdf": 211,
+    "doc-129.pdf": 212,
+    "doc-130.pdf": 213,
+    "doc-131.pdf": 214,
+    "doc-132.pdf": 215,
+    "doc-133.pdf": 216,
+    "doc-134.pdf": 217,
+    "doc-135.pdf": 218,
+    "doc-136.pdf": 219,
+    "doc-137.pdf": 220,
+    "doc-138.pdf": 221,
+    "doc-139.pdf": 222,
+    "doc-140.pdf": 223,
+    "doc-141.pdf": 224,
+    "doc-142.pdf": 225,
+    "doc-143.pdf": 226,
+    "doc-144.pdf": 227,
+    "doc-145.pdf": 228,
+    "doc-146.pdf": 229,
+    "doc-147.pdf": 230,
+    "doc-148.pdf": 231,
+    "doc-149.pdf": 232,
+    "doc-150.pdf": 233,
+    "doc-151.pdf": 234,
+    "doc-152.pdf": 235,
+    "doc-153.pdf": 236,
+    "doc-154.pdf": 237,
+    "doc-155.pdf": 238,
+    "doc-156.pdf": 239,
+    "doc-157.pdf": 240,
+    "doc-158.pdf": 241,
+    "doc-159.pdf": 242,
+    "doc-160.pdf": 243,
+    "doc-161.pdf": 244,
+    "doc-162.pdf": 245,
+    "doc-163.pdf": 246,
+    "doc-164.pdf": 247,
+    "doc-165.pdf": 248,
+    "doc-166.pdf": 249,
+    "doc-167.pdf": 250,
+    "doc-168.pdf": 251,
+    "doc-169.pdf": 252,
+    "doc-170.pdf": 253,
+    "doc-171.pdf": 254,
+    "doc-172.pdf": 255,
+    "doc-173.pdf": 256,
+    "doc-174.pdf": 257,
+    "doc-175.pdf": 258,
+    "doc-176.pdf": 259,
+    "doc-177.pdf": 260,
+    "doc-178.pdf": 261,
+    "doc-179.pdf": 262,
+    "doc-180.pdf": 263,
+    "doc-181.pdf": 264,
+    "doc-182.pdf": 265,
+    "doc-183.pdf": 266,
+    "doc-184.pdf": 267,
+    "doc-185.pdf": 268,
+    "doc-186.pdf": 269,
+    "doc-187.pdf": 270,
+    "doc-188.pdf": 271,
+    "doc-189.pdf": 272,
+    "doc-190.pdf": 273,
+    "doc-191.pdf": 274,
+    "doc-192.pdf": 275,
+    "doc-193.pdf": 276,
+    "doc-194.pdf": 277,
+    "doc-195.pdf": 278,
+    "doc-196.pdf": 279,
+    "doc-197.pdf": 280,
+    "doc-198.pdf": 281,
+    "doc-199.pdf": 282,
+    "doc-200.pdf": 283,
+    "doc-201.pdf": 284,
+    "doc-202.pdf": 285,
+    "doc-203.pdf": 286,
+    "doc-204.pdf": 287,
+    "doc-205.pdf": 288,
+    "doc-206.pdf": 289,
+    "doc-207.pdf": 290,
+    "doc-208.pdf": 291,
+    "doc-209.pdf": 292,
+    "doc-210.pdf": 293,
+    "doc-211.pdf": 294,
+    "doc-212.pdf": 295,
+    "doc-213.pdf": 296,
+    "doc-214.pdf": 297,
+    "doc-215.pdf": 298,
+    "doc-216.pdf": 299,
+    "doc-217.pdf": 300,
+    "doc-218.pdf": 301,
+    "doc-219.pdf": 302,
+    "doc-220.pdf": 303,
+    "doc-221.pdf": 304,
+    "doc-222.pdf": 305,
+    "doc-223.pdf": 306,
+    "doc-224.pdf": 307,
+    "doc-225.pdf": 308,
+    "doc-226.pdf": 309,
+    "doc-227.pdf": 310,
+    "doc-228.pdf": 311,
+    "doc-229.pdf": 312,
+    "doc-230.pdf": 313,
+    "doc-231.pdf": 314,
+    "doc-232.pdf": 315,
+    "doc-233.pdf": 316,
+    "doc-234.pdf": 317,
+    "doc-235.pdf": 318,
+    "doc-236.pdf": 319,
+    "doc-237.pdf": 320,
+    "doc-238.pdf": 321,
+    "doc-239.pdf": 322,
+    "doc-240.pdf": 323,
+    "doc-241.pdf": 324,
+    "doc-242.pdf": 325,
+    "doc-243.pdf": 326,
+    "doc-244.pdf": 327,
+    "doc-245.pdf": 328,
+    "doc-246.pdf": 329,
+    "doc-247.pdf": 330,
+    "doc-248.pdf": 331,
+    "doc-249.pdf": 332,
+    "doc-250.pdf": 333,
+    "doc-251.pdf": 334,
+    "doc-252.pdf": 335,
+    "doc-253.pdf": 336,
+    "doc-254.pdf": 337,
+    "doc-255.pdf": 338,
+    "doc-256.pdf": 339,
+    "doc-257.pdf": 340,
+    "doc-258.pdf": 341,
+    "doc-259.pdf": 342,
+    "doc-260.pdf": 343,
+    "doc-261.pdf": 344,
+    "doc-262.pdf": 345,
+    "doc-263.pdf": 346,
+    "doc-264.pdf": 347,
+    "doc-265.pdf": 348,
+    "doc-266.pdf": 349,
+    "doc-267.pdf": 350,
+    "doc-268.pdf": 351,
+    "doc-269.pdf": 352,
+    "doc-270.pdf": 353,
+    "doc-271.pdf": 354,
+    "doc-272.pdf": 355,
+    "doc-273.pdf": 356,
+    "doc-274.pdf": 357,
+    "doc-275.pdf": 358,
+    "doc-276.pdf": 359,
+    "doc-277.pdf": 360,
+    "doc-278.pdf": 361,
+    "doc-279.pdf": 362,
+    "doc-280.pdf": 363,
+    "doc-281.pdf": 364,
+    "doc-282.pdf": 365,
+    "doc-283.pdf": 366,
+    "doc-284.pdf": 367,
+    "doc-285.pdf": 368,
+    "doc-286.pdf": 369,
+    "doc-287.pdf": 370,
+    "doc-288.pdf": 371,
+    "doc-289.pdf": 372,
+    "doc-290.pdf": 373,
+    "doc-291.pdf": 374,
+    "doc-292.pdf": 375,
+    "doc-293.pdf": 376,
+    "doc-294.pdf": 377,
+    "doc-295.pdf": 378,
+    "doc-296.pdf": 379,
+    "doc-297.pdf": 380,
+    "doc-298.pdf": 381,
+    "doc-299.pdf": 382,
+    "doc-300.pdf": 383,
+    "doc-301.pdf": 384,
+    "doc-302.pdf": 385,
+    "doc-303.pdf": 386,
+    "doc-304.pdf": 387,
+    "doc-305.pdf": 388,
+    "doc-306.pdf": 389,
+    "doc-307.pdf": 390,
+    "doc-308.pdf": 391,
+    "doc-309.pdf": 392,
+    "doc-310.pdf": 393,
+    "doc-311.pdf": 394,
+    "doc-312.pdf": 395,
+    "doc-313.pdf": 396,
+    "doc-314.pdf": 397,
+    "doc-315.pdf": 398,
+    "doc-316.pdf": 399,
+    "doc-317.pdf": 400,
+    "doc-318.pdf": 401,
+    "doc-319.pdf": 402,
+    "doc-320.pdf": 403,
+    "doc-321.pdf": 404,
+    "doc-322.pdf": 405,
+    "doc-323.pdf": 406,
+    "doc-324.pdf": 407,
+    "doc-325.pdf": 408,
+    "doc-326.pdf": 409,
+    "doc-327.pdf": 410,
+    "doc-328.pdf": 411,
+    "doc-329.pdf": 412,
+    "doc-330.pdf": 413,
+    "doc-331.pdf": 414,
+    "doc-332.pdf": 415,
+    "doc-333.pdf": 416,
+    "doc-334.pdf": 417,
+    "doc-335.pdf": 418,
+    "doc-336.pdf": 419,
+    "doc-337.pdf": 420,
+    "doc-338.pdf": 421,
+    "doc-339.pdf": 422,
+    "doc-340.pdf": 423,
+    "doc-341.pdf": 424,
+    "doc-342.pdf": 425,
+    "doc-343.pdf": 426,
+    "doc-344.pdf": 427,
+    "doc-345.pdf": 428,
+    "doc-346.pdf": 429,
+    "doc-347.pdf": 430,
+    "doc-348.pdf": 431,
+    "doc-349.pdf": 432,
+    "doc-350.pdf": 433,
+    "doc-351.pdf": 434,
+    "doc-352.pdf": 435,
+    "doc-353.pdf": 436,
+    "doc-354.pdf": 437,
+    "doc-355.pdf": 438,
+    "doc-356.pdf": 439,
+    "doc-357.pdf": 440,
+    "doc-358.pdf": 441,
+    "doc-359.pdf": 442,
+    "doc-360.pdf": 443,
+    "doc-361.pdf": 444,
+    "doc-362.pdf": 445,
+    "doc-363.pdf": 446,
+    "doc-364.pdf": 447,
+    "doc-365.pdf": 448,
+    "doc-366.pdf": 449,
+    "doc-367.pdf": 450,
+    "doc-368.pdf": 451,
+    "doc-369.pdf": 452,
+    "doc-370.pdf": 453,
+    "doc-371.pdf": 454,
+    "doc-372.pdf": 455,
+    "doc-373.pdf": 456,
+    "doc-374.pdf": 457,
+    "doc-375.pdf": 458,
+    "doc-376.pdf": 459,
+    "doc-377.pdf": 460,
+    "doc-378.pdf": 461,
+    "doc-379.pdf": 462,
+    "doc-380.pdf": 463,
+    "doc-381.pdf": 464,
+    "doc-382.pdf": 465,
+    "doc-383.pdf": 466,
+    "doc-384.pdf": 467,
+    "doc-385.pdf": 468,
+    "doc-386.pdf": 469,
+    "doc-387.pdf": 470,
+    "doc-388.pdf": 471,
+    "doc-389.pdf": 472,
+    "doc-390.pdf": 473,
+    "doc-391.pdf": 474,
+    "doc-392.pdf": 475,
+    "doc-393.pdf": 476,
+    "doc-394.pdf": 477,
+    "doc-395.pdf": 478,
+    "doc-396.pdf": 479,
+    "doc-397.pdf": 480,
+    "doc-398.pdf": 481,
+    "doc-399.pdf": 482,
+    "doc-400.pdf": 483,
+    "doc-recheado.pdf": 484
+   },
+   "convert_seconds": 126.1,
+   "index_seconds": 26.7,
+   "conversion_failed": [],
+   "needle_checks": [
+    {
+     "id": "q001",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q002",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q003",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q004",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q005",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q006",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q007",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q008",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q009",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q010",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q011",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q012",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q013",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q014",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q015",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q016",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q017",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q018",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q019",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q020",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q021",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q022",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q023",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q024",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q025",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q026",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q027",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q028",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q029",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q030",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q031",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q032",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q033",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q034",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q035",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q036",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q037",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q038",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q039",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q040",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q041",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q042",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q043",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "q044",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "recheado-acronym",
+     "found_on_expected_page": true
+    },
+    {
+     "id": "recheado-name",
+     "found_on_expected_page": true
+    }
+   ],
+   "sample": {
+    "request_id": 5,
+    "kind": "sample",
+    "document_count": 5,
+    "is_full_load": false
+   },
+   "sample_result": {
+    "request_id": 5,
+    "finished": true,
+    "documents": 5,
+    "indexed": 5,
+    "failed": 0,
+    "failure_rate": 0.0,
+    "measured": {
+     "seconds": 1.268831,
+     "bytes": 481412,
+     "chunks": 50
+    },
+    "full_load_estimate": {
+     "label": "estimativa derivada do medido",
+     "documents": 396,
+     "seconds": 100.4914152,
+     "bytes": 38127830
+    }
+   },
+   "full_load": {
+    "request_id": 6,
+    "kind": "full_load",
+    "document_count": 396
+   },
+   "index_status": {
+    "project_id": 4,
+    "embedding_model": {
+     "name": "Alibaba-NLP/gte-multilingual-base",
+     "revision": "6dde5e2ebcac02a5459a3cf310346901fa1dc8ff",
+     "dimension": 768
+    },
+    "counts": {
+     "total": 401,
+     "eligible": 401,
+     "indexed": 401,
+     "failed": 0,
+     "pending": 0,
+     "in_progress": 0,
+     "outdated": 0,
+     "not_eligible": 0,
+     "absent": 0
+    },
+    "searchable_chunks": 4802,
+    "auto_index": true,
+    "full_load_confirmed_at": "2026-12-05T06:28:28.957953+00:00",
+    "current_request": null
+   },
+   "role": "escala maior (tendência)"
+  }
+ ]
+}

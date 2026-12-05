@@ -26,7 +26,7 @@ no ar|derrubada --down.sh --apagar-dados + confirmação--> derrubada sem volume
 | Campo | Tipo | Valores | Notas |
 |---|---|---|---|
 | name | string | `postgres` \| `rabbitmq` \| `api` | |
-| image | string | `postgres:18-trixie` \| `rabbitmq:4.4-management` \| build local `stack/api/Dockerfile` | research Decisions 1–3 |
+| image | string | `pgvector/pgvector:0.8.7-pg18-trixie` (digest fixado) \| `rabbitmq:4.4-management` \| build local `stack/api/Dockerfile` | research Decisions 1–3; a imagem do Postgres mudou na feature `document-index` (FR-016 da spec) [reconciled:updated 2026-12-05 evidence=stack/compose.yaml:21] |
 | container_ports | list[int] | postgres `5432`; rabbitmq `5672` (e `15672` só com o opt-in `--management-panel`, via `stack/compose.management.yaml`); api `8000` | portas dos serviços: research S01b, S07; 8000 é [PROPOSTA] |
 | host_binding | string | sempre `127.0.0.1` | literal no compose, não parametrizável (FR-006) |
 | host_port_var | string | ver `Parameters` | |

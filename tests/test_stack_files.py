@@ -185,6 +185,15 @@ def test_data_volumes_are_named_and_mounted_where_the_images_expect(compose):
     ]
 
 
+def test_postgres_image_is_pgvector_on_postgres_18_with_pinned_digest(compose):
+    # Feature document-index (FR-037): imagem do pgvector sobre o Postgres 18 (trixie), com digest fixado.
+    image = compose["services"]["postgres"]["image"]
+    assert re.fullmatch(r"pgvector/pgvector:0\.8\.7-pg18-trixie@sha256:[0-9a-f]{64}", image), image
+    # O volume e o PGDATA padrão da 18 não mudam: o mesmo `pgdata` serve às duas imagens.
+    assert compose["services"]["postgres"]["volumes"] == ["pgdata:/var/lib/postgresql"]
+    assert "PGDATA" not in compose["services"]["postgres"]["environment"]
+
+
 def test_api_image_is_built_locally_from_the_repo_root(compose):
     api = compose["services"]["api"]
     assert api["image"] == "artigo2md-api:local"

@@ -459,19 +459,47 @@ def test_importing_the_api_or_serving_other_routes_does_not_load_the_llm_layer()
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-# ── 4.5.5: roundtrip real, opt-in ────────────────────────────────────────────────
-@pytest.mark.skipif(os.environ.get("ARTIGO2MD_STACK") != "1", reason="defina ARTIGO2MD_STACK=1 com a stack no ar")
-def test_real_stack_roundtrip_matches_the_contract_and_the_container_log_has_no_key():
-    import subprocess
+# ── 4.5.5: roundtrip real, opt-in (stack ISOLADA; tarefa 13.6, dec-091) ──────────────────────────────────────────
+# O roundtrip NUNCA usa a stack do operador, a chave do operador nem um provedor real:
+#  - sobe um projeto Compose `artigo2md-it-<hex>` (guarda de tests/stack_isolation.py) com a imagem de tag própria e
+#    porta de API livre (nunca a 8778 do operador); o token do app é gerado aqui e vai só ao `.env` da cópia de teste;
+#  - a "chave" é uma string FALSA gerada na hora (nenhuma rota do roundtrip chama o provedor remoto: só guarda, lê e apaga a
+#    credencial em memória) e a porta do Ollama aponta para uma porta sem ninguém ouvindo (a sonda dá `reachable: false`);
+#  - qualquer parte que exija provedor real (Anthropic ou Ollama) é conferência MANUAL do operador, não deste teste.
+ROUNDTRIP_NEEDS_STACK = pytest.mark.skipif(os.environ.get("ARTIGO2MD_STACK") != "1", reason="defina ARTIGO2MD_STACK=1 (Docker)")
+
+
+def roundtrip_base_url(ports: dict) -> str:
+    """URL da API de teste; recusa a porta do operador antes de qualquer conexão."""
+    from stack_isolation import assert_no_operator_ports
+
+    assert_no_operator_ports([ports["ARTIGO2MD_API_PORT"]])
+    return f"http://127.0.0.1:{ports['ARTIGO2MD_API_PORT']}/v1/assistant"
+
+
+@pytest.fixture(scope="module")
+def isolated_assistant_stack(tmp_path_factory):
+    import secrets
+
+    from test_stack_integration import _free_port, launch_stack
+
+    token = secrets.token_hex(24)  # token do app só desta execução; nunca o do operador
+    extra = {"ARTIGO2MD_API_APP_TOKEN": token, "ARTIGO2MD_OLLAMA_PORT": str(_free_port())}
+    with launch_stack(tmp_path_factory, extra_env=extra) as st:
+        # sobe pelo Compose do projeto isolado (nunca up.sh); a imagem da API é a de tag própria, já construída
+        up = st.dc("up", "--detach", "--wait", "--wait-timeout", "180", "--no-build", "--pull", "never")
+        assert up.returncode == 0, st.show(up)
+        yield st, token
+
+
+@ROUNDTRIP_NEEDS_STACK
+def test_real_stack_roundtrip_matches_the_contract_and_the_container_log_has_no_key(isolated_assistant_stack):
     import urllib.error
     import urllib.request
 
-    token = os.environ.get("ARTIGO2MD_API_APP_TOKEN", "")
-    port = os.environ.get("ARTIGO2MD_API_PORT", "8778")
-    if not token:
-        pytest.skip("defina ARTIGO2MD_API_APP_TOKEN com o token da stack")
-    base = f"http://127.0.0.1:{port}/v1/assistant"
-    key = "sk-ant-api03-ROUNDTRIP-" + "x" * 24
+    st, token = isolated_assistant_stack
+    base = roundtrip_base_url(st.ports)
+    key = "sk-ant-api03-ROUNDTRIP-" + "x" * 24  # FALSA: não existe em nenhum provedor
 
     def call_real(method, path, body=None):
         req = urllib.request.Request(base + path, method=method, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
@@ -492,11 +520,11 @@ def test_real_stack_roundtrip_matches_the_contract_and_the_container_log_has_no_
     assert status == 200 and set(availability) == AVAILABILITY_FIELDS
     status, local = call_real("GET", "/local-provider")
     assert status == 200 and set(local) == {"reachable", "version", "models", "checked_at"}
+    assert local["reachable"] is False  # porta do Ollama de teste sem ninguém ouvindo: nenhum provedor real foi contatado
     status, removed = call_real("DELETE", "/credential")
     assert status == 200 and removed["present"] is False
-    logs = subprocess.run(["docker", "compose", "-f", str(Path(__file__).parent.parent / "stack" / "compose.yaml"), "logs", "api"],
-                          capture_output=True, text=True, timeout=60)
-    assert key not in logs.stdout + logs.stderr
+    logs = st.dc("logs", "--no-color", "api", timeout=60)  # `-p` do projeto ISOLADO (nunca o `artigo2md` do operador)
+    assert key not in logs.stdout + logs.stderr and token not in logs.stdout + logs.stderr
 
 
 # ── porta do Ollama configurada na API (llm-providers 8.4.1, dec-047) ──────────────────────────────────────────

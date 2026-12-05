@@ -23,6 +23,7 @@ MIGRATIONS_DIR = Path(migrator.__file__).parent / "migrations"
 SQL_0001 = (MIGRATIONS_DIR / "0001_initial.sql").read_text(encoding="utf-8")
 SQL_0002 = (MIGRATIONS_DIR / "0002_project_api.sql").read_text(encoding="utf-8")
 SQL_0004 = (MIGRATIONS_DIR / "0004_assistant.sql").read_text(encoding="utf-8")
+SQL_0005 = (MIGRATIONS_DIR / "0005_document_index.sql").read_text(encoding="utf-8")
 
 
 def _current_check_lists() -> dict[str, tuple[str, ...]]:
@@ -114,7 +115,7 @@ def test_sql_declares_the_documented_objects():
 def test_sql_identifiers_are_ascii_snake_case_english_shape():
     """Quickstart, cenário 14.4 (FR-020): todo identificador declarado é ASCII `snake_case`."""
     names: list[str] = []
-    for sql in (SQL_0001, SQL_0002, SQL_0004):
+    for sql in (SQL_0001, SQL_0002, SQL_0004, SQL_0005):
         names += re.findall(
             r"CREATE (?:OR REPLACE )?(?:UNIQUE )?(?:TABLE|INDEX|FUNCTION|TRIGGER|CONSTRAINT TRIGGER) (\w+)", sql
         )
@@ -401,3 +402,100 @@ def test_apply_migrations_connect_failure_is_generic_and_hides_the_password(monk
         asyncio.run(migrator.apply_migrations(settings))
     assert "senha-super-secreta" not in str(caught.value)
     assert caught.value.__cause__ is None and caught.value.__suppress_context__
+
+
+# --- migração 0005 (document-index, tarefa 4.3.6) ----------------------------------------------------
+
+# SHA-256 dos arquivos 0001 a 0004 conferido em 2026-12-04 (`shasum -a 256`), com os quatro arquivos sem
+# alteração no git (`git status`): a 0005 é aditiva e nenhuma migração publicada pode mudar (FR-042).
+PUBLISHED_CHECKSUMS = {
+    1: "0d3ef8d8d8a4bb2116cb2d37bf0b9f7c2dcd105cd40c1549eb13ebb48fdd3561",
+    2: "97d7bce0d0fb9027d751add7a2cb4a4a5efc9730c4fdbb3fefda0ce4fde90280",
+    3: "308053a26d338838ca9226022046071344c2ec7e472ed25f080f11ae36444474",
+    4: "55dd0425738645a9796a253164513a631dd7bc243c99940bb89e0b9bd3b52651",
+}
+
+
+def _statements(sql: str) -> list[str]:
+    """Instruções do arquivo sem comentários de linha (as migrações não usam `;` dentro de literais)."""
+    without_comments = "\n".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
+    return [part.strip() for part in re.split(r";\s*(?:\n|$)", without_comments) if part.strip()]
+
+
+def test_published_migrations_0001_to_0004_keep_their_checksums():
+    by_version = {m.version: m.checksum for m in migrator.known_migrations()}
+    for version, checksum in PUBLISHED_CHECKSUMS.items():
+        assert by_version[version] == checksum, version
+
+
+def test_migration_0005_follows_0004_contiguously_and_starts_with_the_extension():
+    names = [m.name for m in migrator.known_migrations()]
+    assert names[4] == "0005_document_index.sql"
+    assert _statements(SQL_0005)[0] == "CREATE EXTENSION IF NOT EXISTS vector"
+
+
+def test_migration_0005_declares_the_documented_objects():
+    for table in (
+        "index_scope", "embedding_models", "index_requests", "project_index_settings", "index_runs", "chunks",
+        "index_documents", "index_removal_confirmations", "index_removals", "project_deletion_audit",
+    ):
+        assert f"CREATE TABLE {table} (" in SQL_0005, table
+    # Mesma definição de tests/test_index_text_search_integration.py (coluna gerada confirmada no banco real).
+    assert "search_vector       tsvector GENERATED ALWAYS AS (to_tsvector('simple', search_text)) STORED" in SQL_0005
+    assert "embedding           vector(768)" in SQL_0005
+    assert "USING hnsw (embedding vector_cosine_ops)" in SQL_0005
+    assert "USING gin (search_vector)" in SQL_0005
+    assert "CREATE UNIQUE INDEX index_runs_one_active_per_document" in SQL_0005
+    assert "CONSTRAINT chunks_run_ordinal_key UNIQUE (run_id, ordinal)" in SQL_0005
+    assert "'rebuild'" in SQL_0005  # kind de index_requests (block-009)
+
+
+def test_migration_0005_audit_table_has_no_foreign_key_and_no_identifying_columns():
+    block = SQL_0005[SQL_0005.index("CREATE TABLE project_deletion_audit ("):]
+    block = block[: block.index(");")]
+    assert "REFERENCES" not in block  # fora da cascata (block-008)
+    for forbidden in ("name", "path", "text", "token", "content"):
+        assert not re.search(rf"(?m)^\s+\w*{forbidden}\w*\s", block), forbidden
+    assert "BEFORE UPDATE OR DELETE ON project_deletion_audit" in SQL_0005  # só acréscimo
+
+
+def test_migration_0005_event_types_keep_the_0002_set_plus_the_seven_index_events():
+    lists = _check_lists(SQL_0005)["history_events_event_type_check"]
+    previous = _check_lists(SQL_0002)["history_events_event_type_check"]
+    assert lists[: len(previous)] == previous
+    assert lists[len(previous):] == (
+        "index_requested", "index_started", "index_succeeded", "index_failed",
+        "index_full_load_confirmed", "index_removal_refused", "index_removed",
+    )
+    assert lists == models.EVENT_TYPES
+
+
+def test_migration_0005_only_adds_and_never_touches_other_tables_but_the_event_check():
+    altered = re.findall(r"(?m)^ALTER TABLE (\w+)", SQL_0005)
+    assert altered == ["history_events", "history_events"]  # DROP + ADD da CHECK de tipos de evento
+    assert not re.search(r"(?m)^(DROP TABLE|TRUNCATE|DELETE FROM|UPDATE )", SQL_0005)
+
+
+def test_runner_applies_0005_in_one_migration_with_the_extension_first():
+    migration = next(m for m in migrator.known_migrations() if m.version == 5)
+    connection = FakeConnection(history=[(m.version, m.checksum) for m in migrator.known_migrations() if m.version < 5])
+    report = asyncio.run(migrator.apply_migrations_on(connection, list(migrator.known_migrations())))
+    assert report.applied == (5,)
+    executed = [s for s in connection.statements if s == migration.sql]
+    assert len(executed) == 1  # o arquivo inteiro roda numa só chamada, dentro da transação do runner
+
+
+def test_missing_extension_never_leaks_the_raw_server_text():
+    raw = 'extension "vector" is not available password=segredo-0005'
+    connection = FakeConnection(
+        history=[(m.version, m.checksum) for m in migrator.known_migrations() if m.version < 5],
+        fail_on="CREATE EXTENSION IF NOT EXISTS vector",
+        fail_with=asyncpg.PostgresError(raw),
+    )
+    with pytest.raises(errors.MigrationFailedError) as caught:
+        asyncio.run(migrator.apply_migrations_on(connection, list(migrator.known_migrations())))
+    text = str(caught.value)
+    assert "0005_document_index.sql" in text and "foi desfeita" in text
+    assert "segredo-0005" not in text and "vector" not in text.replace("0005_document_index", "")
+    assert "stack/compose.yaml" in text and "stack/up.sh --atualizar-imagens" in text  # diz o que fazer (11.4.2)
+    assert "Os dados existentes não foram alterados." in text

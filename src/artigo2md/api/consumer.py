@@ -323,4 +323,31 @@ class EventHandler:
         except store_errors.StoreValidationError:
             logger.warning("Evento descartado: o resultado do job %s tem valores fora do domínio.", job_id)
             return _discard("fora-do-contrato", event)
+        await self._auto_index(job)  # FR-036: a conversão já está gravada; nada aqui a desfaz nem a repete
         return Outcome("applied", "resultado", event, job, started)
+
+    async def _auto_index(self, job: Any) -> None:
+        """Indexação automática do documento recém-convertido (FR-036, tarefa 8.8).
+
+        Só age se o projeto tem a carga completa confirmada E `auto_index` ligado (padrão ligado, desligável por projeto);
+        antes da confirmação o documento só fica apto. Banco marcado como teste, projeto arquivado (block-010) ou fila de
+        indexação ausente: não faz nada. QUALQUER falha é registrada só pelo tipo e engolida: a conversão já foi gravada
+        e a mensagem não pode ser repetida por causa do índice (o documento segue apto e entra na próxima ação)."""
+        try:
+            services = self._services
+            if services.index_broker is None:
+                return
+            store = await services.get_store()
+            async with store.transaction() as session:
+                if (await session.get_index_scope()).scope != "real":
+                    return
+                project = await session.get_project(job.project_id)
+                settings = await session.get_index_settings(job.project_id)
+                if project.status == "archived" or not settings.auto_index or settings.full_load_confirmed_at is None:
+                    return
+                request = await session.create_index_request(job.project_id, "auto", 1)
+            from .index_actions import start_request_documents
+
+            await start_request_documents(services, request.id, [job.document_id])
+        except Exception as exc:
+            logger.warning("A indexação automática do documento não pôde ser iniciada (%s).", type(exc).__name__)

@@ -35,6 +35,26 @@ class InvalidJobTransitionError(StoreRuleError):
     """Transição de estado recusada, inclusive gravação tardia em job final (notificação repetida)."""
 
 
+class ActiveIndexRunExistsError(StoreRuleError):
+    """O documento já tem uma execução de indexação pendente ou em andamento (FR-010)."""
+
+
+class InvalidIndexRunTransitionError(StoreRuleError):
+    """Transição de estado de execução de indexação recusada (inclusive escrita em execução final)."""
+
+
+class IndexRunIncompleteError(StoreRuleError):
+    """A execução ainda tem trechos ausentes ou sem vetor: não pode concluir nem trocar o ponteiro (FR-021)."""
+
+
+class IndexScopeError(StoreRuleError):
+    """A marca do índice (real ou de teste) está ausente, ilegível ou ambígua: falha fechada, nada é alterado (FR-033)."""
+
+
+class IndexScopeRefusedError(IndexScopeError):
+    """Operação de teste recusada por agir sobre índice que não é de teste (marca ou nome do banco; FR-033)."""
+
+
 class StoreNotFoundError(StoreError):
     """Registro inexistente."""
 
@@ -49,6 +69,10 @@ class DocumentNotFoundError(StoreNotFoundError):
 
 class JobNotFoundError(StoreNotFoundError):
     """Job inexistente."""
+
+
+class IndexRunNotFoundError(StoreNotFoundError):
+    """Execução de indexação inexistente."""
 
 
 class DatabaseUnavailableError(StoreError):

@@ -8,7 +8,17 @@ name: artigo2md
 
 services:
   postgres:
-    image: postgres:18-trixie
+    # Imagem do pgvector sobre a oficial do Postgres 18 (trixie), com digest fixado (feature document-index, FR-037).
+    #
+    # Atualização da imagem do banco (de `postgres:18-trixie` para esta, que traz a extensão de vetores; SC-010):
+    #   1. `sh stack/down.sh` (SEM apagar dados: nunca use --apagar-dados nesta troca; o volume `pgdata` é o mesmo);
+    #   2. `sh stack/up.sh --atualizar-imagens`: baixa a imagem nova e sobe; a API aplica a migração 0005, que habilita a
+    #      extensão numa única transação;
+    #   3. se a migração falhar (por exemplo, imagem sem a extensão) ela é desfeita por inteiro: a stack NÃO fica de pé
+    #      com dados parcialmente migrados, os dados originais continuam intactos no volume e o erro (em português)
+    #      diz o que fazer. Corrija a imagem e rode o passo 2 de novo; não é preciso restaurar nada.
+    # Cobertura: tests/test_stack_image_swap.py (projeto Compose isolado `artigo2md-it-*`, nunca o `artigo2md`).
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER em stack/.env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em stack/.env}

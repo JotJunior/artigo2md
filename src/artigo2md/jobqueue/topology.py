@@ -99,20 +99,31 @@ def _is_precondition_failed(exc: BaseException) -> bool:
     return getattr(exc, "reply_code", None) == PRECONDITION_FAILED
 
 
-def declare(channel) -> None:
+def declare(
+    channel,
+    exchanges: tuple[ExchangeSpec, ...] | None = None,
+    queues: tuple[QueueSpec, ...] | None = None,
+    bindings: tuple[BindingSpec, ...] | None = None,
+) -> None:
     """Declara exchanges, filas e bindings. Idempotente; nunca apaga nem altera objeto existente.
+
+    Sem argumentos declara a topologia da conversão. A topologia da indexação (`embedding/topology.py`) reaproveita
+    esta função passando as próprias especificações (mesma verificação de divergência, mesma mensagem).
 
     Depois de um `TopologyMismatch` o canal foi fechado pelo broker: quem chama deve abrir outro.
     """
+    exchanges = EXCHANGES if exchanges is None else exchanges
+    queues = QUEUES if queues is None else queues
+    bindings = BINDINGS if bindings is None else bindings
     current = ""
     try:
-        for exchange in EXCHANGES:
+        for exchange in exchanges:
             current = exchange.name
             channel.exchange_declare(exchange=exchange.name, exchange_type=exchange.kind, durable=True)
-        for queue in QUEUES:
+        for queue in queues:
             current = queue.name
             channel.queue_declare(queue=queue.name, durable=True, arguments=dict(queue.arguments) or None)
-        for binding in BINDINGS:
+        for binding in bindings:
             current = binding.queue
             channel.queue_bind(queue=binding.queue, exchange=binding.exchange, routing_key=binding.routing_key)
     except Exception as exc:

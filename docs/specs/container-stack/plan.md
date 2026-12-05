@@ -4,7 +4,7 @@
 
 ## Summary
 
-Entregar a base de infraestrutura da versão desktop (roadmap item 1): um `stack/compose.yaml` com Postgres (`postgres:18-trixie`), RabbitMQ com painel (`rabbitmq:4.4-management`) e uma API base FastAPI construída do código do projeto sobre `python:3.13-slim-trixie`, que só expõe `GET /health`. Todas as portas são publicadas só em `127.0.0.1`, com healthchecks, volumes nomeados, `stack/.env.example` e scripts `sh` de subir/derrubar com mensagens em português. O `artigo2md doctor` ganha uma seção de infraestrutura que testa cada serviço por handshake de protocolo sem credenciais e sem dependência nova; o `convert` não muda. A licença de cada serviço, runtime e SO base foi confirmada em fonte oficial nesta etapa (research, "Registro de licenças") e vira `stack/THIRD_PARTY_LICENSES.md`.
+Entregar a base de infraestrutura da versão desktop (roadmap item 1): um `stack/compose.yaml` com Postgres (hoje `pgvector/pgvector:0.8.7-pg18-trixie`, com digest fixado; a imagem inicial era `postgres:18-trixie`) [reconciled:updated 2026-12-05 evidence=stack/compose.yaml:21], RabbitMQ com painel (`rabbitmq:4.4-management`) e uma API base FastAPI construída do código do projeto sobre `python:3.13-slim-trixie`, que só expõe `GET /health`. Todas as portas são publicadas só em `127.0.0.1`, com healthchecks, volumes nomeados, `stack/.env.example` e scripts `sh` de subir/derrubar com mensagens em português. O `artigo2md doctor` ganha uma seção de infraestrutura que testa cada serviço por handshake de protocolo sem credenciais e sem dependência nova; o `convert` não muda. A licença de cada serviço, runtime e SO base foi confirmada em fonte oficial nesta etapa (research, "Registro de licenças") e vira `stack/THIRD_PARTY_LICENSES.md`.
 
 ## Technical Context
 

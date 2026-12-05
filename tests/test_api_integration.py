@@ -4,9 +4,11 @@ Rode com:  ARTIGO2MD_STACK=1 uv run pytest tests/test_api_integration.py
 
 O que sobe (nada do que o usuário já tem rodando é tocado):
 
-- um projeto Compose descartável e próprio (`launch_stack` de `test_stack_integration.py`): Postgres, RabbitMQ e a
-  imagem da API RECONSTRUÍDA do código atual, com portas livres, senhas geradas na hora e pasta de dados própria
-  montada em `/data` (o único volume da API);
+- um projeto Compose descartável e ISOLADO (`launch_stack` de `test_stack_integration.py`, projeto
+  `artigo2md-it-<hex>` com a guarda de `tests/stack_isolation.py`; tarefa 13.6, dec-091): Postgres, RabbitMQ e a imagem
+  da API construída do código atual com tag PRÓPRIA do teste (`artigo2md-api:it-<hex>`; a `artigo2md-api:local` e as
+  portas 5432, 5672, 8778 e 15672 do operador nunca são usadas), com portas livres, senhas geradas na hora e pasta de
+  dados própria montada em `/data` (o único volume da API);
 - o worker NATIVO (`artigo2md worker`), com Docling de verdade e os modelos já baixados no cache local
   (`HF_HUB_OFFLINE=1`: nada é baixado nem enviado a serviço externo), gravando na MESMA pasta de dados.
 
