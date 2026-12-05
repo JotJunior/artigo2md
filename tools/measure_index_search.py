@@ -486,6 +486,13 @@ def render_quality_report(raw: dict) -> str:
     return "\n".join(out)
 
 
+def _memsize_text(raw: str) -> str:
+    """Memória como o `sysctl` a devolveu; sem valor (fora do macOS, onde o comando não existe), diz que não foi informada."""
+    if not raw.isdigit():
+        return "não informado pelo comando"
+    return f"{raw} bytes ({int(raw) / (1 << 30):.0f} GiB)"
+
+
 def render_reference_report(states: list[dict], machine: dict) -> str:
     out = ["# Projeto e computador de referência (SC-003, tarefa 12.3)", "",
            "Gerado por `tools/measure_index_search.py report-reference` a partir dos estados gravados por `provision` "
@@ -493,7 +500,7 @@ def render_reference_report(states: list[dict], machine: dict) -> str:
            "Método: `research.md`, Decision 8, linha \"Projeto e computador de referência\".", "",
            "## Computador (medido pelos comandos citados, mesmo computador de `docs/specs/conversion-queue/ram-measurement.md`)", "",
            f"- `sysctl -n hw.model`: `{machine['hw_model']}`; `sysctl -n machdep.cpu.brand_string`: `{machine['cpu']}`",
-           f"- `sysctl -n hw.memsize`: {machine['hw_memsize_bytes']} bytes ({int(machine['hw_memsize_bytes']) / (1 << 30):.0f} GiB)",
+           f"- `sysctl -n hw.memsize`: {_memsize_text(machine['hw_memsize_bytes'])}",
            f"- `sw_vers`: {' | '.join(p.strip() for p in machine['sw_vers'].splitlines())}; Python {machine['python']}, {machine['machine']}", "",
            "## Projetos montados", "",
            "| Projeto | Papel | Documentos pedidos | Documentos (total) | Indexados | Falhos | Trechos pesquisáveis | Conversão (s) | Indexação (s) | Agulhas conferidas no Markdown |",
