@@ -301,8 +301,12 @@ def test_consumer_acks_only_after_the_run_was_written_and_a_duplicate_does_not_d
             channel = world.broker.connection().channel()
             for _ in range(2):  # a segunda é a reentrega da mesma mensagem
                 channel.basic_publish(EXCHANGE_EVENTS, contract.ROUTING_KEYS[contract.TYPE_BATCH_EMBEDDED], body)
-            for _ in range(300):
-                if world.broker.depth(topology.queue_events) == 0 and run_of_sync(world, run).status == "succeeded":
+            # Espera a fila vazia E nada em processamento: a duplicata entregue e ainda sem `ack` não conta em
+            # `depth`, e o `stop()` a devolveria à fila (corrida vista no runner macOS do CI).
+            for _ in range(1000):
+                if (world.broker.depth(topology.queue_events) == 0
+                        and world.broker.in_flight(topology.queue_events) == 0
+                        and run_of_sync(world, run).status == "succeeded"):
                     break
                 await asyncio.sleep(0.01)
         finally:
