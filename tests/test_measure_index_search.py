@@ -147,6 +147,17 @@ def test_reference_report_counts_come_from_the_state(tool):
     assert "722" in text and "64 GiB" in text and "`MacX`" in text and "1 de 1" in text
 
 
+def test_reference_report_without_sysctl_does_not_invent_memory(tool):
+    # Fora do macOS (ex.: CI em Linux) `sysctl`/`sw_vers` não existem e `machine_info` devolve campos vazios.
+    state = {"project_id": 2, "project_name": "referencia-a", "role": "referência", "documents_requested": 61,
+             "convert_seconds": 22.4, "index_seconds": 7.0, "index_status": _status(),
+             "needle_checks": [{"id": "q001", "found_on_expected_page": True}]}
+    machine = {"hw_model": "", "cpu": "", "hw_memsize_bytes": "", "sw_vers": "", "machine": "x86_64", "python": "3.12"}
+    text = tool.render_reference_report([state], machine)
+    assert "`sysctl -n hw.memsize`: não informado pelo comando" in text
+    assert "GiB" not in text
+
+
 def test_collect_and_report_reference_roundtrip(tool, tmp_path, capsys):
     import json
 

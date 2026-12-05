@@ -130,6 +130,11 @@ class FakeBroker:
             self._expire(self.queues[queue])
             return len(self.queues[queue].messages)
 
+    def in_flight(self, queue: str) -> int:
+        """Mensagens da fila já entregues a uma consumidora e ainda sem `ack`/`nack` (`depth` não as conta)."""
+        with self.lock:
+            return sum(c.unacked for c in self.queues[queue].consumers)
+
     def peek(self, queue: str) -> list[Message]:
         with self.lock:
             self._expire(self.queues[queue])
