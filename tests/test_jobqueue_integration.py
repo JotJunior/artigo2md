@@ -7,7 +7,11 @@ Como funciona (mesmo padrão de `tests/test_stack_integration.py`):
 - `stack/` é COPIADO para uma pasta temporária e só o serviço `rabbitmq` sobe (imagem já local; nada é baixado
   nem construído). O `stack/.env` de teste vive só nessa cópia, com senha gerada na hora e portas livres; o
   worker é iniciado com essa pasta como diretório de trabalho e lê porta e credenciais do arquivo (origem `arquivo`).
-- `COMPOSE_PROJECT_NAME` único isola containers, rede e volume de teste de qualquer stack real do usuário.
+- Projeto Compose isolado `artigo2md-it-<hex>` (tarefa 13.6, dec-091): todo comando do Compose passa por
+  `IsolatedCompose` (`tests/stack_isolation.py`), que fixa `-p`, recusa o projeto `artigo2md` e os volumes, a rede e os
+  containers do operador antes de qualquer comando docker, e nunca chama `stack/up.sh`/`stack/down.sh`. Só o serviço
+  `rabbitmq` sobe, em porta livre (nunca 5432, 5672, 8778 ou 15672); a imagem da API não é construída nem usada (a cópia de
+  `compose.yaml` recebe a tag própria do teste no lugar de `artigo2md-api:local`) e nada é baixado (`--pull never`).
 - O worker roda como processo real (`python -m artigo2md.cli worker`), com o conversor real do roteador (motor
   `markitdown`, sem baixar modelos). Nenhum valor de credencial é impresso: tudo o que vai para uma asserção passa
   por `Rabbit.scrub`.
@@ -30,6 +34,13 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from stack_isolation import (
+    PROCESS_IMAGE,
+    IsolatedCompose,
+    assert_isolated_project,
+    assert_no_operator_ports,
+    pin_copy_to_test_image,
+)
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("ARTIGO2MD_STACK"),
@@ -52,9 +63,12 @@ TIMEOUT = 90
 
 
 def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    while True:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        if port not in (5432, 5672, 8778, 15672):  # portas do operador (guarda: assert_no_operator_ports)
+            return port
 
 
 def _pdf(path: Path, pages: int) -> Path:
@@ -72,6 +86,8 @@ def _pdf(path: Path, pages: int) -> Path:
 
 class Rabbit:
     def __init__(self, work: Path, project: str, env: dict, ports: dict, user: str, password: str):
+        assert_isolated_project(project)  # falha fechado antes de qualquer comando docker (13.6)
+        assert_no_operator_ports(ports.values())
         self.work, self.project, self.env, self.ports = work, project, env, ports
         self.user, self.password = user, password
         self.port = ports["ARTIGO2MD_RABBITMQ_PORT"]
@@ -81,13 +97,16 @@ class Rabbit:
     def scrub(self, text: str) -> str:
         return text.replace(self.password, "***")
 
+    def compose(self) -> IsolatedCompose:
+        """`docker compose -p <projeto isolado> ...` com a guarda: recusa o projeto, os recursos e a imagem do operador."""
+        return IsolatedCompose(
+            self.project, self.work / "stack" / ".env",
+            # opt-in do painel: estes testes usam a API HTTP do painel; fora de ARTIGO2MD_STACK=1 não é publicado
+            (self.work / "stack" / "compose.yaml", self.work / "stack" / "compose.management.yaml"),
+            secrets=(self.password,), env=self.env, cwd=self.work)
+
     def dc(self, *args: str, timeout: int = 300) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["docker", "compose", "--project-directory", str(self.work / "stack"),
-             "--env-file", str(self.work / "stack" / ".env"), "-f", str(self.work / "stack" / "compose.yaml"),
-             # opt-in do painel: estes testes usam a API HTTP do painel; fora de ARTIGO2MD_STACK=1 não é publicado
-             "-f", str(self.work / "stack" / "compose.management.yaml"), *args],
-            env=self.env, cwd=self.work, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=timeout)
+        return self.compose().run(*args, timeout=timeout)
 
     # ── AMQP ────────────────────────────────────────────────────────────────────
     def connect(self, password: str | None = None):
@@ -256,7 +275,9 @@ def rabbit(tmp_path_factory):
         pytest.fail("ARTIGO2MD_STACK=1 exige o Docker instalado e em execução")
     work = tmp_path_factory.mktemp("queue-it")
     shutil.copytree(ROOT / "stack", work / "stack", ignore=shutil.ignore_patterns(".env"))
+    pin_copy_to_test_image(work / "stack", PROCESS_IMAGE)  # só a cópia; a imagem da API nem é construída aqui
     ports = {var: _free_port() for var in PORT_VARS}
+    assert_no_operator_ports(ports.values())
     password, user = secrets.token_urlsafe(24), "it_user"
     # O compose exige ARTIGO2MD_DATA_DIR (volume da API) mesmo quando só o RabbitMQ sobe: a interpolação vale
     # para o arquivo inteiro.
@@ -269,14 +290,15 @@ def rabbit(tmp_path_factory):
     env_file = work / "stack" / ".env"
     env_file.write_text(env_text)
     env_file.chmod(0o600)
-    project = f"artigo2md-qit-{secrets.token_hex(4)}"
+    project = f"artigo2md-it-{secrets.token_hex(4)}"
     env = {**os.environ, "COMPOSE_PROJECT_NAME": project}
     for key in list(env):
         if key.startswith(("ARTIGO2MD_", "RABBITMQ_")) and key != "ARTIGO2MD_STACK":
             del env[key]
     rb = Rabbit(work, project, env, ports, user, password)
     try:
-        up = rb.dc("up", "-d", "--wait", "rabbitmq")
+        rb.compose().confirm_resolution()  # falha fechado, antes de subir, se o Compose resolver algo que não é isolado
+        up = rb.dc("up", "-d", "--wait", "--pull", "never", "rabbitmq")
         assert up.returncode == 0, rb.scrub(f"{up.stdout[-1200:]}\n{up.stderr[-1200:]}")
         rb.wait_ready()
         conn = rb.connect()
@@ -284,12 +306,10 @@ def rabbit(tmp_path_factory):
         conn.close()
         yield rb
     finally:
-        rb.dc("down", "--volumes", "--remove-orphans")
-        left = subprocess.run(["docker", "ps", "--all", "--quiet", "--filter",
-                               f"label=com.docker.compose.project={project}"],
-                              capture_output=True, text=True).stdout.split()
-        shutil.rmtree(work, ignore_errors=True)
-        assert not left, f"containers de teste órfãos: {left}"
+        try:
+            rb.compose().teardown()  # `down --volumes` SÓ do projeto isolado (reconferido) e confere que nada sobrou
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)

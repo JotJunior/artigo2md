@@ -25,6 +25,10 @@ class UnsafeDropError(RuntimeError):
     """Recusa de apagar um banco que não é um banco temporário de teste."""
 
 
+class UnsafeTargetError(RuntimeError):
+    """Recusa de iniciar o ambiente de teste apontado para um banco que não é de teste (FR-033)."""
+
+
 def db_tests_enabled() -> bool:
     return os.environ.get(ENV_FLAG) == "1"
 
@@ -39,6 +43,17 @@ def assert_droppable(name: str, real_database: str) -> None:
         raise UnsafeDropError("Recusado: o nome não é de um banco temporário de teste; nada foi apagado.")
     if name == real_database:
         raise UnsafeDropError("Recusado: o banco a apagar é o banco real da stack; nada foi apagado.")
+
+
+def refuse_real_target(settings) -> None:
+    """Guarda do ambiente de teste (FR-033, tarefa 7.1.3): recusa, ANTES de qualquer conexão, parâmetros cujo banco
+    não é um banco temporário de teste (`artigo2md_test_<16 hex>`). Função pura: não conecta, não lê, não escreve."""
+    database = getattr(settings, "database", None)
+    if not isinstance(database, str) or TEST_DB_PATTERN.fullmatch(database) is None:
+        raise UnsafeTargetError(
+            "Recusado: a configuração de teste aponta para um banco que não é de teste (o índice real?); "
+            "nada foi lido nem escrito."
+        )
 
 
 def quote_ident(name: str) -> str:
@@ -95,5 +110,23 @@ async def drop_database(settings, name: str) -> None:
 
 
 def settings_for(settings, database: str):
-    """Cópia dos parâmetros apontando para outro banco (a senha segue fora do `repr`)."""
-    return dataclasses.replace(settings, database=database)
+    """Cópia dos parâmetros apontando para o banco de teste `database` (a senha segue fora do `repr`).
+
+    É o único caminho dos testes para parâmetros de banco: um nome que não seja de banco de teste é recusado aqui,
+    antes de qualquer conexão (FR-033)."""
+    target = dataclasses.replace(settings, database=database)
+    refuse_real_target(target)
+    if database == settings.database:  # mesmo com cara de banco de teste, o banco configurado da stack é o real
+        raise UnsafeTargetError(
+            "Recusado: o banco pedido é o banco configurado da stack (o índice real); nada foi lido nem escrito."
+        )
+    return target
+
+
+async def prepare_test_index(settings) -> None:
+    """Preparo do banco de teste: confere os parâmetros (sem conexão) e só então grava `scope = 'test'` no banco."""
+    refuse_real_target(settings)
+    from artigo2md.store import Store
+
+    async with await Store.open(settings) as store:
+        await store.mark_index_scope_test()

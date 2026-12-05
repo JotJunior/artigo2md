@@ -64,7 +64,11 @@ async def _schema_snapshot(connection) -> dict[str, list]:
     functions = await connection.fetch(
         "SELECT p.proname, pg_get_functiondef(p.oid) AS definition "
         "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-        "WHERE n.nspname = 'public' ORDER BY p.proname, p.oid"
+        "WHERE n.nspname = 'public' "
+        # Funções da extensão `vector` (migração 0005) moram em `public`; o retrato é só do que o artigo2md criou.
+        "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid "
+        "AND d.deptype = 'e') "
+        "ORDER BY p.proname, p.oid"
     )
     return {
         name: [tuple(row.values()) for row in rows]

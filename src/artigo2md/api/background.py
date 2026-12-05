@@ -23,6 +23,9 @@ from ..jobqueue import schema
 from ..store import errors as store_errors
 from .broker import BrokerPublisher, EventConsumer, PublishBatch, PublishFailed
 from .consumer import EventHandler, TransientStoreError
+from .index_broker import IndexBatchPublisher
+from .rpc import RpcClient
+from .index_consumer import IndexEventConsumer, IndexEventHandler
 from .deps import Services
 from .errors import ApiError
 
@@ -81,6 +84,11 @@ class Background:
         self._loop: asyncio.AbstractEventLoop | None = None
         self.publisher: BrokerPublisher | None = None
         self.consumer: EventConsumer | None = None
+        self.index_publisher: IndexBatchPublisher | None = None
+        self.index_consumer: IndexEventConsumer | None = None
+        self.rpc_client: RpcClient | None = None
+        self.index_handler: IndexEventHandler | None = None
+        self._sweeper: asyncio.Task[None] | None = None
 
     # ── ciclo de vida ───────────────────────────────────────────────────────────
     async def start(self) -> None:
@@ -100,21 +108,50 @@ class Background:
                 broker_settings, handler.handle, self._loop, retry_on=TransientStoreError, **thread_options
             )
             services.consumer = self.consumer
+            # Fila de indexação (document-index 8.2): publicadora própria, com recuo e reconexão independentes.
+            self.index_publisher = IndexBatchPublisher(broker_settings, **thread_options)
+            services.index_broker = self.index_publisher
+            self.index_publisher.start()
+            # Eventos do worker de embeddings (8.4.6): thread própria; sem `ack` antes de gravar.
+            self.index_handler = IndexEventHandler(services)
+            self.index_consumer = IndexEventConsumer(
+                broker_settings, self.index_handler.handle, self._loop, **thread_options
+            )
+            self.index_consumer.start()
+            # Cliente RPC da busca (9.1): thread própria; fora do ar a busca degrada para palavra exata (FR-017).
+            rpc_options = {key: value for key, value in thread_options.items()
+                           if key in ("connect", "backoff_start", "backoff_max")}
+            if services.rpc_client is None:  # um cliente injetado (testes) tem prioridade
+                self.rpc_client = RpcClient(
+                    broker_settings, timeout=services.settings.index.search_rpc_timeout_s, **rpc_options
+                )
+                services.rpc_client = self.rpc_client
+                self.rpc_client.start()
             self.publisher.start()
             self.consumer.start()
         self._task = asyncio.create_task(self._supervise(), name="artigo2md-supervisor")
+        if self.index_handler is not None:
+            self._sweeper = asyncio.create_task(self._sweep_index_timeouts(), name="artigo2md-index-sweeper")
 
     async def stop(self) -> None:
-        task, self._task = self._task, None
-        if task is not None:
-            task.cancel()
-            try:
-                await task
-            except (asyncio.CancelledError, Exception):  # o encerramento nunca falha por causa do supervisor
-                pass
+        for name in ("_task", "_sweeper"):
+            task, current = getattr(self, name), None
+            setattr(self, name, current)
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):  # o encerramento nunca falha por causa dos laços de fundo
+                    pass
+        if self.index_consumer is not None:
+            await asyncio.to_thread(self.index_consumer.stop)
         # As threads fazem `join`: fora do laço, para a consumidora ainda poder concluir o evento em tratamento.
         if self.consumer is not None:
             await asyncio.to_thread(self.consumer.stop)
+        if self.rpc_client is not None:
+            await asyncio.to_thread(self.rpc_client.stop)
+        if self.index_publisher is not None:
+            await asyncio.to_thread(self.index_publisher.stop)
         if self.publisher is not None:
             await asyncio.to_thread(self.publisher.stop)
 
@@ -123,6 +160,21 @@ class Background:
         loop = self._loop
         if loop is not None and not loop.is_closed():
             loop.call_soon_threadsafe(self._wake.set)
+
+    # ── prazo dos lotes de indexação (8.4.5) ────────────────────────────────────
+    async def _sweep_index_timeouts(self) -> None:
+        """Varre as runs abertas e falha as que passaram do prazo, sem derrubar a API se o banco estiver fora."""
+        timeout = self._services.settings.index.batch_timeout_s
+        interval = float(self._options.get("sweep_interval", min(30.0, max(1.0, timeout / 4))))
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                count = await self.index_handler.sweep_timeouts(timeout)  # type: ignore[union-attr]
+            except Exception as exc:
+                logger.warning("Varredura de prazo da indexação falhou (%s).", type(exc).__name__)
+                continue
+            if count:
+                logger.info("%d run(s) de indexação marcada(s) como falha por prazo.", count)
 
     # ── supervisor ──────────────────────────────────────────────────────────────
     async def _supervise(self) -> None:

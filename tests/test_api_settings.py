@@ -422,3 +422,78 @@ def test_ollama_port_invalid_falls_back_to_the_default_and_warns_by_name_without
 def test_ollama_port_appears_in_the_assistant_repr(env, tmp_path):
     env["ARTIGO2MD_OLLAMA_PORT"] = "12345"
     assert "ollama_port=12345" in repr(load(env, tmp_path).assistant)
+
+
+# ── índice de busca (document-index, tarefa 8.1.2) ──────────────────────────────
+INDEX_VARS = (
+    "ARTIGO2MD_EMBEDDING_MODEL", "ARTIGO2MD_EMBEDDING_REVISION", "ARTIGO2MD_RERANKER_MODEL",
+    "ARTIGO2MD_RERANKER_REVISION", "ARTIGO2MD_SEARCH_RPC_TIMEOUT", "ARTIGO2MD_SEARCH_STATEMENT_TIMEOUT",
+    "ARTIGO2MD_SEARCH_MAX_CONCURRENT", "ARTIGO2MD_SEARCH_QUEUE_WAIT", "ARTIGO2MD_INDEX_BATCH_TIMEOUT",
+)
+
+
+def test_index_defaults_equal_the_contract_and_the_worker_registry(env, tmp_path):
+    from artigo2md.embedding import model_registry
+
+    index = load(env, tmp_path).index
+    assert (index.embedding_model, index.embedding_revision) == (
+        model_registry.EMBEDDING_MODEL.repo_id, model_registry.EMBEDDING_MODEL.revision
+    )
+    assert (index.reranker_model, index.reranker_revision) == (
+        model_registry.RERANKER_MODEL.repo_id, model_registry.RERANKER_MODEL.revision
+    )
+    assert (index.search_rpc_timeout_s, index.search_statement_timeout_ms, index.search_max_concurrent) == (3.0, 1000, 2)
+    assert (index.search_queue_wait_ms, index.batch_timeout_s) == (1000, 600.0)
+    assert load(env, tmp_path).warnings == ()
+
+
+def test_index_valid_overrides_are_applied(env, tmp_path):
+    env.update({
+        "ARTIGO2MD_EMBEDDING_MODEL": "dono/modelo-x", "ARTIGO2MD_EMBEDDING_REVISION": "b" * 40,
+        "ARTIGO2MD_SEARCH_RPC_TIMEOUT": "5", "ARTIGO2MD_SEARCH_STATEMENT_TIMEOUT": "2500",
+        "ARTIGO2MD_SEARCH_MAX_CONCURRENT": "4", "ARTIGO2MD_SEARCH_QUEUE_WAIT": "300", "ARTIGO2MD_INDEX_BATCH_TIMEOUT": "90",
+    })
+    index = load(env, tmp_path).index
+    assert (index.embedding_model, index.embedding_revision) == ("dono/modelo-x", "b" * 40)
+    assert (index.search_rpc_timeout_s, index.search_statement_timeout_ms, index.search_max_concurrent) == (5.0, 2500, 4)
+    assert (index.search_queue_wait_ms, index.batch_timeout_s) == (300, 90.0)
+
+
+@pytest.mark.parametrize("var", [
+    "ARTIGO2MD_SEARCH_RPC_TIMEOUT", "ARTIGO2MD_SEARCH_STATEMENT_TIMEOUT", "ARTIGO2MD_SEARCH_MAX_CONCURRENT",
+    "ARTIGO2MD_SEARCH_QUEUE_WAIT", "ARTIGO2MD_INDEX_BATCH_TIMEOUT",
+])
+@pytest.mark.parametrize("value", ["0", "-1", "abc", "nan", "inf"])
+def test_index_invalid_numbers_keep_the_default_and_warn_with_the_variable_name_only(env, tmp_path, var, value):
+    default = load(env, tmp_path).index
+    env[var] = value
+    settings = load(env, tmp_path)
+    assert settings.index == default
+    assert any(var in warning for warning in settings.warnings)
+    assert all(f"={value}" not in warning for warning in settings.warnings)
+
+
+@pytest.mark.parametrize("model", ["sem-barra", "dono/", "/modelo", "dono/modelo/extra", "dono/mo delo", "dono/../x"])
+def test_index_invalid_model_name_keeps_the_default_pair(env, tmp_path, model):
+    default = load(env, tmp_path).index
+    env.update({"ARTIGO2MD_EMBEDDING_MODEL": model, "ARTIGO2MD_EMBEDDING_REVISION": "c" * 40})
+    settings = load(env, tmp_path)
+    assert settings.index == default
+    assert any("ARTIGO2MD_EMBEDDING_MODEL" in warning for warning in settings.warnings)
+
+
+@pytest.mark.parametrize("revision", ["main", "abc", "C" * 40, "g" * 40, "a" * 39, "a" * 41])
+def test_index_invalid_revision_keeps_the_default_pair(env, tmp_path, revision):
+    default = load(env, tmp_path).index
+    env.update({"ARTIGO2MD_RERANKER_MODEL": "dono/reordenador", "ARTIGO2MD_RERANKER_REVISION": revision})
+    settings = load(env, tmp_path)
+    assert settings.index == default
+    assert any("ARTIGO2MD_RERANKER_REVISION" in warning for warning in settings.warnings)
+
+
+def test_index_model_without_revision_is_refused_as_a_pair(env, tmp_path):
+    default = load(env, tmp_path).index
+    env["ARTIGO2MD_EMBEDDING_MODEL"] = "dono/modelo-x"
+    settings = load(env, tmp_path)
+    assert settings.index == default
+    assert any("juntos" in warning for warning in settings.warnings)

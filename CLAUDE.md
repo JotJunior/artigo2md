@@ -42,6 +42,18 @@ Código Python em `src/artigo2md/`:
   (teste `tests/test_llm_isolation.py`). A chave nunca vai a arquivo, banco, log nem argumento. Os testes usam
   servidores falsos (`tests/fake_llm.py`) e o guarda de rede `tests/network_guard.py`; contra provedores reais só
   por conferência manual do operador.
+- `embedding/` — worker de embeddings e reordenação do índice do acervo (`artigo2md embed-worker`, extra `embeddings`:
+  sentence-transformers, transformers, pika, psutil; feature `document-index`). Só é importado pelo ramo `embed-worker`
+  de `cli.py`; a API nunca importa torch, sentence-transformers, transformers, huggingface_hub nem
+  `embedding.model_process`/`embedding.download` (testes `tests/test_embedding_isolation.py` e `tests/test_api_isolation.py`).
+  Módulos: `contract.py` (mensagens e RPC; só stdlib, importável pela API), `topology.py` (filas do índice; `--test-scope`
+  usa a topologia isolada `artigo2md.test.<token>.*`), `settings.py`, `model_registry.py`, `model_process.py` (modelos num
+  processo filho), `download.py` (`--download-models`, o único caminho que acessa a rede) e `service.py`. Modelos só do
+  cache local (`HF_HUB_OFFLINE=1`).
+- `indexing/` — lógica pura da indexação (só stdlib, sem banco nem rede): `chunker.py`, `normalize.py`, `vectors.py`,
+  `fusion.py` e `guard.py` (trava contra remoção em massa). Usada pela API; nenhum caminho de conversão a importa.
+- `api/` também serve o índice e a busca (`api/routes/index.py`, `api/routes/search.py`, `index_service.py`,
+  `search_service.py`, `rpc.py`, `removal_guard.py`); contratos em `docs/specs/document-index/contracts/`.
 
 ## Quando o usuário pedir para instalar
 
@@ -49,7 +61,9 @@ Código Python em `src/artigo2md/`:
    `curl -LsSf https://astral.sh/uv/install.sh | sh` (peça confirmação antes).
 2. `uv sync --extra dev --extra queue --extra pymupdf` na raiz do projeto. Demora: baixa PyTorch e
    dependências do Docling. (Sem `--extra pymupdf` se o usuário não quiser o motor opcional AGPL; sem
-   `--extra queue`, os testes do worker da fila que precisam de pika/psutil são pulados.)
+   `--extra queue`, os testes do worker da fila que precisam de pika/psutil são pulados. O extra `embeddings`
+   (`--extra embeddings`, pesado: PyTorch) só é preciso para `artigo2md embed-worker` e para os testes de modelos
+   reais.)
 3. `uv run artigo2md doctor` — Docling e MarkItDown têm de aparecer `ok`; pymupdf4llm também,
    se instalado.
 4. `uv run pytest` — todos devem passar.
@@ -78,5 +92,8 @@ quebra (README, seção "Motor opcional MinerU").
 - Mensagens ao usuário em português.
 - Rode `uv run pytest` antes de qualquer commit. Se o commit toca o app desktop, rode também, em
   `desktop/src-tauri`, `cargo test --locked` (com `~/.cargo/bin` no `PATH`) e depois, em `desktop/`, `npm test`
-  (constitution, princípio IV). Testes que exigem Docker (por exemplo `e2e_flow`) são opt-in com
-  `ARTIGO2MD_STACK=1`.
+  (constitution, princípio IV). Testes que exigem Docker são opt-in com `ARTIGO2MD_STACK=1` e só falam com um
+  projeto Compose isolado `artigo2md-it-<hex>` (`tests/stack_isolation.py`; nunca `stack/up.sh`/`down.sh` do
+  repositório, a imagem `artigo2md-api:local` nem as portas 5432, 5672, 8778 e 15672 da stack do usuário); os de banco
+  usam `ARTIGO2MD_DB_TESTS=1` com a stack isolada no ar (`ARTIGO2MD_STACK_ENV` aponta para o arquivo de ambiente
+  dela) e os de modelos reais usam `ARTIGO2MD_SLOW=1`.

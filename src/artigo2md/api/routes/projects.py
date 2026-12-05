@@ -7,6 +7,12 @@ traduzido por `api/errors.py` (409 `project_name_taken`, 422 `validation_failed`
 
 `DELETE /v1/projects/{id}` (FR-004): numa transação lê os jobs, confere a permissão de remoção dos diretórios
 derivados (`api/files.py`, sem `chmod`) e exclui o projeto; só DEPOIS do COMMIT os diretórios são removidos.
+Com índice (algum documento com ponteiro ativo) a exclusão passa pela trava contra remoção em massa
+(`api/removal_guard.py`, FR-031): 409 `index_removal_confirmation_required` com o tamanho do índice, e, confirmada, a
+auditoria fora da cascata é gravada na mesma transação que exclui (block-008). Sem índice, o comportamento é o de antes.
+
+`POST /v1/projects/{id}/archive` também cancela as runs de indexação `pending`/`running` do projeto na mesma transação
+(FR-035; os lotes que ainda chegarem são ignorados pelo consumidor, que só aceita run aberta).
 
 Fluxo ao vivo (`live-events.md`): `archive` e `DELETE` emitem um `job_state cancelled` por job não final cancelado,
 DEPOIS do COMMIT (o evento nunca precede a gravação); o `DELETE` ainda encerra os fluxos do projeto. Os jobs são lidos
@@ -17,13 +23,15 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from ..deps import Services, get_services, get_store
+from ..errors import ApiError
 from ..files import check_removable, plan_removal, remove_planned
 from ..live import MSG_JOB_CANCELLED_ARCHIVE, MSG_JOB_CANCELLED_DELETE
+from ..removal_guard import ORIGIN_API, authorize_removal, read_presented
 
 MAX_ID = 2**63 - 1  # bigint do banco
 
@@ -76,6 +84,10 @@ async def archive_project(project_id: ProjectId, services: Services = Depends(ge
     async with store.transaction() as session:
         open_jobs = await session.list_open_jobs(project_id)  # 404 se não existe; trava o projeto
         outcome = await session.archive_project(project_id)
+        # Indexação suspensa (FR-035): as runs abertas viram `cancelled` na MESMA transação e só os trechos parciais
+        # delas somem; o ponteiro e os trechos ativos ficam como estavam, então desarquivar devolve o índice intacto.
+        for run in await session.list_open_index_runs(project_id):
+            await session.cancel_index_run(run.id)
     for job in open_jobs:  # COMMIT feito; o fluxo continua aberto (o projeto pode ser reativado)
         services.live.job_state(project_id, job.id, job.document_id, "cancelled", MSG_JOB_CANCELLED_ARCHIVE)
     return JSONResponse(
@@ -89,16 +101,31 @@ async def unarchive_project(project_id: ProjectId, store: Any = Depends(get_stor
 
 
 @router.delete("/{project_id}", status_code=204)
-async def delete_project(project_id: ProjectId, services: Services = Depends(get_services)) -> Response:
+async def delete_project(
+    project_id: ProjectId, request: Request, services: Services = Depends(get_services)
+) -> Response:
     store = await services.get_store()
     mount = services.settings.data_dir_mount
+    presented = read_presented(request.headers)
+    refusal: ApiError | None = None
     async with store.transaction() as session:
         job_ids = await session.list_project_job_ids(project_id)  # 404 se o projeto não existe
-        open_jobs = await session.list_open_jobs(project_id)  # cancelados pela exclusão; viram eventos ao vivo
-        plan = await asyncio.to_thread(plan_removal, mount, project_id, job_ids)
-        # Antes do COMMIT: se o usuário do container não puder remover os diretórios, nada muda no banco (503).
-        await asyncio.to_thread(check_removable, plan)
-        await session.delete_project(project_id)
+        scope = await session.lock_index_removal_scope(project_id)
+        if scope.documents:  # a exclusão leva o índice inteiro: passa pela trava (FR-031); sem índice, como antes
+            refusal = await authorize_removal(
+                session, project_id, "delete_project", indexed_documents=scope.documents,
+                removing_documents=scope.documents, removing_chunks=scope.chunks, presented=presented,
+            )
+        if refusal is None:
+            open_jobs = await session.list_open_jobs(project_id)  # cancelados pela exclusão; viram eventos ao vivo
+            plan = await asyncio.to_thread(plan_removal, mount, project_id, job_ids)
+            # Antes do COMMIT: se o usuário do container não puder remover os diretórios, nada muda no banco (503).
+            await asyncio.to_thread(check_removable, plan)
+            if scope.documents:  # auditoria fora da cascata, na MESMA transação da exclusão (block-008)
+                await session.record_project_deletion_audit(project_id, scope.documents, scope.chunks, ORIGIN_API)
+            await session.delete_project(project_id)
+    if refusal is not None:  # a recusa já foi gravada (COMMIT acima); nada foi apagado
+        raise refusal
     # COMMIT feito: avisa os fluxos (um `cancelled` por job não final) e os encerra; só então os arquivos.
     for job in open_jobs:
         services.live.job_state(project_id, job.id, job.document_id, "cancelled", MSG_JOB_CANCELLED_DELETE)

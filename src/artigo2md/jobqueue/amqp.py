@@ -42,12 +42,23 @@ def open_connection(settings) -> Any:
     return pika.BlockingConnection(parameters)
 
 
-def make_properties(headers: dict | None = None, expiration: str | None = None) -> Any:
-    """Propriedades de mensagem do contrato: JSON, persistente, com cabeçalhos e expiração opcionais."""
+def make_properties(
+    headers: dict | None = None,
+    expiration: str | None = None,
+    correlation_id: str | None = None,
+    delivery_mode: int = 2,
+    reply_to: str | None = None,
+) -> Any:
+    """Propriedades de mensagem do contrato: JSON, persistente, com cabeçalhos e expiração opcionais.
+
+    `correlation_id`, `delivery_mode` (1 = não persistente) e `reply_to` servem ao RPC da indexação
+    (`embedding/service.py` e `api/rpc.py`); a conversão não os usa e o comportamento sem eles não muda.
+    """
     import pika
 
     return pika.BasicProperties(
-        content_type=CONTENT_TYPE, delivery_mode=2, headers=headers, expiration=expiration
+        content_type=CONTENT_TYPE, delivery_mode=delivery_mode, headers=headers, expiration=expiration,
+        correlation_id=correlation_id, reply_to=reply_to,
     )
 
 

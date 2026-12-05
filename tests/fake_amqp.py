@@ -10,7 +10,9 @@ mensagem expirada só sai da fila ao chegar à cabeça (como na documentação d
 """
 from __future__ import annotations
 
+import copy
 import itertools
+import secrets
 import threading
 import time
 from collections import deque
@@ -52,6 +54,8 @@ except ImportError:  # pragma: no cover - ramo sem o extra
         AMQPError=AMQPError, AMQPConnectionError=AMQPConnectionError, StreamLostError=StreamLostError,
         AMQPChannelError=AMQPChannelError, ChannelClosedByBroker=ChannelClosedByBroker,
         UnroutableError=UnroutableError, NackError=NackError)
+
+DIRECT_REPLY_TO = "amq.rabbitmq.reply-to"
 
 
 class FakeClock:
@@ -104,6 +108,7 @@ class _Consumer:
     callback: Callable
     channel: "FakeChannel"
     unacked: int = 0
+    auto_ack: bool = False
 
 
 class FakeBroker:
@@ -144,6 +149,8 @@ class FakeBroker:
 
     # ── operações internas ──
     def _route(self, exchange: str, routing_key: str) -> list[str]:
+        if exchange == "":  # exchange padrão do AMQP: entrega direto à fila de mesmo nome (RPC de `document-index`)
+            return [routing_key] if routing_key in self.queues else []
         ex = self.exchanges.get(exchange)
         if ex is None:
             raise amqp_exc.ChannelClosedByBroker(404, f"NOT_FOUND - no exchange '{exchange}'")
@@ -186,8 +193,9 @@ class FakeBroker:
                             and not ch.closed and not ch.connection.closed:
                         msg = q.messages.popleft()
                         tag = next(self._tags)
-                        cons.unacked += 1
-                        ch.unacked[tag] = (cons, q.name, msg)
+                        if not cons.auto_ack:  # `auto_ack`: o broker já considera entregue (Direct Reply-To)
+                            cons.unacked += 1
+                            ch.unacked[tag] = (cons, q.name, msg)
                         method = SimpleNamespace(delivery_tag=tag, redelivered=msg.redelivered,
                                                  exchange="", routing_key=msg.routing_key,
                                                  consumer_tag=cons.tag)
@@ -287,6 +295,7 @@ class FakeChannel:
         self.pending: deque = deque()
         self.cancelled: set = set()
         self._ctags = itertools.count(1)
+        self.reply_queue: str | None = None  # Direct Reply-To: fila de resposta deste canal (`document-index`, 9.1)
 
     def _check(self) -> None:
         self.connection._check()
@@ -355,6 +364,12 @@ class FakeChannel:
     def basic_publish(self, exchange, routing_key, body, properties=None, mandatory=False):
         with self.broker.lock:
             self._check()
+            if getattr(properties, "reply_to", None) == DIRECT_REPLY_TO:
+                # Como o RabbitMQ: exige consumidor `auto_ack` do pseudo-fila no MESMO canal e reescreve `reply_to`.
+                if self.reply_queue is None:
+                    self._close_with(406, "PRECONDITION_FAILED - fast reply consumer does not exist")
+                properties = copy.copy(properties)
+                properties.reply_to = self.reply_queue
             self.broker.publish_log.append((exchange, routing_key, body, properties))
             if self.confirm and self.broker.nack_next_publishes > 0:
                 self.broker.nack_next_publishes -= 1
@@ -372,10 +387,16 @@ class FakeChannel:
                       consumer_tag=None, arguments=None):
         with self.broker.lock:
             self._check()
+            if queue == DIRECT_REPLY_TO:
+                if not auto_ack:
+                    self._close_with(406, "PRECONDITION_FAILED - reply-to consumer requires auto_ack")
+                self.reply_queue = f"{DIRECT_REPLY_TO}.{secrets.token_hex(8)}"
+                self.broker.queues[self.reply_queue] = _Queue(self.reply_queue, False, {})
+                queue = self.reply_queue
             if queue not in self.broker.queues:
                 self._close_with(404, f"NOT_FOUND - no queue '{queue}'")
             tag = consumer_tag or f"ctag{id(self)}.{next(self._ctags)}"
-            cons = _Consumer(tag, queue, on_message_callback, self)
+            cons = _Consumer(tag, queue, on_message_callback, self, auto_ack=auto_ack)
             self.broker.queues[queue].consumers.append(cons)
             return tag
 

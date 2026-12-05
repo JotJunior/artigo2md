@@ -13,6 +13,7 @@ import dataclasses
 import ipaddress
 import logging
 import os
+import re
 import socket
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -46,6 +47,32 @@ DEFAULT_LLM_MAX_REQUEST_CHARS = 200_000
 DEFAULT_LLM_MAX_TOKENS = 4096  # `max_tokens` padrão do pedido (research D2; escolha de design, não configurável)
 LLM_MAX_TOKENS_CEILING = 16_384  # teto de `max_tokens` (plan SEC-04); a variável só pode baixá-lo, nunca ultrapassá-lo
 MAX_APP_TOKEN_CHARS = 512
+
+# Índice de busca (feature document-index, contracts/http-index.md §Configuração). Os padrões dos modelos repetem os de
+# `embedding/model_registry.py` (a API NÃO importa esse módulo: ele é do worker); `tests/test_api_index_settings.py`
+# confere que os dois lados continuam iguais.
+EMBEDDING_MODEL_VAR = "ARTIGO2MD_EMBEDDING_MODEL"
+EMBEDDING_REVISION_VAR = "ARTIGO2MD_EMBEDDING_REVISION"
+RERANKER_MODEL_VAR = "ARTIGO2MD_RERANKER_MODEL"
+RERANKER_REVISION_VAR = "ARTIGO2MD_RERANKER_REVISION"
+SEARCH_RPC_TIMEOUT_VAR = "ARTIGO2MD_SEARCH_RPC_TIMEOUT"
+SEARCH_STATEMENT_TIMEOUT_VAR = "ARTIGO2MD_SEARCH_STATEMENT_TIMEOUT"
+SEARCH_MAX_CONCURRENT_VAR = "ARTIGO2MD_SEARCH_MAX_CONCURRENT"
+SEARCH_QUEUE_WAIT_VAR = "ARTIGO2MD_SEARCH_QUEUE_WAIT"
+INDEX_BATCH_TIMEOUT_VAR = "ARTIGO2MD_INDEX_BATCH_TIMEOUT"
+DEFAULT_EMBEDDING_MODEL = "Alibaba-NLP/gte-multilingual-base"
+DEFAULT_EMBEDDING_REVISION = "6dde5e2ebcac02a5459a3cf310346901fa1dc8ff"
+DEFAULT_RERANKER_MODEL = "Alibaba-NLP/gte-multilingual-reranker-base"
+DEFAULT_RERANKER_REVISION = "9ba3cad4568fc0c9299265c963d1eb11df23840d"
+DEFAULT_SEARCH_RPC_TIMEOUT_S = 3.0
+# Valores mantidos após as medições 12.1/12.2 de `document-index` (dec-083, research.md Decision 8): tetos de proteção,
+# não derivados da medição (SQL máximo 9,77 ms; 0 `search_busy` com 4 clientes; lote de 32 trechos até 0,21 s).
+DEFAULT_SEARCH_STATEMENT_TIMEOUT_MS = 1000
+DEFAULT_SEARCH_MAX_CONCURRENT = 2
+DEFAULT_SEARCH_QUEUE_WAIT_MS = 1000
+DEFAULT_INDEX_BATCH_TIMEOUT_S = 600.0
+_MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+_REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 
 # Lista de origens FIXA (decisão do operador sobre a tarefa 13.9): a de produção do app desktop (confirmada em
 # block-001/dec-023) e, só com `ARTIGO2MD_API_ALLOW_DEV_ORIGIN`, a de desenvolvimento (FR-028). Não há variável
@@ -182,6 +209,73 @@ def _load_assistant(env: Mapping[str, str], warnings: list[str]) -> AssistantCon
     )
 
 
+# ── índice de busca ─────────────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class IndexConfig:
+    """Configuração do índice na API: modelos vigentes (nome + commit fixado) e prazos."""
+
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL
+    embedding_revision: str = DEFAULT_EMBEDDING_REVISION
+    reranker_model: str = DEFAULT_RERANKER_MODEL
+    reranker_revision: str = DEFAULT_RERANKER_REVISION
+    search_rpc_timeout_s: float = DEFAULT_SEARCH_RPC_TIMEOUT_S
+    search_statement_timeout_ms: int = DEFAULT_SEARCH_STATEMENT_TIMEOUT_MS
+    search_max_concurrent: int = DEFAULT_SEARCH_MAX_CONCURRENT
+    search_queue_wait_ms: int = DEFAULT_SEARCH_QUEUE_WAIT_MS
+    batch_timeout_s: float = DEFAULT_INDEX_BATCH_TIMEOUT_S
+
+
+def _model_pair(
+    env: Mapping[str, str], model_var: str, revision_var: str, default_model: str, default_revision: str,
+    warnings: list[str],
+) -> tuple[str, str]:
+    """Modelo e commit andam juntos: um commit só vale para o modelo a que pertence. Qualquer um inválido, ou um só
+    dos dois informado, mantém o par padrão, com aviso que cita só os NOMES das variáveis."""
+    raw_model = env.get(model_var, "").strip()
+    raw_revision = env.get(revision_var, "").strip()
+    if raw_model == "" and raw_revision == "":
+        return default_model, default_revision
+    if raw_model == "" or raw_revision == "":
+        warnings.append(
+            f"Informe {model_var} e {revision_var} juntos: um commit só vale para o modelo a que pertence. "
+            "Valem os padrões."
+        )
+        return default_model, default_revision
+    if not _MODEL_NAME_RE.match(raw_model) or not _REVISION_RE.match(raw_revision):
+        warnings.append(
+            f"Valor inválido em {model_var} ou {revision_var}: use o nome no formato dono/modelo e o commit "
+            "completo (40 caracteres hexadecimais minúsculos). Valem os padrões."
+        )
+        return default_model, default_revision
+    return raw_model, raw_revision
+
+
+def _load_index(env: Mapping[str, str], warnings: list[str]) -> IndexConfig:
+    embedding_model, embedding_revision = _model_pair(
+        env, EMBEDDING_MODEL_VAR, EMBEDDING_REVISION_VAR, DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_REVISION, warnings
+    )
+    reranker_model, reranker_revision = _model_pair(
+        env, RERANKER_MODEL_VAR, RERANKER_REVISION_VAR, DEFAULT_RERANKER_MODEL, DEFAULT_RERANKER_REVISION, warnings
+    )
+
+    def number(var: str, default: float, *, integer: bool) -> float | int:
+        return _positive_number(env, var, default, integer=integer, ceiling=None, warnings=warnings)
+
+    return IndexConfig(
+        embedding_model=embedding_model,
+        embedding_revision=embedding_revision,
+        reranker_model=reranker_model,
+        reranker_revision=reranker_revision,
+        search_rpc_timeout_s=float(number(SEARCH_RPC_TIMEOUT_VAR, DEFAULT_SEARCH_RPC_TIMEOUT_S, integer=False)),
+        search_statement_timeout_ms=int(
+            number(SEARCH_STATEMENT_TIMEOUT_VAR, DEFAULT_SEARCH_STATEMENT_TIMEOUT_MS, integer=True)
+        ),
+        search_max_concurrent=int(number(SEARCH_MAX_CONCURRENT_VAR, DEFAULT_SEARCH_MAX_CONCURRENT, integer=True)),
+        search_queue_wait_ms=int(number(SEARCH_QUEUE_WAIT_VAR, DEFAULT_SEARCH_QUEUE_WAIT_MS, integer=True)),
+        batch_timeout_s=float(number(INDEX_BATCH_TIMEOUT_VAR, DEFAULT_INDEX_BATCH_TIMEOUT_S, integer=False)),
+    )
+
+
 # ── broker ──────────────────────────────────────────────────────────────────────
 @dataclass(frozen=True)
 class BrokerSettings:
@@ -275,6 +369,7 @@ class ApiSettings:
     db_error: str | None = None
     warnings: tuple[str, ...] = ()
     assistant: AssistantConfig = field(default_factory=AssistantConfig)
+    index: IndexConfig = field(default_factory=IndexConfig)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> "ApiSettings":
@@ -291,6 +386,7 @@ class ApiSettings:
         broker, broker_error = _load_broker(env, cwd)
         db, db_error = _load_db(env, cwd)
         assistant = _load_assistant(env, warnings)
+        index = _load_index(env, warnings)
         for message in (data_error, broker_error, db_error):
             if message:
                 warnings.append(message)
@@ -308,4 +404,5 @@ class ApiSettings:
             db_error=db_error,
             warnings=tuple(warnings),
             assistant=assistant,
+            index=index,
         )

@@ -442,3 +442,12 @@ def test_old_worker_event_is_valid_for_the_new_api(world):
     event = result_event(job)  # sem `page_map`: exatamente o evento de um worker anterior
     assert "page_map" not in event and len(schema.encode(event)) <= schema.MAX_BODY_BYTES
     assert world.handle(event).applied
+
+
+def test_result_does_not_touch_the_index_without_the_full_load_confirmation(world):
+    """Gancho de indexação automática (FR-036, tarefa 8.8): sem carga completa confirmada o resultado é gravado como
+    sempre e nenhum pedido de indexar é criado; os testes de tests/test_api_index_auto.py cobrem o resto."""
+    job = world.make_job(start=True)
+    outcome = world.handle(_with_map(job, _page_map()))
+    assert outcome.applied and world.job(job.id).status == "succeeded"
+    assert world.store._state.index_requests == {} and world.store._state.index_runs == {}

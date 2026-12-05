@@ -3,7 +3,10 @@
 Só roda com `ARTIGO2MD_STACK=1`:  ARTIGO2MD_STACK=1 uv run pytest tests/test_desktop_stack_integration.py
 
 Reaproveita o arranjo isolado de `tests/test_stack_integration.py` (`launch_stack`): pasta temporária, `.env` de
-teste só na cópia, `COMPOSE_PROJECT_NAME` único, portas e senhas próprias, `down --volumes` ao final. O painel de gestão
+teste só na cópia, projeto Compose isolado `artigo2md-it-<hex>` com a guarda de `tests/stack_isolation.py` (tarefa 13.6,
+dec-091: a cópia de `up.sh`/`down.sh` da pasta temporária só roda depois de o Compose resolver o projeto e os volumes
+isolados; nunca o `stack/up.sh` do repositório; imagem da API de tag própria; nunca as portas do operador), portas e
+senhas próprias, `down --volumes` ao final. O painel de gestão
 do RabbitMQ NÃO é publicado (o app desktop nunca o usa). O "pool de workers" do app é representado por um processo
 `artigo2md worker` real, iniciado em grupo de processos próprio (como o app faz) e parado por SIGTERM no grupo.
 

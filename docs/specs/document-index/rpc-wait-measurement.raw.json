@@ -1,0 +1,851 @@
+{
+ "schema": 1,
+ "started_at": "2026-12-05T06:25:15.043570+00:00",
+ "samples": 30,
+ "backlog_batches": 10,
+ "chunks_per_batch": 32,
+ "chunk_chars": 2000,
+ "rerank_passages": 50,
+ "rows": [
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.00855962498462759,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.007752832985715941,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.007883042009780183,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008541874994989485,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008202500001061708,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.0075185419991612434,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008101166982669383,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.007732458005193621,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.007975417014677078,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.007721083995420486,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008072250027908012,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.0077654169872403145,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.007806832989444956,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.007640666997758672,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.00740970901097171,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.00786466698627919,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008260250004241243,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.00834333398961462,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.009551290975650772,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.009704916999908164,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.009846500004641712,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008808292011963204,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.009739582979818806,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008963959000539035,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008065500005614012,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008408791007241234,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.00896408301196061,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008231125015299767,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008527792000677437,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "embed_query",
+   "seconds": 0.008583999995607883,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14518929200130515,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14482733397744596,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1438438750046771,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14173004101030529,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14212166701327078,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14571124999201857,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.15002287502284162,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1441627920139581,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1427351250022184,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14130212500458583,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1417257499997504,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1421817920054309,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14260300001478754,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14174645900493488,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1414366659882944,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1428342910076026,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14300591699429788,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14258074999088421,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14180112499161623,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14411262498470023,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14396379198296927,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14072579197818413,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14197508298093453,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14200341698597185,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14178091700887308,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1439598749857396,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14211174999945797,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14658516700728796,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.14238275002571754,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "idle",
+   "kind": "rerank",
+   "seconds": 0.1426477920031175,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 0
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.09200579201569781,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.031123374996241182,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.09361104198615067,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.05965712500619702,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.038808667013654485,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.027956875012023374,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.09864091599592939,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.01849220899748616,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.07824858400272205,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.05029975000070408,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.04642841700115241,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.00815662500099279,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.07321062500705011,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.0774405830015894,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.050453957985155284,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.022947666002437472,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.09921000001486391,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.08875862500281073,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.09336483298102394,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.0493891249934677,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.06284954099101014,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.05451095799799077,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.07859474999713711,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.06888858298771083,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.0416719579952769,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.027573542000027373,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.009210000018356368,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.08270524998079054,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.07182904100045562,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "embed_query",
+   "seconds": 0.04862887499621138,
+   "reply_type": "embed_query_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.17712537499028258,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.23272799997357652,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.21829049999359995,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.21236541599500924,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.17473812500247732,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.1659670420049224,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.1481213750084862,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.1523791249783244,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.21122725002351217,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.190941415989073,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.17967625000164844,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.24062366600264795,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.1469822909857612,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.19673170798341744,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.1835982500051614,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.1650286249932833,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.2346419160021469,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.14898012499907054,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.1926821669912897,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.18485074999625795,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.18647466599941254,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.23326558302505873,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.15995733300223947,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.23510900000110269,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 10
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.18508958400343545,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.17518612497951835,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 9
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.23132220798288472,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.23410020797746256,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.1941480420064181,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 8
+  },
+  {
+   "scenario": "behind_batches",
+   "kind": "rerank",
+   "seconds": 0.18909187501412816,
+   "reply_type": "rerank_result",
+   "backlog_at_send": 8
+  }
+ ]
+}

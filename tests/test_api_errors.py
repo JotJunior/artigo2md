@@ -75,8 +75,38 @@ def assistant_contract_rows() -> dict[str, int]:
 
 
 def test_error_table_equals_the_contract_table():
-    base = {code: spec.status for code, spec in ERRORS.items() if code not in errors.ASSISTANT_ERROR_CODES}
+    skipped = errors.ASSISTANT_ERROR_CODES | errors.INDEX_ERROR_CODES
+    base = {code: spec.status for code, spec in ERRORS.items() if code not in skipped}
     assert base == contract_rows()
+
+
+INDEX_CONTRACT = CONTRACT.parent.parent.parent / "document-index" / "contracts" / "http-index.md"
+
+
+def index_contract_rows() -> dict[str, tuple[int, str]]:
+    text = INDEX_CONTRACT.read_text(encoding="utf-8")
+    return {
+        code: (int(status), message)
+        for code, status, message in re.findall(r"^\| `([a-z_]+)` \| (\d{3}) \| \"(.+?)\"", text, re.M)
+    }
+
+
+def test_index_test_scope_equals_the_index_contract_row():
+    """document-index 7.2.1: `index_test_scope` (503) com a mensagem em português do contrato http-index.md."""
+    assert "index_test_scope" in errors.INDEX_ERROR_CODES  # os demais códigos: tests/test_api_index_errors.py
+    documented = index_contract_rows()["index_test_scope"]
+    assert documented == (503, ERRORS["index_test_scope"].message)
+    assert ERRORS["index_test_scope"].status == 503
+
+
+def test_unreadable_index_scope_mark_is_translated_to_database_unavailable_without_store_text():
+    from artigo2md.store import errors as store_errors
+
+    for exc in (store_errors.IndexScopeError("texto interno do store"),
+                store_errors.IndexScopeRefusedError("texto interno do store")):
+        translated = translate_store_error(exc)
+        assert translated is not None and translated.code == "database_unavailable"
+        assert "texto interno" not in translated.message
 
 
 def test_assistant_codes_equal_the_assistant_contract():

@@ -113,7 +113,7 @@ def db_base_settings():
         pytest.fail(f"Os testes de integração precisam da stack configurada: {exc}", pytrace=False)
 
 
-def _temporary_database(base, apply_migrations: bool):
+def _temporary_database(base, apply_migrations: bool, mark_as_test: bool = False):
     """Gerador: cria o banco, entrega os parâmetros e SEMPRE apaga no fim (inclusive após falha de teste)."""
     name = store_db.new_test_db_name()
     asyncio.run(store_db.create_database(base, name))
@@ -123,6 +123,8 @@ def _temporary_database(base, apply_migrations: bool):
             from artigo2md.store import apply_migrations as run_migrations
 
             asyncio.run(run_migrations(settings))
+        if mark_as_test:
+            asyncio.run(store_db.prepare_test_index(settings))
         yield settings
     finally:
         asyncio.run(store_db.drop_database(base, name))
@@ -132,6 +134,15 @@ def _temporary_database(base, apply_migrations: bool):
 def migrated_database(db_base_settings):
     """Banco temporário da sessão com as migrações aplicadas (um nome aleatório `artigo2md_test_<16 hex>`)."""
     yield from _temporary_database(db_base_settings, apply_migrations=True)
+
+
+@pytest.fixture
+def prepared_test_database(db_base_settings):
+    """Banco temporário migrado e MARCADO como índice de teste (`index_scope.scope = 'test'`), um por teste (FR-033).
+
+    As fixtures `migrated_database`/`empty_database` NÃO marcam: a migração 0005 grava `real` e os testes da própria
+    migração conferem isso."""
+    yield from _temporary_database(db_base_settings, apply_migrations=True, mark_as_test=True)
 
 
 @pytest.fixture

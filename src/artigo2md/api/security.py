@@ -46,7 +46,12 @@ MAX_BODY_BYTES = 16 * 1024 * 1024  # 16 MiB (contracts/http-api.md, "Corpo")
 
 # Enumerados em `contracts/http-api.md`, "CORS" (tarefa 2.2.1).
 CORS_METHODS = ["GET", "POST", "PATCH", "DELETE", "OPTIONS"]
-CORS_REQUEST_HEADERS = ["Content-Type"]
+# Cabeçalhos da confirmação de remoção em massa (contracts/http-index.md §DELETE index; FR-027 a FR-029). O valor do
+# token NUNCA é registrado (FR-040): a única leitura é `removal_guard.read_presented`.
+REMOVAL_TOKEN_HEADER = "X-Index-Removal-Token"
+REMOVAL_DOCUMENTS_HEADER = "X-Index-Removal-Documents"
+REMOVAL_CHUNKS_HEADER = "X-Index-Removal-Chunks"
+CORS_REQUEST_HEADERS = ["Content-Type", REMOVAL_TOKEN_HEADER, REMOVAL_DOCUMENTS_HEADER, REMOVAL_CHUNKS_HEADER]
 CORS_EXPOSED_HEADERS = ["Content-Disposition"]
 
 _BODY_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})

@@ -14,9 +14,17 @@ from datetime import datetime
 import pytest
 import store_db
 from fake_store import FakeStore
+from index_support import (
+    PAGE_MAP_PRESENT,
+    basis,
+    eligible_document,
+    make_chunks,
+    project_with_source,
+)
+from index_support import QUALITY as INDEX_QUALITY
 
 from artigo2md.store import errors
-from artigo2md.store.models import PageMapEntryRecord, PageMapRecord, QualityRecord
+from artigo2md.store.models import ChunkInput, PageMapEntryRecord, PageMapRecord, QualityRecord
 
 QUALITY = QualityRecord(82.5, True, 2, 2, 1500.0, ("aviso", "outro"))
 MISSING = 2**40
@@ -317,6 +325,275 @@ async def scenario_assistant(store, t: Transcript) -> None:
     await t.call("settings after rollback", store.get_assistant_settings())
 
 
+# --- Índice de busca (feature document-index, tarefa 4.5): fake x banco -----------------------------------------
+
+
+async def _text_hits(store, project_id, query, model_id, limit=50):
+    """Candidatos da busca textual como `(documento, ordinal)` ordenados: o `ts_rank_cd` do banco e a contagem do
+    fake não são comparáveis, mas o CONJUNTO de trechos que casa é."""
+    hits = await store.search_index_text(project_id, query, model_id, limit)
+    return sorted((h.chunk.document_id, h.chunk.ordinal, h.job_id) for h in hits)
+
+
+async def _vector_hits(store, project_id, vector, model_id, limit=50):
+    """Candidatos da busca vetorial em ordem de distância, com a distância arredondada (float32 x float64)."""
+    hits = await store.search_index_vector(project_id, vector, model_id, limit)
+    return [(h.chunk.document_id, h.chunk.ordinal, h.job_id, round(h.distance, 4)) for h in hits]
+
+
+async def _finish_run(store, t, label, run_id, count, vectors_from=0):
+    await t.call(f"{label} start", store.start_index_run(run_id))
+    await t.call(
+        f"{label} vectors", store.write_index_vectors(run_id, [(i, basis(i + vectors_from)) for i in range(count)])
+    )
+    return await t.call(f"{label} complete", store.complete_index_run(run_id))
+
+
+async def scenario_index_runs_and_swap(store, t: Transcript) -> None:
+    model = await t.call("model", store.register_embedding_model("modelo-a", "rev-1"))
+    await t.call("model again", store.register_embedding_model("  modelo-a ", "rev-1"))
+    other_model = await t.call("model b", store.register_embedding_model("modelo-b", "rev-2"))
+    await t.call("model dimension", store.register_embedding_model("modelo-c", "rev-3", 384))
+    await t.call("model empty name", store.register_embedding_model("  ", "rev"))
+    project, source = await project_with_source(store, "Índice")
+    other_project, other_source = await project_with_source(store, "Outro índice")
+    await t.call("request missing project", store.create_index_request(MISSING, "sample", 1))
+    await t.call("request bad kind", store.create_index_request(project.id, "tudo", 1))
+    await t.call("request negative count", store.create_index_request(project.id, "sample", -1))
+    request = await t.call("request", store.create_index_request(project.id, "full_load", 3))
+    foreign_request = await t.call("foreign request", store.create_index_request(other_project.id, "document", 1))
+    d1, j1 = await eligible_document(store, project.id, source.id, "/pdfs/1.pdf")
+    d2, j2 = await eligible_document(store, project.id, source.id, "/pdfs/2.pdf")
+    d3, _ = await store.add_document(project.id, source.id, "/pdfs/3.pdf")
+    pending_job = await store.create_job(d3.id, "auto")
+    # Recusas de abertura (cada uma com a própria mensagem).
+    await t.call("open foreign request", store.open_index_run(foreign_request.id, d1.id, j1.id, model.id, "n"))
+    await t.call("open job without result", store.open_index_run(request.id, d3.id, pending_job.id, model.id, "n"))
+    await t.call("open job of other document", store.open_index_run(request.id, d1.id, j2.id, model.id, "n"))
+    await t.call("open missing model", store.open_index_run(request.id, d1.id, j1.id, MISSING, "n"))
+    await t.call("open missing document", store.open_index_run(request.id, MISSING, j1.id, model.id, "n"))
+    await t.call("open blank nonce", store.open_index_run(request.id, d1.id, j1.id, model.id, " "))
+    await t.call("open negative count", store.open_index_run(request.id, d1.id, j1.id, model.id, "n", -1))
+    run = await t.call("open", store.open_index_run(request.id, d1.id, j1.id, model.id, "nonce-1", 3, 1))
+    await t.call("open again", store.open_index_run(request.id, d1.id, j1.id, model.id, "nonce-2", 3, 1))
+    await t.call("open run of document", store.get_open_index_run(d1.id))
+    await t.call("open run none", store.get_open_index_run(d2.id))
+    await t.call("list open runs", store.list_open_index_runs())
+    await t.call("open run missing document", store.get_open_index_run(MISSING))
+    await t.call("document result", store.get_document_result(d1.id))
+    await t.call("document result none", store.get_document_result(d3.id))
+    await t.call("document result missing", store.get_document_result(MISSING))
+    await t.call("get run", store.get_index_run(run.id))
+    await t.call("get run missing", store.get_index_run(MISSING))
+    await t.call("get document before", store.get_index_document(d1.id))
+    await t.call("get document missing", store.get_index_document(MISSING))
+    # Trechos: idempotência por ordinal, estouro do total previsto e entrada inválida.
+    await t.call("chunks", store.add_index_chunks(run.id, make_chunks(3, "alfa")))
+    await t.call("chunks again", store.add_index_chunks(run.id, make_chunks(3, "outro")))
+    await t.call("chunks overflow", store.add_index_chunks(run.id, [ChunkInput(3, "unknown", None, None, 0, 4, "x", "x")]))
+    await t.call("chunks empty", store.add_index_chunks(run.id, []))
+    await t.call("chunks wrong type", store.add_index_chunks(run.id, [object()]))
+    await t.call("chunks missing run", store.add_index_chunks(MISSING, make_chunks(1)))
+    await t.call("list chunks", store.list_index_chunks(run.id))
+    await t.call("list chunks missing run", store.list_index_chunks(MISSING))
+    # Vetores: lote parcial, ordinal desconhecido, reentrega, repetição no lote e dimensão errada.
+    await t.call("complete before start", store.complete_index_run(run.id))
+    await t.call("vectors partial", store.write_index_vectors(run.id, [(0, basis(0)), (9, basis(9))]))
+    await t.call("vectors redelivered", store.write_index_vectors(run.id, [(0, basis(7)), (1, basis(1))]))
+    await t.call("vectors duplicate in batch", store.write_index_vectors(run.id, [(2, basis(2)), (2, basis(2))]))
+    await t.call("vectors wrong size", store.write_index_vectors(run.id, [(2, [0.0] * 5)]))
+    await t.call("vectors empty", store.write_index_vectors(run.id, []))
+    await t.call("vectors missing run", store.write_index_vectors(MISSING, [(0, basis(0))]))
+    await t.call("start", store.start_index_run(run.id))
+    await t.call("start again", store.start_index_run(run.id))
+    await t.call("start missing", store.start_index_run(MISSING))
+    await t.call("complete incomplete", store.complete_index_run(run.id))
+    await t.call("vectors last", store.write_index_vectors(run.id, [(2, basis(2))]))
+    await t.call("status while running", store.get_index_status(project.id, model.id))
+    await t.call("complete", store.complete_index_run(run.id))
+    await t.call("complete again", store.complete_index_run(run.id))
+    await t.call("vectors after final", store.write_index_vectors(run.id, [(0, basis(0))]))
+    await t.call("chunks after final", store.add_index_chunks(run.id, make_chunks(1)))
+    await t.call("cancel final", store.cancel_index_run(run.id))
+    await t.call("fail final", store.fail_index_run(run.id, "x", "y"))
+    await t.call("document pointer", store.get_index_document(d1.id))
+    await t.call("status", store.get_index_status(project.id, model.id))
+    await t.call("status other model", store.get_index_status(project.id, other_model.id))
+    # Busca: só a run ativa, o projeto e o modelo vigentes.
+    await t.call("text", _text_hits(store, project.id, "alfa", model.id))
+    await t.call("text two terms", _text_hits(store, project.id, "alfa redes", model.id))
+    await t.call("text phrase", _text_hits(store, project.id, '"redes neurais"', model.id))
+    await t.call("text phrase reversed", _text_hits(store, project.id, '"neurais redes"', model.id))
+    await t.call("text hostile", _text_hits(store, project.id, "'; DROP TABLE chunks; --", model.id))
+    await t.call("text other model", _text_hits(store, project.id, "alfa", other_model.id))
+    await t.call("text other project", _text_hits(store, other_project.id, "alfa", model.id))
+    await t.call("text empty", _text_hits(store, project.id, "   ", model.id))
+    await t.call("text long", _text_hits(store, project.id, "x" * 1001, model.id))
+    await t.call("text limit", _text_hits(store, project.id, "alfa", model.id, 51))
+    await t.call("text missing project", _text_hits(store, MISSING, "alfa", model.id))
+    await t.call("vector", _vector_hits(store, project.id, basis(1, 1.0, 2, 0.2), model.id))
+    await t.call("vector limit 1", _vector_hits(store, project.id, basis(0), model.id, 1))
+    await t.call("vector other model", _vector_hits(store, project.id, basis(0), other_model.id))
+    await t.call("vector other project", _vector_hits(store, other_project.id, basis(0), model.id))
+    await t.call("vector wrong size", _vector_hits(store, project.id, [0.0] * 3, model.id))
+    await t.call("vector missing project", _vector_hits(store, MISSING, basis(0), model.id))
+    # Reindexação: resultado novo → desatualizado → troca atômica pelo ponteiro.
+    job_new = await store.create_job(d1.id, "docling")
+    await store.start_job(job_new.id)
+    await store.complete_job(job_new.id, "/saida/novo.md", "docling", INDEX_QUALITY, "ok", page_map=PAGE_MAP_PRESENT)
+    await t.call("status outdated", store.get_index_status(project.id, model.id))
+    await t.call("text outdated still searchable", _text_hits(store, project.id, "alfa", model.id))
+    run2 = await t.call("open reindex", store.open_index_run(request.id, d1.id, job_new.id, model.id, "nonce-3", 2, 1))
+    await t.call("chunks reindex", store.add_index_chunks(run2.id, make_chunks(2, "beta")))
+    await t.call("status while reindexing", store.list_index_documents(project.id, model.id))
+    await t.call("text during reindex", _text_hits(store, project.id, "beta", model.id))
+    await _finish_run(store, t, "reindex", run2.id, 2, vectors_from=10)
+    await t.call("old chunks gone", store.list_index_chunks(run.id))
+    await t.call("text after swap", _text_hits(store, project.id, "alfa", model.id))
+    await t.call("text new", _text_hits(store, project.id, "beta", model.id))
+    await t.call("vector after swap", _vector_hits(store, project.id, basis(10), model.id))
+    await t.call("pointer after swap", store.get_index_document(d1.id))
+    # Falha e cancelamento descartam os trechos parciais e não tocam o ponteiro.
+    run3 = await t.call("open d2", store.open_index_run(request.id, d2.id, j2.id, model.id, "nonce-4", 2, 1))
+    await t.call("chunks d2", store.add_index_chunks(run3.id, make_chunks(2, "gama")))
+    await t.call("fail blank code", store.fail_index_run(run3.id, " ", "Falhou."))
+    await t.call("fail", store.fail_index_run(run3.id, " batch_failed ", "Falha ao vetorizar o lote."))
+    await t.call("fail again", store.fail_index_run(run3.id, "batch_failed", "Outra."))
+    await t.call("chunks after fail", store.list_index_chunks(run3.id))
+    await t.call("states after fail", store.list_index_documents(project.id, model.id))
+    run4 = await t.call("open d2 retry", store.open_index_run(request.id, d2.id, j2.id, model.id, "nonce-5", 1, 1))
+    await t.call("cancel", store.cancel_index_run(run4.id))
+    await t.call("cancel again", store.cancel_index_run(run4.id))
+    await t.call("cancel missing", store.cancel_index_run(MISSING))
+    await t.call("states after cancel", store.list_index_documents(project.id, model.id))
+    # Ausente: nada é apagado; a marca é reversível e idempotente.
+    await t.call("absent", store.set_index_document_absent(d1.id, True))
+    await t.call("absent again", store.set_index_document_absent(d1.id, True))
+    await t.call("absent bad flag", store.set_index_document_absent(d1.id, "sim"))
+    await t.call("absent missing", store.set_index_document_absent(MISSING, True))
+    await t.call("absent still searchable", _text_hits(store, project.id, "beta", model.id))
+    await t.call("states with absent", store.list_index_documents(project.id, model.id))
+    await t.call("status with absent", store.get_index_status(project.id, model.id))
+    await t.call("present again", store.set_index_document_absent(d1.id, False))
+    await t.call("absent on never indexed", store.set_index_document_absent(d2.id, True))
+    # Paginação e filtro por categoria.
+    await t.call("filter indexed", store.list_index_documents(project.id, model.id, state="indexed"))
+    await t.call("filter bad state", store.list_index_documents(project.id, model.id, state="quase"))
+    await t.call("page", store.list_index_documents(project.id, model.id, limit=1, offset=1))
+    await t.call("page beyond", store.list_index_documents(project.id, model.id, limit=1, offset=10))
+    await t.call("page bad limit", store.list_index_documents(project.id, model.id, limit=501))
+    await t.call("states missing project", store.list_index_documents(MISSING, model.id))
+    # A transação desfaz a troca do ponteiro junto com a remoção dos trechos.
+    job_third = await store.create_job(d1.id, "pymupdf")
+    await store.start_job(job_third.id)
+    await store.complete_job(job_third.id, "/saida/terceiro.md", "pymupdf", INDEX_QUALITY, "ok", page_map=PAGE_MAP_PRESENT)
+    run5 = await t.call("open third", store.open_index_run(request.id, d1.id, job_third.id, model.id, "nonce-6", 1, 1))
+    await t.call("chunks third", store.add_index_chunks(run5.id, make_chunks(1, "delta")))
+    await t.call("start third", store.start_index_run(run5.id))
+    await t.call("vectors third", store.write_index_vectors(run5.id, [(0, basis(30))]))
+    try:
+        async with store.transaction() as session:
+            await session.complete_index_run(run5.id)
+            raise RuntimeError("falha depois da troca")
+    except RuntimeError as exc:
+        t.steps.append(("tx raised", str(exc)))
+    await t.call("pointer after rollback", store.get_index_document(d1.id))
+    await t.call("run after rollback", store.get_index_run(run5.id))
+    await t.call("text after rollback", _text_hits(store, project.id, "beta", model.id))
+    await t.call("delete project", store.delete_project(project.id))
+    await t.call("run after delete", store.get_index_run(run.id))
+    await t.call("text after delete", _text_hits(store, project.id, "beta", model.id))
+    await t.call("other project intact", store.get_index_status(other_project.id, model.id))
+
+
+async def scenario_index_categories(store, t: Transcript) -> None:
+    model = await store.register_embedding_model("modelo-a", "rev-1")
+    other_model = await store.register_embedding_model("modelo-b", "rev-2")
+    project, source = await project_with_source(store, "Categorias")
+    request = await store.create_index_request(project.id, "full_load", 9)
+    indexed, j_indexed = await eligible_document(store, project.id, source.id, "/p/indexed.pdf")
+    zero, j_zero = await eligible_document(store, project.id, source.id, "/p/zero.pdf")
+    failed, j_failed = await eligible_document(store, project.id, source.id, "/p/failed.pdf")
+    progress, j_progress = await eligible_document(store, project.id, source.id, "/p/progress.pdf")
+    await eligible_document(store, project.id, source.id, "/p/pending.pdf")
+    outdated, j_outdated = await eligible_document(store, project.id, source.id, "/p/outdated.pdf")
+    await eligible_document(store, project.id, source.id, "/p/nomap.pdf", page_map="none")
+    await eligible_document(store, project.id, source.id, "/p/unavailable.pdf", page_map="unavailable")
+    await store.add_document(project.id, source.id, "/p/noresult.pdf")
+    absent, _ = await eligible_document(store, project.id, source.id, "/p/absent.pdf")
+    for doc, job, count in ((indexed, j_indexed, 2), (zero, j_zero, 0)):
+        run = await store.open_index_run(request.id, doc.id, job.id, model.id, f"n-{doc.id}", count, 1)
+        if count:
+            await store.add_index_chunks(run.id, make_chunks(count))
+        await store.start_index_run(run.id)
+        if count:
+            await store.write_index_vectors(run.id, [(i, basis(i)) for i in range(count)])
+        await store.complete_index_run(run.id)
+    run = await store.open_index_run(request.id, failed.id, j_failed.id, model.id, "n-f", 1, 1)
+    await store.fail_index_run(run.id, "batch_timeout", "Os lotes não chegaram no prazo.")
+    partial = await store.open_index_run(request.id, progress.id, j_progress.id, model.id, "n-p", 2, 1)
+    await store.add_index_chunks(partial.id, make_chunks(2))  # sem vetor: não conta como indexado (FR-021)
+    old = await store.open_index_run(request.id, outdated.id, j_outdated.id, other_model.id, "n-o", 1, 1)
+    await store.add_index_chunks(old.id, make_chunks(1))
+    await store.start_index_run(old.id)
+    await store.write_index_vectors(old.id, [(0, basis(0))])
+    await store.complete_index_run(old.id)
+    await store.set_index_document_absent(absent.id, True)
+    await t.call("states", store.list_index_documents(project.id, model.id))
+    await t.call("status", store.get_index_status(project.id, model.id))
+    await t.call("status other model", store.get_index_status(project.id, other_model.id))
+    await t.call("empty project", store.get_index_status((await store.create_project("Vazio")).id, model.id))
+
+
+async def scenario_index_settings_and_requests(store, t: Transcript) -> None:
+    """Configuração por projeto e ciclo de vida do pedido (tarefa 8.5): padrões, upsert parcial, pedido em curso
+    com progresso e fechamento automático quando a última run chega a estado final."""
+    model = await store.register_embedding_model("modelo-a", "rev-1")
+    project, source = await project_with_source(store, "Pedidos")
+    other, _ = await project_with_source(store, "Outro")
+    await t.call("settings default", store.get_index_settings(project.id))
+    await t.call("settings missing project", store.get_index_settings(MISSING))
+    await t.call("current none", store.get_current_index_request(project.id))
+    await t.call("current missing project", store.get_current_index_request(MISSING))
+    await t.call("auto off", store.update_index_settings(project.id, auto_index=False))
+    await t.call("auto bad type", store.update_index_settings(project.id, auto_index="sim"))
+    await t.call("settings missing project write", store.update_index_settings(MISSING, auto_index=True))
+    foreign = await store.create_index_request(other.id, "sample", 1)
+    await t.call("sample of another project", store.update_index_settings(project.id, set_sample=True,
+                                                                          sample_request_id=foreign.id))
+    request = await t.call("request", store.create_index_request(project.id, "sample", 2))
+    await t.call("point sample", store.update_index_settings(project.id, set_sample=True,
+                                                             sample_request_id=request.id))
+    first = await t.call("confirm full load", store.update_index_settings(project.id, confirm_full_load=True))
+    again = await t.call("confirm twice keeps the first instant",
+                         store.update_index_settings(project.id, confirm_full_load=True))
+    await t.call("same instant", _same(first.full_load_confirmed_at, again.full_load_confirmed_at))
+    await t.call("auto on keeps the rest", store.update_index_settings(project.id, auto_index=True))
+    await t.call("clear sample", store.update_index_settings(project.id, set_sample=True, sample_request_id=None))
+    a, ja = await eligible_document(store, project.id, source.id, "/p/a.pdf")
+    b, jb = await eligible_document(store, project.id, source.id, "/p/b.pdf")
+    await t.call("current open", store.get_current_index_request(project.id))
+    await t.call("finish early (no runs yet)", store.finish_index_request(request.id))
+    run_a = await store.open_index_run(request.id, a.id, ja.id, model.id, "n-a", 1, 1)
+    await t.call("finish with an open run", store.finish_index_request(request.id))
+    await store.add_index_chunks(run_a.id, make_chunks(1))
+    await store.start_index_run(run_a.id)
+    await store.write_index_vectors(run_a.id, [(0, basis(0))])
+    await store.complete_index_run(run_a.id)
+    await t.call("progress 1 of 2", store.get_current_index_request(project.id))
+    run_b = await store.open_index_run(request.id, b.id, jb.id, model.id, "n-b", 1, 1)
+    await store.fail_index_run(run_b.id, "batch_timeout", "Os lotes não chegaram no prazo.")
+    await t.call("closed by the last final run", store.get_current_index_request(project.id))
+    await t.call("finish is idempotent", store.finish_index_request(request.id))
+    await t.call("finish missing request", store.finish_index_request(MISSING))
+    empty = await store.create_index_request(project.id, "retry", 0)
+    await t.call("zero-document request finishes", store.finish_index_request(empty.id))
+
+
+async def _same(left, right):
+    return left == right
+
+
 SCENARIOS = [
     scenario_projects,
     scenario_sources_and_documents,
@@ -327,6 +604,9 @@ SCENARIOS = [
     scenario_transaction,
     scenario_page_maps,
     scenario_assistant,
+    scenario_index_runs_and_swap,
+    scenario_index_categories,
+    scenario_index_settings_and_requests,
 ]
 
 
@@ -402,3 +682,36 @@ def test_fake_store_exposes_every_public_operation_and_injects_failures():
             store.inject_failure("nao_existe", RuntimeError())
 
     asyncio.run(main())
+
+
+def test_fake_text_search_approximates_websearch_to_tsquery_for_the_documented_cases():
+    """O fake não tem `ts_rank_cd`; só casa como `websearch_to_tsquery('simple')` nos casos que os cenários usam."""
+    from fake_store import _text_rank
+
+    text = "a rede neural profunda aprende; iso-27001 e a sigla xyz"
+    assert _text_rank(text, "rede neural") > 0 and _text_rank(text, "neural rede") > 0  # AND, sem ordem
+    assert _text_rank(text, '"rede neural"') > 0 and _text_rank(text, '"neural rede"') == 0  # frase = ordem
+    assert _text_rank(text, "iso-27001") > 0 and _text_rank(text, "xyz") > 0  # hífen e sigla
+    assert _text_rank(text, "rede -profunda") == 0 and _text_rank(text, "rede -inexistente") > 0
+    assert _text_rank(text, "REDE") > 0  # sem diferença de caixa
+    for no_match in ("", "   ", "()<->!&|", '"frase sem fechar', "'; DROP TABLE users; --", "inexistente"):
+        assert _text_rank(text, no_match) == 0
+
+
+def test_fake_index_writes_are_rolled_back_with_the_transaction():
+    from index_support import eligible_document, make_chunks, project_with_source
+
+    async def main():
+        async with FakeStore() as store:
+            model = await store.register_embedding_model("m", "r")
+            project, source = await project_with_source(store, "Rollback")
+            request = await store.create_index_request(project.id, "sample", 1)
+            document, job = await eligible_document(store, project.id, source.id, "/p/a.pdf")
+            run = await store.open_index_run(request.id, document.id, job.id, model.id, "n", 1, 1)
+            with pytest.raises(RuntimeError):
+                async with store.transaction() as session:
+                    await session.add_index_chunks(run.id, make_chunks(1))
+                    raise RuntimeError("falha")
+            return await store.list_index_chunks(run.id)
+
+    assert asyncio.run(main()) == []

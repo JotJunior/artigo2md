@@ -211,6 +211,33 @@ def test_preflight_with_unlisted_method_or_header_is_not_authorized(env):
         assert "Disallowed" not in response.text
 
 
+def test_preflight_accepts_the_three_removal_confirmation_headers_and_no_new_one(env):  # document-index, 10.5.3
+    client, probe = env
+    wanted = "Content-Type, X-Index-Removal-Token, X-Index-Removal-Documents, X-Index-Removal-Chunks"
+    reply = preflight(client, TAURI, "DELETE", wanted)
+    assert reply.status_code == 200 and probe.calls == 0
+    allowed = {item.strip().lower() for item in reply.headers["access-control-allow-headers"].split(",")}
+    allowed -= {"accept", "accept-language", "content-language"}  # a lista segura do Starlette (CORS), já existente
+    assert allowed == {
+        "content-type", "x-index-removal-token", "x-index-removal-documents", "x-index-removal-chunks"
+    }
+    assert "access-control-allow-credentials" not in reply.headers  # credenciais continuam desligadas
+    for header in ("x-index-removal-token", "x-index-removal-documents", "x-index-removal-chunks"):
+        assert preflight(client, TAURI, "POST", header).status_code == 200  # cada um, isolado, é aceito
+    for extra in ("X-Index-Removal-Other", "X-Index-Removal", "Authorization", "X-Token", "Cookie"):
+        assert preflight(client, TAURI, "DELETE", f"X-Index-Removal-Token, {extra}").status_code == 400, extra
+    assert preflight(client, EVIL, "DELETE", wanted).status_code == 403  # a origem segue valendo
+
+
+def test_the_removal_headers_are_never_exposed_to_the_page_and_credentials_stay_off():
+    from artigo2md.api import security
+
+    exposed = {h.lower() for h in security.CORS_EXPOSED_HEADERS}
+    assert not exposed & {"x-index-removal-token", "x-index-removal-documents", "x-index-removal-chunks"}
+    source = (ROOT / "src/artigo2md/api/security.py").read_text(encoding="utf-8")
+    assert "allow_credentials=False" in source and "allow_credentials=True" not in source
+
+
 @pytest.mark.parametrize("path", ["/health", "/health/"])
 def test_cors_does_not_wrap_health_so_options_health_is_never_2xx(env, path):
     """FR-033: `OPTIONS /health` nunca é 2xx (405), mesmo com `Origin` autorizada e `Access-Control-Request-Method`."""
@@ -227,7 +254,11 @@ def test_cors_constants_match_the_published_contract():
     contract = (ROOT / "docs/specs/project-api/contracts/http-api.md").read_text(encoding="utf-8")
     for method in CORS_METHODS:
         assert f"`{method}`" in contract
-    assert CORS_REQUEST_HEADERS == ["Content-Type"] and CORS_EXPOSED_HEADERS == ["Content-Disposition"]
+    # Content-Type mais os três cabeçalhos da confirmação de remoção em massa (document-index, 10.5); nenhum outro.
+    assert CORS_REQUEST_HEADERS == [
+        "Content-Type", "X-Index-Removal-Token", "X-Index-Removal-Documents", "X-Index-Removal-Chunks",
+    ]
+    assert CORS_EXPOSED_HEADERS == ["Content-Disposition"]
     assert MAX_BODY_BYTES == 16 * 1024 * 1024
 
 

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from artigo2md.store.models import ChunkInput
+
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src" / "artigo2md"
 STORE = PACKAGE / "store"
@@ -115,6 +117,21 @@ def test_the_store_never_imports_conversion_modules_or_the_cli():
     assert offenders == []
 
 
+def test_the_store_never_imports_the_embedding_stack_the_http_client_or_the_llm_layer():
+    """Feature document-index (4.4): o repositório do índice só conversa com o banco; vetores chegam prontos."""
+    forbidden_roots = {"torch", "sentence_transformers", "transformers", "httpx", "pgvector", "numpy"}
+    forbidden_internal = {"llm", "embedding", "indexing", "api", "jobqueue"}
+    offenders = []
+    for path in sorted(STORE.rglob("*.py")):
+        for name in _imported_modules(path):
+            parts = name.split(".")
+            if parts[0] in forbidden_roots:
+                offenders.append(f"{path.relative_to(ROOT)} importa {name}")
+            if parts[0] == "artigo2md" and len(parts) > 1 and parts[1] in forbidden_internal:
+                offenders.append(f"{path.relative_to(ROOT)} importa {name}")
+    assert offenders == []
+
+
 def test_cli_and_web_have_no_database_code_paths():
     for module in ("cli.py", "web.py", "worker.py"):
         text = (PACKAGE / module).read_text(encoding="utf-8")
@@ -161,3 +178,88 @@ def test_locked_asyncpg_matches_the_registered_version_and_api_group_stays_light
     assert not closure & {"docling", "pymupdf4llm", "pymupdf", "pypdfium2", "markitdown", "torch"}
     runtime = by_name["artigo2md"][0].get("dependencies", [])
     assert "asyncpg" not in [d["name"] for d in runtime]  # fora das dependências obrigatórias (FR-021)
+
+
+# --- Erros do driver não vazam pelos métodos do índice (4.4.5, FR-040) ------------------------------------------
+
+_SERVER_TEXT = "DETAIL: Key (text)=(conteudo-do-trecho) already exists; password=hunter2; token=abc123"
+_VECTOR = [0.0] * 768
+
+_INDEX_CALLS = {
+    "register_embedding_model": lambda s: s.register_embedding_model("m", "r"),
+    "create_index_request": lambda s: s.create_index_request(1, "sample", 1),
+    "open_index_run": lambda s: s.open_index_run(1, 1, 1, 1, "nonce"),
+    "get_index_run": lambda s: s.get_index_run(1),
+    "get_open_index_run": lambda s: s.get_open_index_run(1),
+    "list_open_index_runs": lambda s: s.list_open_index_runs(),
+    "get_document_result": lambda s: s.get_document_result(1),
+    "add_index_chunks": lambda s: s.add_index_chunks(1, [ChunkInput(0, "page", 1, 1, 0, 1, "t", "t")]),
+    "write_index_vectors": lambda s: s.write_index_vectors(1, [(0, _VECTOR)]),
+    "start_index_run": lambda s: s.start_index_run(1),
+    "fail_index_run": lambda s: s.fail_index_run(1, "batch_failed", "Falhou."),
+    "cancel_index_run": lambda s: s.cancel_index_run(1),
+    "complete_index_run": lambda s: s.complete_index_run(1),
+    "set_index_document_absent": lambda s: s.set_index_document_absent(1, True),
+    "get_index_document": lambda s: s.get_index_document(1),
+    "list_index_chunks": lambda s: s.list_index_chunks(1),
+    "list_index_documents": lambda s: s.list_index_documents(1, 1),
+    "get_index_status": lambda s: s.get_index_status(1, 1),
+    "search_index_text": lambda s: s.search_index_text(1, "consulta", 1),
+    "search_index_vector": lambda s: s.search_index_vector(1, _VECTOR, 1),
+    "finish_index_request": lambda s: s.finish_index_request(1),
+    "get_current_index_request": lambda s: s.get_current_index_request(1),
+    "get_index_settings": lambda s: s.get_index_settings(1),
+    "get_index_request": lambda s: s.get_index_request(1),
+    "get_latest_index_request": lambda s: s.get_latest_index_request(1, "sample"),
+    "list_index_request_document_ids": lambda s: s.list_index_request_document_ids(1),
+    "list_index_sample_facts": lambda s: s.list_index_sample_facts(1),
+    "get_index_request_measures": lambda s: s.get_index_request_measures(1),
+    "update_index_settings": lambda s: s.update_index_settings(1, auto_index=False),
+}
+
+
+def test_every_new_index_operation_is_covered_by_the_leak_test():
+    from artigo2md.store.repository import _OPERATIONS
+
+    index_operations = {
+        name for name in _OPERATIONS
+        if name.endswith(("_index_run", "_index_chunks", "_index_vectors", "_index_request", "_index_document",
+                          "_index_documents", "_index_status", "_index_text", "_index_vector", "_embedding_model",
+                          "_index_settings", "_index_sample_facts", "_index_request_measures", "_index_request_document_ids"))
+        or name in ("set_index_document_absent", "get_document_result", "list_open_index_runs")
+    }
+    assert index_operations == set(_INDEX_CALLS)
+
+
+@pytest.mark.parametrize("operation", list(_INDEX_CALLS))
+@pytest.mark.parametrize("driver_error", ["postgres", "unique", "connection"])
+def test_index_operations_translate_driver_errors_without_server_text(operation, driver_error):
+    import asyncio
+
+    import asyncpg
+
+    from artigo2md.store import errors
+    from artigo2md.store.repository import Store, StoreSession, _Executor
+
+    def make():
+        if driver_error == "unique":
+            exc = asyncpg.UniqueViolationError(_SERVER_TEXT)
+            exc.constraint_name = "chunks_run_ordinal_key"
+            return exc
+        if driver_error == "connection":
+            return ConnectionRefusedError(_SERVER_TEXT)
+        return asyncpg.PostgresError(_SERVER_TEXT)
+
+    class _Connection:
+        async def _boom(self, *_args):
+            raise make()
+
+        fetch = fetchrow = fetchval = execute = _boom
+
+    session = StoreSession(_Executor(_Connection(), Store(pool=None, acquire_timeout=1.0, command_timeout=5.0)))
+    with pytest.raises(errors.StoreError) as caught:
+        asyncio.run(_INDEX_CALLS[operation](session))
+    text = str(caught.value)
+    for leaked in ("conteudo-do-trecho", "hunter2", "abc123", "DETAIL"):
+        assert leaked not in text
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__

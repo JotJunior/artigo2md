@@ -36,6 +36,10 @@ HTTP_API = CONTRACTS / "http-api.md"
 LIVE_EVENTS = CONTRACTS / "live-events.md"
 # Rotas do assistente (feature llm-providers, tarefa 4.5.4): o contrato próprio entra na mesma comparação.
 ASSISTANT_HTTP = ROOT / "docs" / "specs" / "llm-providers" / "contracts" / "assistant-http.md"
+# Rotas do índice (feature document-index, tarefa 8.9): só entram as seções marcadas `> **Implementada**`; o resto do
+# contrato segue `[PROPOSTA]` e não pode estar registrado.
+INDEX_HTTP = ROOT / "docs" / "specs" / "document-index" / "contracts" / "http-index.md"
+INDEX_IMPLEMENTED_MARK = "> **Implementada**"
 
 METHODS = ("GET", "POST", "PATCH", "PUT", "DELETE")
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
@@ -46,6 +50,7 @@ HEADING_ROUTE = re.compile(r"^##\s+(" + "|".join(METHODS) + r")\s+(/\S+)\s*$")
 # Título do contrato do assistente: um ou mais "`MÉTODO /rota`" (ex.: "## `GET /v1/assistant/settings` e `PUT ...`").
 ASSISTANT_HEADING = re.compile(r"^##\s")
 ASSISTANT_ROUTE = re.compile(r"`(" + "|".join(METHODS) + r")\s+(/v1/[^\s`]+)`")
+INDEX_HEADING = re.compile(r"^##\s+(" + "|".join(METHODS) + r")\s+(/v1/\S+)\s*$")
 
 
 def bare_settings() -> ApiSettings:
@@ -65,6 +70,24 @@ def documented_routes() -> set[tuple[str, str]]:
     for line in ASSISTANT_HTTP.read_text(encoding="utf-8").splitlines():
         if ASSISTANT_HEADING.match(line):
             found.update((m.group(1), m.group(2)) for m in ASSISTANT_ROUTE.finditer(line))
+    found |= index_documented_routes()
+    return found
+
+
+def index_documented_routes(*, implemented_only: bool = True) -> set[tuple[str, str]]:
+    """Rotas das seções de `http-index.md`; por padrão só as que trazem a marca `> **Implementada**`."""
+    found: set[tuple[str, str]] = set()
+    current: tuple[str, str] | None = None
+    for line in INDEX_HTTP.read_text(encoding="utf-8").splitlines():
+        heading = INDEX_HEADING.match(line)
+        if heading:
+            current = (heading.group(1), heading.group(2))
+            if not implemented_only:
+                found.add(current)
+        elif line.startswith("## "):
+            current = None
+        elif current is not None and line.startswith(INDEX_IMPLEMENTED_MARK):
+            found.add(current)
     return found
 
 
@@ -105,6 +128,17 @@ def test_registered_routes_are_exactly_the_documented_ones():
     assert documented - registered == set(), f"rota documentada e não registrada: {sorted(documented - registered)}"
 
 
+def test_index_routes_registered_are_exactly_the_implemented_sections_of_the_index_contract():
+    """Rota do índice registrada sem a marca `Implementada` no contrato (ou marcada e não registrada) falha aqui."""
+    app = create_app(bare_settings())
+    registered_index = {(m, p) for m, p in registered_routes(app) if {"index", "search"} & set(p.split("/"))}
+    implemented = index_documented_routes()
+    assert {("GET", "/v1/projects/{project_id}/index"), ("GET", "/v1/projects/{project_id}/index/documents")} <= implemented
+    assert registered_index - implemented == set(), f"rota do índice sem a marca: {sorted(registered_index - implemented)}"
+    assert implemented - registered_index == set(), f"marcada e não registrada: {sorted(implemented - registered_index)}"
+    assert index_documented_routes(implemented_only=False) >= implemented
+
+
 def test_health_is_registered_without_prefix_and_business_routes_live_under_v1():
     app = create_app(bare_settings())
     registered = registered_routes(app)
@@ -123,7 +157,7 @@ def test_every_documented_route_is_listed_in_the_status_column_of_the_contract()
     """Cada rota documentada aparece em linha de tabela ou título — sem rota só no texto corrido."""
     text = (
         HTTP_API.read_text(encoding="utf-8") + LIVE_EVENTS.read_text(encoding="utf-8")
-        + ASSISTANT_HTTP.read_text(encoding="utf-8")
+        + ASSISTANT_HTTP.read_text(encoding="utf-8") + INDEX_HTTP.read_text(encoding="utf-8")
     )
     for method, path in documented_routes():
         assert f"{method} {path}" in text
@@ -345,3 +379,69 @@ def test_health_is_identical_to_the_base_contract(client):
 def test_health_contract_has_no_extra_route_or_field():
     registered = registered_routes(create_app(bare_settings()))
     assert {item for item in registered if item[1].startswith("/health")} == {("GET", "/health")}
+
+
+# ── 8.9.1 — campos das representações do índice x exemplos de `http-index.md` ───────────────────────────────
+def _index_contract_section(heading: str) -> str:
+    text = INDEX_HTTP.read_text(encoding="utf-8")
+    start = text.index(f"\n## {heading}\n")
+    end = text.find("\n## ", start + 1)
+    return text[start:end if end != -1 else len(text)]
+
+
+def _first_json_block(section: str) -> dict:
+    import json
+
+    match = re.search(r"```json\n(.*?)```", section, re.S)
+    assert match, "seção sem exemplo json"
+    return json.loads(match.group(1))
+
+
+def _shape(value):
+    """Árvore de nomes de campo (os valores do exemplo são só marcadores de tipo)."""
+    if isinstance(value, dict):
+        return {key: _shape(item) for key, item in value.items()}
+    if isinstance(value, list) and value and isinstance(value[0], dict):
+        return [_shape(value[0])]
+    return None
+
+
+def test_index_representations_have_exactly_the_documented_fields(tmp_path):
+    from test_api_index_sample import add_documents, client_for, finish_runs
+    from test_index_service import World
+
+    world = World(tmp_path)
+    try:
+        add_documents(world, 8)
+        with client_for(world) as client:
+            base = f"/v1/projects/{world.project.id}/index"
+            sample = client.post(f"{base}/sample").json()
+            finish_runs(world, sample["request_id"])
+            status = client.get(base).json()
+            running = client.post(f"/v1/projects/{world.project.id}/index/sample")  # 202: a corrente concluiu
+            assert running.status_code == 202
+            finish_runs(world, running.json()["request_id"])
+            result = client.get(f"{base}/sample").json()
+            listing = client.get(f"{base}/documents").json()
+            proposal = client.get(f"{base}/sample-proposal").json()
+            # `current_request` só existe com pedido em curso: conferido contra a mesma seção do contrato
+            open_request = client.post(f"{base}/sample")
+            assert open_request.status_code == 202
+            in_progress = client.get(base).json()
+    finally:
+        world.close()
+
+    documented_status = _first_json_block(_index_contract_section("GET /v1/projects/{project_id}/index"))
+    for body in (status, in_progress):
+        assert set(body) == set(documented_status)
+        assert set(body["counts"]) == set(documented_status["counts"])
+        assert set(body["embedding_model"]) == set(documented_status["embedding_model"])
+    assert set(in_progress["current_request"]) == set(documented_status["current_request"])
+    assert _shape(result) == _shape(_first_json_block(
+        _index_contract_section("GET /v1/projects/{project_id}/index/sample")))
+    prose = _index_contract_section("GET /v1/projects/{project_id}/index/documents")
+    item_block = prose[prose.index("Um item por documento"):prose.index("`state` ∈")]
+    assert set(listing["documents"][0]) == set(re.findall(r'"([a-z_]+)"', item_block))
+    assert set(listing) == {"documents", "total", "limit", "offset"}
+    proposal_text = _index_contract_section("GET /v1/projects/{project_id}/index/sample-proposal")
+    assert set(proposal) == set(re.findall(r'"([a-z_]+)":', proposal_text.split("\n\n")[1]))

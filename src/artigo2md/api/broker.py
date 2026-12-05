@@ -61,7 +61,18 @@ def _default_connect(settings: Any) -> Any:
 
 
 class BrokerPublisher:
-    """Publicadora com thread própria. `start()` inicia a conexão em segundo plano; a API sobe sem broker (FR-032)."""
+    """Publicadora com thread própria. `start()` inicia a conexão em segundo plano; a API sobe sem broker (FR-032).
+
+    Os atributos e métodos `_MSG_*`, `_encode`, `_declare` e `_target` são o ponto de extensão da publicadora do
+    índice (`api/index_broker.py`, `IndexBatchPublisher`): a thread, a confirmação e a reconexão são as mesmas; só
+    mudam o destino, a codificação e os textos. O comportamento da conversão não muda."""
+
+    _MSG_UNAVAILABLE = "A fila de conversão não está disponível no momento."
+    _MSG_UNCONFIRMED = "A fila de conversão não confirmou a mensagem a tempo."
+    _MSG_REFUSED = "A fila de conversão recusou a mensagem do job."
+    _MSG_CANNOT_BUILD = "A mensagem do job não pôde ser montada."
+    _MSG_TOO_LARGE = "A mensagem do job excede o tamanho máximo permitido pela fila."
+    _LOG_SUBJECT = "fila de conversão"
 
     def __init__(
         self,
@@ -112,14 +123,9 @@ class BrokerPublisher:
     # ── API assíncrona ──────────────────────────────────────────────────────────
     async def publish(self, message: dict[str, Any]) -> None:
         """Publica o job e espera a confirmação. `PublishFailed` em qualquer outro desfecho."""
-        try:
-            body = schema.encode(message)
-        except (TypeError, ValueError):
-            raise PublishFailed("A mensagem do job não pôde ser montada.") from None
-        if len(body) > schema.MAX_BODY_BYTES:
-            raise PublishFailed("A mensagem do job excede o tamanho máximo permitido pela fila.")
+        body = self._encode(message)
         if not self.connected:
-            raise PublishFailed("A fila de conversão não está disponível no momento.")  # S-05: sem esperar
+            raise PublishFailed(self._MSG_UNAVAILABLE)  # S-05: sem esperar
         future: concurrent.futures.Future[None] = concurrent.futures.Future()
         self._work.put((future, body))
         try:
@@ -128,7 +134,24 @@ class BrokerPublisher:
             if not future.cancel():  # já em envio: a thread terminou ou ainda está nele
                 if not future.done():
                     self._stalled.set()
-            raise PublishFailed("A fila de conversão não confirmou a mensagem a tempo.") from None
+            raise PublishFailed(self._MSG_UNCONFIRMED) from None
+
+    def _encode(self, message: dict[str, Any]) -> bytes:
+        """Corpo do job (limite de `jobqueue.schema`); `PublishFailed` com motivo em português se não couber."""
+        try:
+            body = schema.encode(message)
+        except (TypeError, ValueError):
+            raise PublishFailed(self._MSG_CANNOT_BUILD) from None
+        if len(body) > schema.MAX_BODY_BYTES:
+            raise PublishFailed(self._MSG_TOO_LARGE)
+        return body
+
+    def _declare(self, channel: Any) -> None:
+        topology.declare(channel)
+
+    def _target(self) -> tuple[str, str]:
+        """`(exchange, routing_key)` do destino das publicações."""
+        return topology.EXCHANGE_JOBS, topology.RK_CONVERT
 
     def batch(self) -> "PublishBatch":
         return PublishBatch(self)
@@ -153,13 +176,13 @@ class BrokerPublisher:
             try:
                 connection = self._connect(self._settings)
                 channel = connection.channel()
-                topology.declare(channel)
+                self._declare(channel)
                 channel.confirm_delivery()
             except Exception as exc:
                 self._close(connection)
                 logger.warning("A publicadora não conseguiu conectar ao broker (%s); nova tentativa em %.0f s.",
                                type(exc).__name__, delay)
-                self._fail_pending("A fila de conversão não está disponível no momento.")
+                self._fail_pending(self._MSG_UNAVAILABLE)
                 if self._stop.wait(delay):
                     return
                 delay = min(delay * 2, self._backoff_max)
@@ -178,7 +201,7 @@ class BrokerPublisher:
                 self._connected.clear()
                 self._stalled.clear()
                 self._close(connection)
-                self._fail_pending("A fila de conversão não está disponível no momento.")
+                self._fail_pending(self._MSG_UNAVAILABLE)
 
     def _serve(self, connection: Any, channel: Any) -> None:
         """Atende a fila de trabalho até a conexão cair ou a thread ser encerrada."""
@@ -193,7 +216,7 @@ class BrokerPublisher:
             except Exception as exc:
                 logger.warning("A conexão da publicadora com o broker caiu (%s).", type(exc).__name__)
                 if item is not None and item is not _STOP:
-                    self._reject(item[0], "A fila de conversão não está disponível no momento.")
+                    self._reject(item[0], self._MSG_UNAVAILABLE)
                 return
             if item is None:
                 continue
@@ -203,9 +226,10 @@ class BrokerPublisher:
             if not future.set_running_or_notify_cancel():
                 continue  # o prazo estourou antes de a thread pegar o item
             try:
+                exchange, routing_key = self._target()
                 channel.basic_publish(
-                    exchange=topology.EXCHANGE_JOBS,
-                    routing_key=topology.RK_CONVERT,
+                    exchange=exchange,
+                    routing_key=routing_key,
                     body=body,
                     properties=amqp.make_properties(),
                     mandatory=True,
@@ -213,10 +237,10 @@ class BrokerPublisher:
             except Exception as exc:
                 self._stalled.clear()
                 if amqp.is_publish_refused(exc):
-                    future.set_exception(PublishFailed("A fila de conversão recusou a mensagem do job."))
+                    future.set_exception(PublishFailed(self._MSG_REFUSED))
                     continue  # o canal segue utilizável
-                future.set_exception(PublishFailed("A fila de conversão não está disponível no momento."))
-                logger.warning("Falha ao publicar na fila de conversão (%s).", type(exc).__name__)
+                future.set_exception(PublishFailed(self._MSG_UNAVAILABLE))
+                logger.warning("Falha ao publicar na %s (%s).", self._LOG_SUBJECT, type(exc).__name__)
                 return  # reconecta
             self._stalled.clear()
             future.set_result(None)
@@ -264,9 +288,14 @@ CONSUMER_PREFETCH = 16
 class EventConsumer:
     """Consumidora de `artigo2md.events.all` com thread própria (ver o cabeçalho do módulo).
 
+    `_declare`, `_queue_name` e `_THREAD_NAME` são o ponto de extensão da consumidora do índice
+    (`api/index_consumer.py`, `IndexEventConsumer`): mesma thread, mesmo recuo, mesma política de `ack`.
+
     `dispatch(body)` é uma corrotina da API (`EventHandler.handle` + repasse ao vivo) executada no laço `loop`; ela
     levanta `consumer_retry` (`retry_on`) quando o banco está fora, e qualquer outra coisa conta como tratada.
     """
+
+    _THREAD_NAME = "artigo2md-consumer"
 
     def __init__(
         self,
@@ -311,7 +340,7 @@ class EventConsumer:
     def start(self) -> None:
         if self._thread is not None:
             return
-        self._thread = threading.Thread(target=self._run, name="artigo2md-consumer", daemon=True)
+        self._thread = threading.Thread(target=self._run, name=self._THREAD_NAME, daemon=True)
         self._thread.start()
 
     def stop(self, timeout: float = 5.0) -> None:
@@ -321,6 +350,12 @@ class EventConsumer:
             thread.join(timeout)
         self._connected.clear()
 
+    def _declare(self, channel: Any) -> None:
+        topology.declare(channel)
+
+    def _queue_name(self) -> str:
+        return topology.QUEUE_EVENTS
+
     # ── thread ──────────────────────────────────────────────────────────────────
     def _run(self) -> None:
         delay = self._backoff_start
@@ -329,11 +364,11 @@ class EventConsumer:
             try:
                 connection = self._connect(self._settings)
                 channel = connection.channel()
-                topology.declare(channel)
+                self._declare(channel)
                 channel.basic_qos(prefetch_count=self._prefetch)
                 self._buffer.clear()
                 channel.basic_consume(
-                    topology.QUEUE_EVENTS,
+                    self._queue_name(),
                     on_message_callback=lambda ch, method, props, body: self._buffer.append((ch, method, props, body)),
                     auto_ack=False,
                 )

@@ -1,8 +1,9 @@
-"""Linha de comando: `artigo2md convert`, `serve`, `doctor`, `worker` (fila de conversão) e `models`."""
+"""Linha de comando: `artigo2md convert`, `serve`, `doctor`, `worker` (fila de conversão), `embed-worker` e `models`."""
 from __future__ import annotations
 
 import argparse
 import functools
+import importlib.util
 import json
 import platform
 import re
@@ -218,7 +219,70 @@ def cmd_worker(args: argparse.Namespace) -> int:
     return Service(settings).run()
 
 
-# ── modelos de conversão ────────────────────────────────────────────────────────────────────────
+# ── worker de embeddings ────────────────────────────────────────────────────────────────────────
+EMBED_MISSING_EXTRA = ("O worker de embeddings precisa das dependências de indexação. "
+                       "Instale com: uv sync --extra embeddings")
+EMBED_EXTRA_MODULES = ("pika", "psutil", "sentence_transformers")
+
+
+def _embed_extra_missing(modules: tuple[str, ...]) -> bool:
+    """Alguma dependência do extra `embeddings` falta? `find_spec` não importa nada (torch fica de fora)."""
+    return any(importlib.util.find_spec(name) is None for name in modules)
+
+
+def cmd_embed_worker(args: argparse.Namespace) -> int:
+    # Imports locais: só este ramo carrega o pacote `embedding`; o processo principal nunca importa torch (FR-006).
+    from .embedding import settings as embed_settings
+
+    if args.download_models:
+        if _embed_extra_missing(("huggingface_hub",)):
+            print(EMBED_MISSING_EXTRA, file=sys.stderr)
+            return embed_settings.EXIT_EXTRA_MISSING
+        from .embedding import download
+
+        return download.download_models()
+    if _embed_extra_missing(EMBED_EXTRA_MODULES):
+        print(EMBED_MISSING_EXTRA, file=sys.stderr)
+        return embed_settings.EXIT_EXTRA_MISSING
+    try:
+        settings = embed_settings.load_settings(
+            min_free_memory_mb=(embed_settings.DEFAULT_MIN_FREE_MEMORY_MB
+                                if args.min_free_memory is None else args.min_free_memory),
+            retry_delay=embed_settings.DEFAULT_RETRY_DELAY if args.retry_delay is None else args.retry_delay,
+            max_attempts=embed_settings.DEFAULT_MAX_ATTEMPTS if args.max_attempts is None else args.max_attempts,
+            test_scope=args.test_scope,
+        )
+    except embed_settings.ConfigError as exc:
+        print(exc.message, file=sys.stderr)
+        return exc.exit_code
+
+    from .embedding.model_process import ModelChild
+    from .embedding.service import ChildError, EmbedService
+
+    child = ModelChild()
+    print(f"artigo2md {__version__} — carregando os modelos de embeddings (sem rede: só o cache local)",
+          file=sys.stderr, flush=True)
+    try:
+        child.start()  # recusa iniciar, em português, com pesos ausentes, adulterados ou código remoto exigido
+    except ChildError as exc:
+        child.shutdown()
+        print(exc.reason or "Os modelos de embeddings não estão disponíveis no cache local.", file=sys.stderr)
+        return embed_settings.EXIT_FAILURE
+    except KeyboardInterrupt:
+        child.kill()
+        child.shutdown()
+        return 130
+    except Exception as exc:  # noqa: BLE001 - nunca mostra o texto bruto
+        child.kill()
+        child.shutdown()
+        print(f"O processo de inferência não iniciou ({type(exc).__name__}).", file=sys.stderr)
+        return embed_settings.EXIT_FAILURE
+    print(f"artigo2md {__version__} — worker de embeddings em {child.device}; "
+          f"RabbitMQ em {settings.host}:{settings.port}", file=sys.stderr, flush=True)
+    return EmbedService(settings, child).run()
+
+
+# ── modelos de conversão ────────────────────────────────────────────────────────────────────────────
 def cmd_models(args: argparse.Namespace) -> int:
     from . import modelcache  # import local: só este ramo carrega o módulo (e nunca o docling) — FR-039
 
@@ -275,6 +339,27 @@ def main(argv: list[str] | None = None) -> int:
                    metavar="SEG", help="limite de tempo por conversão (padrão: 0 = sem limite; se usar, abaixo de 1800 s, o prazo do broker)")
     w.error = functools.partial(_worker_parser_error, w)
     w.set_defaults(func=cmd_worker, _parser=w)
+
+    e = sub.add_parser("embed-worker", help="gera embeddings e reordena trechos para o índice (fila local)",
+                       description="Consome lotes de indexação e pedidos de busca do RabbitMQ local (127.0.0.1) e "
+                                   "gera os embeddings e a reordenação com modelos carregados do cache local, sem "
+                                   "rede. Requer o extra `embeddings` (uv sync --extra embeddings) e a "
+                                   "infraestrutura da stack no ar. Com --download-models só baixa e confere os "
+                                   "modelos (único caminho que acessa a rede) e termina.")
+    e.add_argument("--download-models", action="store_true",
+                   help="baixa e confere os modelos no cache local (instalação ou atualização pedida) e termina; "
+                        "sem esta opção o worker usa só o cache local")
+    e.add_argument("--min-free-memory", type=_number_option(int, "--min-free-memory"), metavar="MB",
+                   help="memória livre mínima, em MB, para carregar os modelos (padrão: 3238, medido na tarefa 12.1 de "
+                        "docs/specs/document-index; 0 = sem portão)")
+    e.add_argument("--retry-delay", type=_number_option(float, "--retry-delay"), metavar="SEG",
+                   help="espera antes de uma nova tentativa de um lote (padrão: 30)")
+    e.add_argument("--max-attempts", type=_number_option(int, "--max-attempts"), metavar="N",
+                   help="tentativas por lote, a primeira incluída (padrão: 3; 1 = sem nova tentativa)")
+    e.add_argument("--test-scope", metavar="TOKEN",
+                   help="usa a topologia isolada de teste do broker (nunca a do índice real)")
+    e.error = functools.partial(_worker_parser_error, e)
+    e.set_defaults(func=cmd_embed_worker, _parser=e)
 
     m = sub.add_parser("models", help="verifica ou baixa os modelos do Docling (macOS)",
                        description="Verifica (status) ou baixa (download) os modelos que o Docling usa, no "

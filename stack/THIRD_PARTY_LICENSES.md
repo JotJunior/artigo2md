@@ -17,7 +17,8 @@ aqui como informação.
 
 | Componente | Imagem | Licença (como na fonte) | Princípio II | Fonte oficial | Consultado em |
 |---|---|---|---|---|---|
-| PostgreSQL (servidor) | `postgres:18-trixie` | PostgreSQL License: "a liberal Open Source license, similar to the BSD or MIT licenses" | permissiva | https://www.postgresql.org/about/licence/ | 2026-11-24 |
+| PostgreSQL (servidor) | `pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa` | PostgreSQL License: "a liberal Open Source license, similar to the BSD or MIT licenses" | permissiva | https://www.postgresql.org/about/licence/ | 2026-11-24 |
+| pgvector 0.8.7 (extensão do Postgres, feature `document-index`) | `pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa` | arquivo `LICENSE` com "Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group" e "Permission to use, copy, modify, and distribute this software and its documentation for any purpose, without fee, and without a written agreement"; a API do GitHub devolve `NOASSERTION` (sem SPDX); enquadramento "outra licença sem cláusula de copyleft" aceito pelo operador (dec-036) | permissiva | https://github.com/pgvector/pgvector/blob/master/LICENSE | 2026-12-04 |
 | RabbitMQ (servidor e plugins tier 1, inclui o painel de gestão) | `rabbitmq:4.4-management` | MPL 2.0 ("source code is licensed under the MPL 2.0"); alguns arquivos OCF Apache-2.0 | copyleft fraco sem modificação | https://raw.githubusercontent.com/rabbitmq/rabbitmq-server/main/LICENSE | 2026-11-24 |
 | Erlang/OTP (runtime da imagem do RabbitMQ) | `rabbitmq:4.4-management` | Apache License 2.0 | permissiva | https://raw.githubusercontent.com/erlang/otp/master/LICENSE.txt | 2026-11-24 |
 | OpenSSL 3.5.9 (imagem do RabbitMQ) | `rabbitmq:4.4-management` | "For the 3.0 release, and later ... the Apache License v2 applies" | permissiva | https://openssl-library.org/source/license/ | 2026-11-24 |
@@ -29,7 +30,7 @@ aqui como informação.
 
 | Componente | Imagem | Licença (como na fonte) | Princípio II | Fonte oficial | Consultado em |
 |---|---|---|---|---|---|
-| Debian trixie (SO base) | `postgres:18-trixie` e `python:3.13-slim-trixie` | "the Debian system and all its components will be free"; seção main só com software livre | documentado (SO base, dec-013) | https://www.debian.org/social_contract e https://www.debian.org/legal/licenses/ | 2026-11-24 |
+| Debian trixie (SO base) | `pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa` e `python:3.13-slim-trixie` | "the Debian system and all its components will be free"; seção main só com software livre | documentado (SO base, dec-013) | https://www.debian.org/social_contract e https://www.debian.org/legal/licenses/ | 2026-11-24 |
 | Ubuntu 26.04 (SO base) | `rabbitmq:4.4-management` | "an aggregate work of many works, each covered by their own licence(s)" | documentado (SO base, dec-013) | https://canonical.com/legal/intellectual-property-policy | 2026-11-24 |
 
 ## Dependências Python da imagem da API (grupo `api`, Python 3.13)
@@ -111,3 +112,23 @@ pelo `uv.lock`.
 |---|---|---|---|---|---|
 | pika 1.5.0 | worker nativo (extra `queue`) | BSD-3-Clause | permissiva | https://pypi.org/pypi/pika/json | 2026-11-24 |
 | psutil 7.2.2 | worker nativo (extra `queue`) | BSD-3-Clause | permissiva | `psutil-7.2.2.dist-info/METADATA` do pacote resolvido pelo `uv.lock` | 2026-11-25 |
+
+## Dependências Python do worker de embeddings (extra `embeddings`)
+
+Dependências novas do extra opcional `embeddings` do `pyproject.toml` (feature `document-index`, FR-039): só são
+instaladas por quem usa `artigo2md embed-worker` (`uv sync --extra embeddings`) e nunca entram em `dependencies`
+nem no grupo `api` (a imagem da API segue sem torch). Licença lida do campo `license_expression` do JSON oficial do
+PyPI de cada versão resolvida pelo `uv.lock` (Python >= 3.11: scikit-learn 1.9.1; Python 3.10: scikit-learn 1.7.2,
+lida em 2026-12-04, `requires_python >=3.10`, dependências de execução `numpy`, `scipy`, `joblib`, `threadpoolctl`).
+`torch`, `transformers`, `huggingface-hub`, `numpy`, `scipy`, `tokenizers`, `tqdm` e `typing-extensions` já estavam no
+`uv.lock` (não são novos). Os pesos dos modelos têm licença Apache-2.0 nos cartões lidos (research.md, Decision 3).
+
+| Componente | Imagem | Licença (como na fonte) | Princípio II | Fonte oficial | Consultado em |
+|---|---|---|---|---|---|
+| sentence-transformers 6.3.0 | worker de embeddings (extra `embeddings`) | Apache-2.0 | permissiva | https://pypi.org/pypi/sentence-transformers/6.3.0/json | 2026-12-04 |
+| scikit-learn 1.9.1 | worker de embeddings (extra `embeddings`) | BSD-3-Clause | permissiva | https://pypi.org/pypi/scikit-learn/json | 2026-12-04 |
+| scikit-learn 1.7.2 (Python 3.10) | worker de embeddings (extra `embeddings`) | BSD-3-Clause | permissiva | https://pypi.org/pypi/scikit-learn/1.7.2/json | 2026-12-04 |
+| joblib 1.6.0 | worker de embeddings (extra `embeddings`) | BSD-3-Clause | permissiva | https://pypi.org/pypi/joblib/json | 2026-12-04 |
+| threadpoolctl 3.8.0 | worker de embeddings (extra `embeddings`) | BSD-3-Clause | permissiva | https://pypi.org/pypi/threadpoolctl/json | 2026-12-04 |
+| narwhals 2.30.0 | worker de embeddings (extra `embeddings`) | MIT | permissiva | https://pypi.org/pypi/narwhals/json | 2026-12-04 |
+| cloudpickle 3.1.3 | worker de embeddings (extra `embeddings`) | BSD-3-Clause | permissiva | https://pypi.org/pypi/cloudpickle/json | 2026-12-04 |

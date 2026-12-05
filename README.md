@@ -307,6 +307,38 @@ Os testes do worker rodam em `uv run pytest` sem Docker (com um canal AMQP falso
 `ARTIGO2MD_STACK=1 uv run pytest tests/test_jobqueue_integration.py` exercita um broker real. O formato das
 mensagens e a topologia estão em `docs/specs/conversion-queue/contracts/`.
 
+## Índice e busca do acervo
+
+O acervo convertido pode ser indexado e pesquisado, 100% no seu computador: o texto sai do Markdown de cada documento,
+é cortado em trechos por página e vira dois índices no Postgres da stack, um por palavra exata e outro por sentido
+(vetores de embeddings), combinados na busca e reordenados por um segundo modelo. Nada é enviado a serviço externo.
+
+**Status honesto (o que existe hoje).** O índice e a busca existem como rotas HTTP da API local
+(`/v1/projects/{id}/index...` e `POST /v1/projects/{id}/search`; contrato em
+`docs/specs/document-index/contracts/http-index.md`). **Ainda não há tela no app desktop** para buscar ou pedir a
+indexação (isso fica para as features de chat); quem usa hoje é a API. A busca só responde com a qualidade garantida
+em português e inglês; outros idiomas funcionam sem garantia de qualidade.
+
+**Instalação.** O worker de embeddings precisa do extra `embeddings` (pesado: traz o PyTorch):
+
+```bash
+uv sync --extra dev --extra queue --extra embeddings
+uv run artigo2md embed-worker --download-models   # único comando que acessa a rede: baixa e confere os modelos
+uv run artigo2md embed-worker                     # consome os lotes de indexação e as buscas, só com o cache local
+```
+
+O `embed-worker` usa o RabbitMQ da stack em `127.0.0.1` (com a stack no ar, como o worker de conversão), carrega os
+modelos do cache local, sem rede, e recusa iniciar com pesos ausentes ou alterados. `--min-free-memory` (padrão 3238 MB,
+medido; `0` desliga o portão), `--retry-delay` (padrão 30 s) e `--max-attempts` (padrão 3) são ajustáveis. A imagem do
+Postgres da stack passou a ser a do pgvector: ao atualizar uma stack existente, faça `sh stack/down.sh` (sem apagar os
+dados) e depois `sh stack/up.sh --atualizar-imagens`; os dados são preservados e a migração 0005 habilita a extensão
+numa única transação.
+
+**Segurança dos dados.** Apagar o índice ou reconstruí-lo, e excluir um projeto que tenha índice, exigem uma confirmação
+de uso único (cabeçalhos `X-Index-Removal-*`; ver o contrato): a trava protege contra acidente, não contra um programa
+malicioso local. Os testes de integração com Docker só rodam em um projeto Compose isolado (`artigo2md-it-<hex>`) e nunca
+tocam a stack em uso. Medições e calibrações estão em `docs/specs/document-index/*-measurement.md`.
+
 ## Assistente (camada de LLM)
 
 A camada `artigo2md.llm` (`src/artigo2md/llm/`) é o único ponto por onde o assistente do acervo fala com um modelo

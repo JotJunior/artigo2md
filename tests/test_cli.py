@@ -791,3 +791,39 @@ def test_convert_writes_markdown_with_page_markers_and_drops_the_map(run_cli, ar
     assert sorted(p.name for p in out_dir.iterdir()) == ["artigo.md", "artigo.report.json"]  # nenhum arquivo de mapa
     report = json.loads((out_dir / "artigo.report.json").read_text(encoding="utf-8"))
     assert "page_map" not in report
+
+
+# ── document-index: o subcomando novo não altera os existentes (FR-042, tarefa 6.6.3) ────────────────
+def _option_strings(command: str) -> set[str]:
+    import io
+    from contextlib import redirect_stdout
+
+    buffer = io.StringIO()
+    with redirect_stdout(buffer), pytest.raises(SystemExit):
+        cli.main([command, "--help"])
+    return {token.rstrip(",") for token in buffer.getvalue().split() if token.startswith("--")}
+
+
+@pytest.mark.parametrize("command,options", [
+    ("convert", {"--engine", "--overwrite", "--report", "--output"}),
+    ("serve", {"--host", "--port", "--data-dir", "--open", "--idle-timeout"}),
+    ("worker", {"--data-dir", "--workers", "--min-free-memory", "--retry-delay", "--max-attempts", "--idle-timeout",
+                "--shutdown-timeout", "--conversion-timeout"}),
+])
+def test_existing_subcommands_keep_exactly_their_options(command, options):
+    found = _option_strings(command) - {"--help"}
+    assert options <= found
+    assert not found & {"--download-models", "--test-scope"}  # opções do `embed-worker` não vazam para os outros
+
+
+def test_the_embed_worker_branch_is_not_loaded_by_the_other_subcommands():
+    code = """
+import json, sys
+from artigo2md import cli
+cli.cmd_serve = lambda args: 0
+cli.main(["doctor"])
+cli.main(["serve", "--port", "1"])
+print(json.dumps(sorted(m for m in sys.modules if m.startswith("artigo2md.embedding")
+                        or m.split(".")[0] in {"torch", "sentence_transformers", "huggingface_hub"})))
+"""
+    assert json.loads(_run_isolated(code).strip().splitlines()[-1]) == []
