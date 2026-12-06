@@ -260,6 +260,18 @@ Apple Silicon), com a stack no ar, um servidor HTTP de teste escutando **só em 
 Ollama real (não instalado nesta máquina), e OrbStack e colima não estavam instalados: para eles a coluna da tabela
 acima continua "sem fonte".
 
+**Resultado observado (tarefa 7.2.2, 2026-12-06)**: a sonda de produção (`GET /v1/assistant/local-provider` da API no
+container) foi chamada numa stack isolada (projeto Compose `artigo2md-it-<hex>` de `tests/stack_isolation.py`, imagem
+da API construída do código da `main` em `474ea32`), no Docker Desktop 4.101.0 (engine 29.10.1, `linux/arm64`,
+contexto `desktop-linux`), com `ARTIGO2MD_OLLAMA_PORT` apontando para um servidor HTTP de teste que escutava **só em
+`127.0.0.1`** no Mac (conferido com `lsof`) e respondia `/api/version` e `/api/tags` no formato do `FakeOllamaServer`.
+Com o servidor no ar, a sonda devolveu `reachable: true` e a versão do servidor de teste; o servidor registrou os dois
+pedidos (`/api/version` e `/api/tags`) com `Host: host.docker.internal:<porta>`, vindos de `127.0.0.1`. Com o servidor
+desligado, a mesma sonda devolveu `reachable: false`. Confirma, na versão atual do Docker Desktop e pela própria sonda,
+o resultado de 2026-12-03: nesse runtime o `host.docker.internal` da rede padrão do Compose alcança o loopback do Mac.
+Limites: servidor de teste, não o Ollama real (não instalado nesta máquina); OrbStack e colima não estão instalados, e
+para eles a tabela acima continua "sem fonte". Nenhum comportamento foi alterado.
+
 **Porta configurável (dec-047, tarefa 8.4.1)**: o usuário informa só a porta do Ollama (inteiro de 1 a 65535, padrão
 11434); o host é fixo (`127.0.0.1` no Mac para o app, `host.docker.internal` no container) e nenhuma camada aceita
 host como entrada. Persistência pelo mecanismo que o projeto já usa para portas: a chave opcional
