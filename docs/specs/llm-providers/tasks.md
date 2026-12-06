@@ -399,7 +399,7 @@ Ref: spec FR-024, SC-009; quickstart cenário 11; plan Constraints
 Ref: quickstart cenário 13; spec FR-026, SC-008; research D4, D7 (manual - operador)
 
 - [ ] 7.2.1 (manual - operador) Rodar com `ARTIGO2MD_ANTHROPIC=1` e a chave do operador: pedido simples, streaming e ferramenta; registrar o `usage` real observado e confrontar com os campos de 1.1
-- [ ] 7.2.2 (manual - operador) Rodar com `ARTIGO2MD_OLLAMA=1` e `ARTIGO2MD_STACK=1`: sonda do container em cada runtime disponível (Docker Desktop, OrbStack, colima), registrando o resultado observado na research D7 sem mudar o comportamento
+- [x] 7.2.2 (manual - operador) Rodar com `ARTIGO2MD_OLLAMA=1` e `ARTIGO2MD_STACK=1`: sonda do container em cada runtime disponível (Docker Desktop, OrbStack, colima), registrando o resultado observado na research D7 sem mudar o comportamento
 - [x] 7.2.3 Conferir que os testes reais ficam pulados sem as variáveis e que a suíte padrão não toca na rede (SC-008)
 
 ### 7.3 Documentação do assistente `[A]`
