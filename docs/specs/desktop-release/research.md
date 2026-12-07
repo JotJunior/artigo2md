@@ -374,9 +374,20 @@ não imprime `node --version` nem `npm --version`.
   (00:36:51Z a 00:37:17Z, `Test Files 27 passed (27)`).
 - **Duração**: nas 19 execuções verdes do job `desktop` de 2026-12-01 a 2026-12-06, o job levou de 137 s a 224 s.
   `timeout-minutes: 30` mantido; reduzir o limite fica a critério do operador.
+- **Falha proposital (cenário 4.2, PR #43, 2026-12-07)**: PR temporário em rascunho, fechado sem merge. O commit
+  `dac1fa3` acrescentou o teste `project_model::tests::purposeful_ci_failure_scenario_4_2`, que falha de propósito. Na run
+  47745721507, o job `desktop (macos-15)` (03:56:07Z a 03:58:49Z, 162 s) reprovou no passo "Testes do Rust", e o log mostra
+  `test project_model::tests::purposeful_ci_failure_scenario_4_2 ... FAILED`, a mensagem
+  `falha proposital do cenário 4.2` e `test result: FAILED. 638 passed; 1 failed`. O passo "Testes do front-end" ficou
+  `skipped`, e os dois `pytest` passaram. `gh pr checks 43` listou `desktop (macos-15) fail`. O commit de revert `7203a41`
+  deixou o código igual ao `main`. Na run 47746243502, o job `desktop` (04:01:00Z a 04:04:20Z, 200 s) voltou a passar, com
+  `638 passed; 0 failed` no Rust e `Test Files 30 passed (30)` no front-end. O `main` não tem proteção de branch:
+  `gh api repos/JotJunior/artigo2md/branches/main/protection` respondeu `Branch not protected` (HTTP 404), e o PR com o
+  check vermelho ficou `MERGEABLE` com estado `UNSTABLE`. A reprovação aparece no PR, mas não impede o merge. Exigir o
+  job `desktop` como check obrigatório fica a critério do operador.
 
 | Hipótese | Resultado observado |
 |----------|---------------------|
 | **H-12** (`npm ci` do Node 22.23.5 aceita o lockfile) | Confirmada: com NPM 10.9.9 da imagem, `npm ci` passou na primeira execução e em todas as seguintes; o lockfile gerado com npm 11.19.1 foi aceito. O plano B (Node 24) não foi necessário. |
 | **H-13** (`cargo test` sem Docker nem rede além dos crates) | Confirmada no runner: o README da imagem não lista Docker e `cargo test --locked` passou; o log do passo mostra acesso à rede só para o índice e o download de crates (`Updating crates.io index`, `Downloading crates ...`). |
-| **H-14** (teste quebrado reprova o PR) | Sem resultado: o cenário 4.2 (falha proposital) ainda não foi executado (tarefas 7.8 e 9.5.2). |
+| **H-14** (teste quebrado reprova o PR) | Confirmada no PR #43: o job `desktop` reprovou com o nome do teste no log e no check do PR, e voltou a passar após o revert. O job não precisou de correção. Ressalva: sem proteção de branch no `main`, o check vermelho não bloqueia o merge. |

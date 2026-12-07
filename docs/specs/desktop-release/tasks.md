@@ -372,9 +372,9 @@ Ref: plan §Hipóteses H-13; research R14; tarefa 1.3
 
 Ref: plan §Hipóteses H-14; spec SC-005; quickstart 4.2
 
-- [ ] 7.8.1 Executar o cenário 4.2 no PR da feature (9.5)
-- [ ] 7.8.2 Registrar o nome do teste visível no resultado do CI
-- [ ] 7.8.3 Reverter a falha, confirmar que o job volta a passar e corrigir o job se não reprovou
+- [x] 7.8.1 Executar o cenário 4.2 no PR da feature (9.5) Feito num PR temporário, já que o PR da feature (#32) estava mergeado: PR #43, fechado sem merge. A run 47745721507 reprovou o job `desktop`.
+- [x] 7.8.2 Registrar o nome do teste visível no resultado do CI Feito: `test project_model::tests::purposeful_ci_failure_scenario_4_2 ... FAILED` no log do passo "Testes do Rust"; `gh pr checks 43` mostrou `desktop (macos-15) fail`. Registrado em `research.md`.
+- [x] 7.8.3 Reverter a falha, confirmar que o job volta a passar e corrigir o job se não reprovou Feito: o revert `7203a41` deixou o código igual ao `main`, e o job `desktop` passou na run 47746243502. O job reprovou como esperado, então não precisou de correção. Ressalva: sem proteção de branch no `main`, o check vermelho não bloqueia o merge.
 
 ### 7.9 H-15: `name:` na cópia isola containers, volumes e rede `[C]`
 
@@ -500,8 +500,8 @@ Ref: spec FR-012; dec-036; tarefa 8.3
 Ref: spec SC-005; quickstart 4.1, 4.2; hipóteses H-12, H-13, H-14
 
 - [x] 9.5.1 Abrir o PR da feature e conferir que os jobs `pytest` (ubuntu e macos) e `desktop` rodam, com `cargo test` antes de `npm test` Feito: no PR #32 (run 46693284747) os dois `pytest` passaram e o `desktop` foi cancelado na fila por falta de runner macOS arm64; os três jobs rodaram verdes na run 46703039986 (push do merge), com `cargo test --locked` antes de `npm test`. Registro na seção 7 do quickstart.
-- [ ] 9.5.2 Executar o cenário 4.2 (falha proposital num teste do desktop) e conferir a reprovação com o nome do teste visível; reverter e conferir que volta a passar
-- [ ] 9.5.3 Registrar a duração do job, as versões de Node e npm do runner e os resultados na seção 7 do quickstart, alimentando as tarefas 7.6 a 7.8 Parcial: duração, versões e o resultado da run verde estão na linha 9.5 da seção 7 do quickstart; falta o resultado da falha proposital (9.5.2).
+- [x] 9.5.2 Executar o cenário 4.2 (falha proposital num teste do desktop) e conferir a reprovação com o nome do teste visível; reverter e conferir que volta a passar Feito no PR #43 (runs 47745721507, reprovada, e 47746243502, verde após o revert), registrado em 7.8.
+- [x] 9.5.3 Registrar a duração do job, as versões de Node e npm do runner e os resultados na seção 7 do quickstart, alimentando as tarefas 7.6 a 7.8 Feito: duração, versões, o resultado da run verde e o da falha proposital estão na linha 9.5 da seção 7 do quickstart.
 
 ---
 
