@@ -374,7 +374,7 @@ Ref: plan §Hipóteses H-14; spec SC-005; quickstart 4.2
 
 - [x] 7.8.1 Executar o cenário 4.2 no PR da feature (9.5) Feito num PR temporário, já que o PR da feature (#32) estava mergeado: PR #43, fechado sem merge. A run 47745721507 reprovou o job `desktop`.
 - [x] 7.8.2 Registrar o nome do teste visível no resultado do CI Feito: `test project_model::tests::purposeful_ci_failure_scenario_4_2 ... FAILED` no log do passo "Testes do Rust"; `gh pr checks 43` mostrou `desktop (macos-15) fail`. Registrado em `research.md`.
-- [x] 7.8.3 Reverter a falha, confirmar que o job volta a passar e corrigir o job se não reprovou Feito: o revert `7203a41` deixou o código igual ao `main`, e o job `desktop` passou na run 47746243502. O job reprovou como esperado, então não precisou de correção. Ressalva: sem proteção de branch no `main`, o check vermelho não bloqueia o merge.
+- [x] 7.8.3 Reverter a falha, confirmar que o job volta a passar e corrigir o job se não reprovou Feito: o revert `7203a41` deixou o código igual ao `main`, e o job `desktop` passou na run 47746243502. O job reprovou como esperado, então não precisou de correção. Na hora do teste, o `main` não tinha proteção de branch e o check vermelho não bloqueava o merge. Desde 2026-12-07, `desktop (macos-15)` é check obrigatório no `main`.
 
 ### 7.9 H-15: `name:` na cópia isola containers, volumes e rede `[C]`
 

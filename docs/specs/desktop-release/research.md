@@ -383,11 +383,11 @@ não imprime `node --version` nem `npm --version`.
   deixou o código igual ao `main`. Na run 47746243502, o job `desktop` (04:01:00Z a 04:04:20Z, 200 s) voltou a passar, com
   `638 passed; 0 failed` no Rust e `Test Files 30 passed (30)` no front-end. O `main` não tem proteção de branch:
   `gh api repos/JotJunior/artigo2md/branches/main/protection` respondeu `Branch not protected` (HTTP 404), e o PR com o
-  check vermelho ficou `MERGEABLE` com estado `UNSTABLE`. A reprovação aparece no PR, mas não impede o merge. Exigir o
-  job `desktop` como check obrigatório fica a critério do operador.
+  check vermelho ficou `MERGEABLE` com estado `UNSTABLE`: a reprovação aparecia no PR, mas não impedia o merge.
+  Em 2026-12-07, o operador decidiu tornar o check obrigatório, e a proteção do `main` foi ligada com `gh api -X PUT repos/JotJunior/artigo2md/branches/main/protection`: `required_status_checks.contexts` = `["desktop (macos-15)"]` (app 15368, GitHub Actions), `strict: false`, `enforce_admins: false`, sem revisão obrigatória e sem restrição de push. Depois disso, `gh pr view 42` mostrou `MERGEABLE CLEAN` com os três checks verdes. Os jobs `pytest` não são obrigatórios. Administradores ainda podem fazer merge com o check vermelho. Se o job `desktop` for cancelado por falta de runner macOS arm64, como no PR #32, o PR fica travado até rodar o job de novo ou até um administrador fazer o merge.
 
 | Hipótese | Resultado observado |
 |----------|---------------------|
 | **H-12** (`npm ci` do Node 22.23.5 aceita o lockfile) | Confirmada: com NPM 10.9.9 da imagem, `npm ci` passou na primeira execução e em todas as seguintes; o lockfile gerado com npm 11.19.1 foi aceito. O plano B (Node 24) não foi necessário. |
 | **H-13** (`cargo test` sem Docker nem rede além dos crates) | Confirmada no runner: o README da imagem não lista Docker e `cargo test --locked` passou; o log do passo mostra acesso à rede só para o índice e o download de crates (`Updating crates.io index`, `Downloading crates ...`). |
-| **H-14** (teste quebrado reprova o PR) | Confirmada no PR #43: o job `desktop` reprovou com o nome do teste no log e no check do PR, e voltou a passar após o revert. O job não precisou de correção. Ressalva: sem proteção de branch no `main`, o check vermelho não bloqueia o merge. |
+| **H-14** (teste quebrado reprova o PR) | Confirmada no PR #43: o job `desktop` reprovou com o nome do teste no log e no check do PR, e voltou a passar após o revert. O job não precisou de correção. Na hora do teste, o `main` não tinha proteção de branch e o check vermelho não bloqueava o merge. Desde 2026-12-07, o job `desktop` é obrigatório no `main`, mas administradores podem contornar. |
