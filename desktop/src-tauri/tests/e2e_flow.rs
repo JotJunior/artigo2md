@@ -1052,6 +1052,14 @@ async fn run_flow() {
         compare_attempts(&db_attempts, &api_attempts)?;
         compare_results(&db_results, &api_results)?;
         compare_history(&db_history, &api_history)?;
+        // Motor escolhido por `engine: "auto"` em cada documento válido, lido do banco do teste
+        // (hipótese H-18, tarefa 7.12.2): o motor do resultado e as tentativas na ordem em que rodaram.
+        for (doc, (job_id, engine, _)) in &db_results {
+            let mut tried: Vec<&(i64, i64, String)> = db_attempts.iter().filter(|a| a.0 == *job_id).collect();
+            tried.sort_by_key(|a| a.1);
+            let order: Vec<&str> = tried.iter().map(|a| a.2.as_str()).collect();
+            eprintln!("[e2e] documento {doc}: motor do resultado {engine}; tentativas em ordem: {}", order.join(", "));
+        }
         for (doc, events) in &api_history {
             check_terminal_events(events, invalid_ids.contains(doc))?;
         }

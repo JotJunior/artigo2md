@@ -356,17 +356,17 @@ Ref: plan §Hipóteses H-11; research R12; tarefa 9.3
 
 Ref: plan §Hipóteses H-12; research R14
 
-- [ ] 7.6.1 Conferir o resultado do passo `npm ci` na primeira execução do job `desktop` (requer PR aberto pelo operador, 9.5)
-- [ ] 7.6.2 Registrar a versão do Node e do npm do runner e o resultado em `research.md`
-- [ ] 7.6.3 Se falhar: usar o Node 24 em cache na imagem, sem action nova se possível, e registrar a escolha
+- [x] 7.6.1 Conferir o resultado do passo `npm ci` na primeira execução do job `desktop` (requer PR aberto pelo operador, 9.5) Feito: no PR #32 o job foi cancelado na fila sem executar passos; a primeira execução real foi a run 46703039986 (push do merge, 2026-12-02), com `npm ci` verde (`added 105 packages ... in 3s`). Registro em `research.md`, "Resultados observados (CI, 2026-12-06)".
+- [x] 7.6.2 Registrar a versão do Node e do npm do runner e o resultado em `research.md` Feito: Node.js 22.23.5 e NPM 10.9.9, lidos do README da imagem `macos-15-arm64` `20261123.0558.1` (o log não imprime as versões); H-12 confirmada em `research.md`, "Resultados observados (CI, 2026-12-06)".
+- [x] 7.6.3 Se falhar: usar o Node 24 em cache na imagem, sem action nova se possível, e registrar a escolha Não se aplicou: `npm ci` passou.
 
 ### 7.7 H-13: `cargo test` no runner sem Docker nem rede além dos crates (manual - operador: depende do PR) `[M]`
 
 Ref: plan §Hipóteses H-13; research R14; tarefa 1.3
 
-- [ ] 7.7.1 Conferir o resultado do passo `cargo test --locked` na primeira execução do job (9.5)
-- [ ] 7.7.2 Registrar a duração observada para ajustar `timeout-minutes` (R14.3) e o resultado
-- [ ] 7.7.3 Se falhar: ajustar o job e registrar
+- [x] 7.7.1 Conferir o resultado do passo `cargo test --locked` na primeira execução do job (9.5) Feito: verde na run 46703039986 (`556 passed; 0 failed` na biblioteca), antes de `npm test`.
+- [x] 7.7.2 Registrar a duração observada para ajustar `timeout-minutes` (R14.3) e o resultado Feito: job de 154 s na primeira execução e de 137 s a 224 s nas 19 execuções verdes até 2026-12-06; `timeout-minutes: 30` mantido, redução a critério do operador. Registro em `research.md`, "Resultados observados (CI, 2026-12-06)".
+- [x] 7.7.3 Se falhar: ajustar o job e registrar Não se aplicou: `cargo test --locked` passou.
 
 ### 7.8 H-14: teste quebrado de propósito reprova o PR (manual - operador: depende do PR) `[M]`
 
@@ -405,7 +405,7 @@ Ref: plan §Hipóteses H-17; research R13; `tests/test_desktop_stack_integration
 Ref: plan §Hipóteses H-18; research R13
 
 - [x] 7.12.1 Observar na execução real (9.1) que os PDFs válidos terminam em `succeeded` sem rede, com `HF_HUB_OFFLINE=1` Feito: `pool.rs:387` define `HF_HUB_OFFLINE=1` no ambiente dos workers e o teste exige `succeeded` nos válidos e `failed` no de falha propositada (`job.status`, linha ~994); a etapa 4 e seu veredito saíram `ok`. Ressalva: a máquina tinha rede, então "sem rede" é garantido pela variável, não por desconexão.
-- [ ] 7.12.2 Registrar o motor escolhido e o resultado em `research.md` Parcial: o resultado está em `research.md`; o motor escolhido por `engine: "auto"` NÃO consta do log (o teste compara as tentativas do banco com as da API, mas não imprime o motor). Pendente: consultar `job_attempts`/`job_results` numa nova execução ou imprimir o motor no teste.
+- [x] 7.12.2 Registrar o motor escolhido e o resultado em `research.md` Feito: o teste passou a imprimir, na etapa 5, o motor de `job_results` e as tentativas de `job_attempts` em ordem (`e2e_flow.rs`). Nova execução em 2026-12-06 (`ARTIGO2MD_STACK=1 cargo test --locked --test e2e_flow -- --ignored --nocapture`, 1 passed em 28,72 s): documentos 1 a 4 com `docling`, uma tentativa cada. Registrado na linha H-18 de `research.md`.
 - [x] 7.12.3 Se falhar: orientar "Preparar modelos" na mensagem de pré-condição e registrar Não se aplicou: a condição não ocorreu.
 
 ---
@@ -499,9 +499,9 @@ Ref: spec FR-012; dec-036; tarefa 8.3
 
 Ref: spec SC-005; quickstart 4.1, 4.2; hipóteses H-12, H-13, H-14
 
-- [ ] 9.5.1 Abrir o PR da feature e conferir que os jobs `pytest` (ubuntu e macos) e `desktop` rodam, com `cargo test` antes de `npm test`
+- [x] 9.5.1 Abrir o PR da feature e conferir que os jobs `pytest` (ubuntu e macos) e `desktop` rodam, com `cargo test` antes de `npm test` Feito: no PR #32 (run 46693284747) os dois `pytest` passaram e o `desktop` foi cancelado na fila por falta de runner macOS arm64; os três jobs rodaram verdes na run 46703039986 (push do merge), com `cargo test --locked` antes de `npm test`. Registro na seção 7 do quickstart.
 - [ ] 9.5.2 Executar o cenário 4.2 (falha proposital num teste do desktop) e conferir a reprovação com o nome do teste visível; reverter e conferir que volta a passar
-- [ ] 9.5.3 Registrar a duração do job, as versões de Node e npm do runner e os resultados na seção 7 do quickstart, alimentando as tarefas 7.6 a 7.8
+- [ ] 9.5.3 Registrar a duração do job, as versões de Node e npm do runner e os resultados na seção 7 do quickstart, alimentando as tarefas 7.6 a 7.8 Parcial: duração, versões e o resultado da run verde estão na linha 9.5 da seção 7 do quickstart; falta o resultado da falha proposital (9.5.2).
 
 ---
 

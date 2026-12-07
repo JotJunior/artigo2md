@@ -1,15 +1,27 @@
 # cstk-presentation-inventory v1
 project	artigo2md
-briefing	docs/briefing.md	2952385495	artigo2md
-constitution	docs/constitution.md	366091496	1.0.1
-principle	1	I	no	Processamento 100% Local
-principle	2	II	no	Dependências Obrigatórias com Licença Permissiva
+briefing	docs/briefing.md	3337232107	artigo2md
+constitution	docs/constitution.md	1805463161	2.0.0
+principle	1	I	no	Processamento Local, com Exceções Declaradas
+principle	2	II	no	Dependências com Licença Permissiva
 principle	3	III	no	Mensagens ao Usuário em Português
 principle	4	IV	no	Testes Antes do Commit
 principle	5	V	yes	Veracidade de Dados — Zero Fabricação
-spec	command-line-interface	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	2	7	30	30	clean	2935964808	docs/specs/command-line-interface/spec.md	Linha de comando
-spec	conversion-engines	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,converge-report	2	7	28	28	clean	3344659619	docs/specs/conversion-engines/spec.md	Motores de conversão
-spec	engine-routing	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,converge-report	2	5	23	23	clean	3272564557	docs/specs/engine-routing/spec.md	Roteamento de motores e avaliação de qualidade
-spec	pdf-inspection	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,converge-report	2	6	24	24	clean	3115062019	docs/specs/pdf-inspection/spec.md	Inspeção do PDF
-spec	web-interface	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	2	6	20	20	clean	2841446668	docs/specs/web-interface/spec.md	Interface web local
-totals	5	5	0	0	125	125	31	5
+spec	command-line-interface	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	2	7	30	30	clean	3523762805	docs/specs/command-line-interface/spec.md	Linha de comando
+spec	container-stack	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	0	0	91	91	clean	2190024913	docs/specs/container-stack/spec.md	Infraestrutura local em containers
+spec	conversion-engines	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,converge-report	2	7	28	28	clean	1772388354	docs/specs/conversion-engines/spec.md	Motores de conversão
+spec	conversion-queue	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	2	14	166	166	clean	747483684	docs/specs/conversion-queue/spec.md	Fila de conversão e worker nativo
+spec	desktop-processing	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	1	4	125	125	clean	2700289300	docs/specs/desktop-processing/spec.md	Área de processamento no app desktop (desktop-processing)
+spec	desktop-projects	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	2	11	232	232	clean	2662542371	docs/specs/desktop-projects/spec.md	Gestão de projetos no app desktop (desktop-projects)
+spec	desktop-release	active	-	in-progress	spec,plan,research,quickstart,tasks,checklists,contracts,converge-report	1	3	177	200	clean	1209061421	docs/specs/desktop-release/spec.md	Fechamento da versão desktop (desktop-release)
+spec	desktop-shell	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	1	5	111	111	clean	3402955555	docs/specs/desktop-shell/spec.md	Esqueleto do app desktop macOS
+spec	desktop-stack-control	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	1	3	315	315	clean	4252298754	docs/specs/desktop-stack-control/spec.md	Controle da infraestrutura pelo app desktop
+spec	document-index	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	2	12	333	333	clean	3482138372	docs/specs/document-index/spec.md	Índice local do acervo, por projeto (document-index)
+spec	engine-routing	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,converge-report	2	5	23	23	clean	55162555	docs/specs/engine-routing/spec.md	Roteamento de motores e avaliação de qualidade
+spec	job-store	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	2	11	154	154	clean	667397845	docs/specs/job-store/spec.md	Persistência da versão desktop (job-store)
+spec	llm-providers	active	-	in-progress	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	3	6	198	199	clean	2911877914	docs/specs/llm-providers/spec.md	Camada única de LLM do assistente (llm-providers)
+spec	page-provenance	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	3	10	128	128	clean	553645972	docs/specs/page-provenance/spec.md	Página de origem de cada trecho do Markdown (page-provenance)
+spec	pdf-inspection	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,converge-report	2	6	24	24	clean	2478303037	docs/specs/pdf-inspection/spec.md	Inspeção do PDF
+spec	project-api	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	1	5	189	189	clean	190341032	docs/specs/project-api/spec.md	API da versão desktop (project-api)
+spec	web-interface	active	-	implemented	spec,plan,research,data-model,quickstart,tasks,checklists,contracts,converge-report	2	6	20	20	clean	552586254	docs/specs/web-interface/spec.md	Interface web local
+totals	17	17	0	0	2344	2368	115	5

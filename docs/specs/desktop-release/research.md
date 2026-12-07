@@ -352,6 +352,31 @@ Fonte: execução de `ARTIGO2MD_STACK=1 cargo test --locked --test e2e_flow -- -
 | **H-15** (`name:` na cópia isola o projeto) | Confirmada no nível do teste: o projeto `artigo2md-e2e-*` subiu e foi removido; antes e depois, os containers e volumes do projeto real foram iguais (`compare_snapshots`); depois, o command pai viu os três containers reais `Up (healthy)`, os dois volumes reais e nenhum `artigo2md-e2e-*`. Método: `rewrite_compose_name` troca a linha `name:` na cópia do `compose.yaml`; nenhum `-p` no app. | A saída de `docker compose ls` e `docker volume ls` durante a execução não foi capturada. |
 | **H-16** (worker com `--project <checkout>` não suja o checkout) | `git status --porcelain` antes e depois iguais (`compare_snapshots`, `RealSnapshot.git_status`). | O checkout não estava limpo (alterações da feature não commitadas); a prova é de igualdade, não de árvore limpa. |
 | **H-17** (2 workers cabem na RAM com o padrão) | Sem `ARTIGO2MD_E2E_MIN_FREE_MEMORY_MB`, o teste usou `DEFAULT_MIN_FREE_MEMORY_MB`; a etapa 4 saiu `ok` com todos os jobs em estado terminal. | A memória livre da máquina na hora não foi medida nem registrada; vale para esta máquina e momento. |
-| **H-18** (`engine: "auto"` converte offline com modelos presentes) | `HF_HUB_OFFLINE=1` é definido no ambiente dos workers (`pool.rs:387`); os documentos válidos terminaram `succeeded` e o de falha propositada `failed` (etapa 4 e veredito `ok`). | O motor escolhido não consta do log. A máquina tinha rede: o offline vem da variável, não de desconexão. |
+| **H-18** (`engine: "auto"` converte offline com modelos presentes) | `HF_HUB_OFFLINE=1` é definido no ambiente dos workers (`pool.rs:387`); os documentos válidos terminaram `succeeded` e o de falha propositada `failed` (etapa 4 e veredito `ok`). Motor escolhido (nova execução do E2E em 2026-12-06, árvore de trabalho sobre o commit 7f5831c, 1 passed em 28,72 s, com o log do motor lido de `job_results` e `job_attempts` do banco do teste): os quatro documentos válidos (ids 1 a 4) saíram com `docling`, numa única tentativa cada. | A máquina tinha rede: o offline vem da variável, não de desconexão. O motor observado vale para os PDFs gerados pelo teste; outros PDFs podem levar o `auto` a outro motor. |
 
-H-12 a H-14 (CI) continuam sem resultado: dependem do primeiro PR (tarefa 9.5).
+H-12 a H-14 (CI) tiveram resultado registrado depois; ver "Resultados observados (CI, 2026-12-06)" abaixo.
+
+## Resultados observados (CI, 2026-12-06)
+
+Fonte: execuções do workflow `tests` lidas com `gh run view` em 2026-12-06. Versões do runner lidas do README da imagem
+na tag correspondente do repositório actions/runner-images (`images/macos/macos-15-arm64-Readme.md`), porque o log do job
+não imprime `node --version` nem `npm --version`.
+
+- **PR da feature (#32, run 46693284747, 2026-12-01)**: os jobs `pytest (ubuntu-latest)` e `pytest (macos-latest)`
+  passaram; o job `desktop (macos-15)` foi cancelado depois de 15 minutos na fila, sem executar nenhum passo. Anotação do
+  GitHub: "The job was not acquired by Runner of type hosted even after multiple attempts" e "Due to capacity constraints,
+  jobs targeting macOS arm64 runners may experience longer queue times". O PR foi mergeado assim.
+- **Primeira execução real do job `desktop`**: run 46703039986 (push no `main`, commit `2d7338d`, merge do PR #32), job
+  das 00:34:47Z às 00:37:21Z de 2026-12-02, verde. Imagem `macos-15-arm64`, versão `20261123.0558.1`, cujo README lista
+  Node.js 22.23.5, NPM 10.9.9, Rust 1.100.0 e Cargo 1.100.0 e não lista Docker. Passos, nessa ordem:
+  `npm ci` (00:34:52Z a 00:34:55Z, `added 105 packages, and audited 106 packages in 3s`), `cargo test --locked`
+  (00:34:55Z a 00:36:51Z; compilação `Finished ... in 1m 33s`, biblioteca `556 passed; 0 failed`) e `npm test`
+  (00:36:51Z a 00:37:17Z, `Test Files 27 passed (27)`).
+- **Duração**: nas 19 execuções verdes do job `desktop` de 2026-12-01 a 2026-12-06, o job levou de 137 s a 224 s.
+  `timeout-minutes: 30` mantido; reduzir o limite fica a critério do operador.
+
+| Hipótese | Resultado observado |
+|----------|---------------------|
+| **H-12** (`npm ci` do Node 22.23.5 aceita o lockfile) | Confirmada: com NPM 10.9.9 da imagem, `npm ci` passou na primeira execução e em todas as seguintes; o lockfile gerado com npm 11.19.1 foi aceito. O plano B (Node 24) não foi necessário. |
+| **H-13** (`cargo test` sem Docker nem rede além dos crates) | Confirmada no runner: o README da imagem não lista Docker e `cargo test --locked` passou; o log do passo mostra acesso à rede só para o índice e o download de crates (`Updating crates.io index`, `Downloading crates ...`). |
+| **H-14** (teste quebrado reprova o PR) | Sem resultado: o cenário 4.2 (falha proposital) ainda não foi executado (tarefas 7.8 e 9.5.2). |
