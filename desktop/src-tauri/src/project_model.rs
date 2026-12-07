@@ -523,12 +523,6 @@ mod tests {
         assert_eq!(json["failed"][0]["errorSummary"], "falha");
     }
 
-    // Falha proposital do cenário 4.2 do quickstart de desktop-release (tarefa 9.5.2): este commit é revertido.
-    #[test]
-    fn purposeful_ci_failure_scenario_4_2() {
-        assert_eq!(1 + 1, 3, "falha proposital do cenário 4.2");
-    }
-
     #[test]
     fn app_error_detail_is_always_null_in_samples() {
         let errors = contract_error_samples();
