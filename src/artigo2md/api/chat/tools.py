@@ -29,6 +29,7 @@ from ...store.models import (
     CHAT_MODES,
     DOCUMENT_STATUSES,
     REQUESTED_ENGINES,
+    ActionProposal,
     Conversation,
     PassageInput,
     RetrievedPassage,
@@ -43,6 +44,7 @@ MAX_QUERY_CHARS = 1000  # mesma faixa de `POST /v1/projects/{project_id}/search`
 MAX_SEARCH_LIMIT = 20  # [PROPOSTA — a validar na implementação]
 DEFAULT_SEARCH_LIMIT = 8  # [PROPOSTA — a validar na implementação]
 MAX_REASON_CHARS = 500  # [PROPOSTA — a validar na implementação]
+MAX_PROPOSALS_PER_ANSWER = 3  # research, Decision 13 [PROPOSTA — a validar]
 MAX_SCOPE_PROJECTS = 20  # projetos por busca em "todos" (research, Decision 13) [PROPOSTA — a validar]
 _MAX_ID = 2**63 - 1  # `bigint` do banco
 _MAX_REF = 2**31 - 1  # `integer` do banco
@@ -232,6 +234,7 @@ class ToolRun:
     result: dict[str, Any]
     outcome: str = "ok"
     notices: tuple[str, ...] = ()
+    proposal: ActionProposal | None = None  # só `propose_action` aceita: o ciclo emite `proposal_created` (FR-022)
 
     @property
     def is_error(self) -> bool:
@@ -426,3 +429,67 @@ async def run_get_neighbor_passage(
         logger.warning("A leitura do trecho vizinho falhou (%s).", type(exc).__name__)
         return _failed("database_unavailable", search=False)
     return ToolRun({"found": True, "passage": passage_json(saved)})
+
+
+# --- Execução de `propose_action` (tarefa 5.2) -----------------------------------------------------------------------
+
+PROPOSAL_NOTE = "A ação só executa se o usuário confirmar no app."
+MESSAGE_PROPOSAL_NOT_FULL = "Esta conversa é só de leitura: nenhuma ação pode ser proposta."
+MESSAGE_PROPOSAL_DOCUMENT_NOT_FOUND = "O documento informado não existe."
+MESSAGE_PROPOSAL_OUT_OF_SCOPE = "O documento informado não faz parte do escopo desta conversa."
+MESSAGE_PROPOSAL_ARCHIVED = "O projeto do documento está arquivado; nenhuma ação pode ser proposta para ele."
+MESSAGE_PROPOSAL_CONVERT_HAS_RESULT = (
+    "O documento já tem resultado de conversão; para converter de novo, proponha `reprocess`."
+)
+MESSAGE_PROPOSAL_REPROCESS_NO_RESULT = "O documento ainda não tem resultado de conversão; proponha `convert`."
+MESSAGE_PROPOSAL_CAP = (
+    f"Já há {MAX_PROPOSALS_PER_ANSWER} propostas nesta resposta; nenhuma outra pode ser feita agora."
+)
+
+
+def _rejected(code: str, message: str) -> ToolRun:
+    return ToolRun(error_result(code, message), "failed")
+
+
+async def run_propose_action(
+    services: Any, conversation: Conversation, message_id: int, args: ProposeActionArgs
+) -> ToolRun:
+    """`propose_action` (FR-021, FR-022, FR-026): valida ao propor (data-model.md, "Validação ao propor") e GRAVA a
+    proposta `pending`. Nunca executa a ação nem cria job: só a confirmação do usuário cria (tarefa 4.2). Proposta
+    recusada devolve resultado de erro (`out_of_scope` ou `proposal_rejected`) e não grava nada."""
+    if conversation.mode != "full":
+        return _rejected("not_allowed", MESSAGE_PROPOSAL_NOT_FULL)
+    store = await services.get_store()
+    try:
+        if len(await store.list_proposals(conversation.id, message_id)) >= MAX_PROPOSALS_PER_ANSWER:
+            return _rejected("proposal_rejected", MESSAGE_PROPOSAL_CAP)
+        try:
+            document = await store.get_document(args.document_id)
+        except store_errors.DocumentNotFoundError:
+            return _rejected("proposal_rejected", MESSAGE_PROPOSAL_DOCUMENT_NOT_FOUND)
+        if conversation.project_id is not None and document.project_id != conversation.project_id:
+            return _rejected("out_of_scope", MESSAGE_PROPOSAL_OUT_OF_SCOPE)
+        project = await store.get_project(document.project_id)
+        if project.status != "active":
+            return _rejected("proposal_rejected", MESSAGE_PROPOSAL_ARCHIVED)
+        has_result = await store.get_document_result(document.id) is not None
+        if args.kind == "convert" and has_result:
+            return _rejected("proposal_rejected", MESSAGE_PROPOSAL_CONVERT_HAS_RESULT)
+        if args.kind == "reprocess" and not has_result:
+            return _rejected("proposal_rejected", MESSAGE_PROPOSAL_REPROCESS_NO_RESULT)
+        proposal = await store.create_proposal(
+            conversation.id, message_id, args.kind, document.id, _name_of(document.path), project.id, args.reason,
+            args.engine,
+        )
+    except (store_errors.DocumentNotFoundError, store_errors.ProjectNotFoundError):  # sumiu entre as leituras
+        return _rejected("proposal_rejected", MESSAGE_PROPOSAL_DOCUMENT_NOT_FOUND)
+    except store_errors.StoreError as exc:
+        logger.warning("A gravação da proposta falhou (%s).", type(exc).__name__)
+        return _failed("database_unavailable", search=False)
+    return ToolRun({"proposal_id": proposal.id, "status": proposal.status, "note": PROPOSAL_NOTE}, "ok",
+                   proposal=proposal)
+
+
+def _name_of(path: str) -> str:
+    """Último componente do caminho (mesma regra do nome de documento do restante da API)."""
+    return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]

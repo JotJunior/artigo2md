@@ -210,10 +210,10 @@ Ref: spec.md FR-008 a FR-011, FR-019; research.md Decisions 8 a 10; contracts/ch
 
 Ref: spec.md FR-021, FR-022, FR-026, US5 cenários 1 e 5; data-model.md, "Validação ao propor"; contracts/chat-tools.md, `propose_action`. Depende de 1.4 e 2.4
 
-- [ ] 5.2.1 Validar ao propor: conversa `full`, documento existente e no escopo, projeto ativo, regra de `kind` decidida em 1.4 e teto de 3 propostas por resposta
-- [ ] 5.2.2 Gravar a proposta como `pending` e emitir `proposal_created` ao ciclo; a ferramenta nunca executa, nunca cria job
-- [ ] 5.2.3 Proposta rejeitada gera resultado de erro (`proposal_rejected` ou `out_of_scope`) e nenhuma proposta gravada
-- [ ] 5.2.4 Testes: documento fora do escopo, inexistente e de projeto arquivado rejeitados; quarta proposta da resposta rejeitada; `convert` para documento com resultado rejeitado; nenhum job nasce ao propor; `read_only` nunca cria proposta
+- [x] 5.2.1 Validar ao propor: conversa `full`, documento existente e no escopo, projeto ativo, regra de `kind` decidida em 1.4 e teto de 3 propostas por resposta
+- [x] 5.2.2 Gravar a proposta como `pending` e emitir `proposal_created` ao ciclo; a ferramenta nunca executa, nunca cria job
+- [x] 5.2.3 Proposta rejeitada gera resultado de erro (`proposal_rejected` ou `out_of_scope`) e nenhuma proposta gravada
+- [x] 5.2.4 Testes: documento fora do escopo, inexistente e de projeto arquivado rejeitados; quarta proposta da resposta rejeitada; `convert` para documento com resultado rejeitado; nenhum job nasce ao propor; `read_only` nunca cria proposta
 
 ### 5.3 Despacho de chamadas: validação de argumentos, nome, escopo e tetos `[C]`
 
