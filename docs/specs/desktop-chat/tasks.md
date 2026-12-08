@@ -432,10 +432,10 @@ Ref: spec FR-047, SC-012, US8.1, US8.2; constitution Princípio I; `docs/specs/l
 
 Ref: spec FR-049, US8.3, "Protocolo do teste de usabilidade"; checklists SC-007/CHK012/CHK078 da `llm-providers`
 
-- [ ] 8.5.1 Criar `docs/specs/desktop-chat/usability-test.md` com o protocolo (preparação, parte 1, parte 2, critério de 4 de 5) copiado de forma fiel da spec
-- [ ] 8.5.2 Incluir a tabela de registro por participante (P1 a P5, chegou a "pronto", tempo em minutos, passo em que travou, pediu ajuda, trechos que confundiram, dificuldades da parte 2, observação livre), sem dado pessoal e sem nenhum valor preenchido
-- [ ] 8.5.3 Incluir o cálculo do critério SC-009 como fórmula a ser aplicada pelo operador, sem resultado estimado
-- [ ] 8.5.4 Conferir que nenhum campo traz nome, e-mail ou dado simulado
+- [x] 8.5.1 Criar `docs/specs/desktop-chat/usability-test.md` com o protocolo (preparação, parte 1, parte 2, critério de 4 de 5) copiado de forma fiel da spec — protocolo copiado por script da seção da `spec.md`; `tests/test_usability_test_doc.py` confere que o texto da spec está inteiro no modelo
+- [x] 8.5.2 Incluir a tabela de registro por participante (P1 a P5, chegou a "pronto", tempo em minutos, passo em que travou, pediu ajuda, trechos que confundiram, dificuldades da parte 2, observação livre), sem dado pessoal e sem nenhum valor preenchido — tabela com as oito colunas do protocolo e cinco linhas vazias; o teste confere colunas e células vazias
+- [x] 8.5.3 Incluir o cálculo do critério SC-009 como fórmula a ser aplicada pelo operador, sem resultado estimado — `N` = pessoas com "pronto" = sim e "pediu ajuda" = não; aprovado quando `N >= 4` de 5; campos de resultado em branco para o operador; a leitura de "sem ajuda" na fórmula vem dos itens 2 e 5 do protocolo
+- [x] 8.5.4 Conferir que nenhum campo traz nome, e-mail ou dado simulado — o teste procura e-mail e valor de resultado no modelo; nada encontrado; o arquivo só usa P1 a P5
 
 ### 8.6 Quickstart e verificação final do código `[A]`
 
