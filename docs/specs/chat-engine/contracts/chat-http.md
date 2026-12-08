@@ -186,7 +186,8 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
 
 > **Implementada** (chat-engine, tarefa 6.2).
 
-Cria a conversa (FR-001). Corpo (`extra="forbid"`):
+Cria a conversa (FR-001). Corpo (`extra="forbid"`; ausente equivale a `{}`, ou seja, todos os projetos, título padrão e
+`full`):
 
 ```json
 {"project_id": 1, "title": "string", "mode": "full"}
@@ -235,6 +236,8 @@ cancele antes), 503.
 
 ## `POST /v1/conversations/{conversation_id}/messages`
 
+> **Implementada** (chat-engine, tarefa 6.3).
+
 Faz uma pergunta e recebe a resposta em streaming (FR-004 a FR-007). Corpo (`extra="forbid"`):
 
 ```json
@@ -245,8 +248,8 @@ Validação **antes** de qualquer chamada ao provedor, nesta ordem (todas em JSO
 
 1. formato do corpo → 400 `invalid_request`;
 2. `content`: 1 a 4000 caracteres após remover espaços das pontas `[PROPOSTA — a validar na implementação]`, sem
-   NUL, sem substituto isolado e sem caractere de controle além de tabulação e quebra de linha → 422
-   `validation_failed` citando só o nome do campo (FR-031);
+   NUL, sem substituto isolado e sem caractere de controle além de tabulação e quebra de linha (`\n` e `\r`, para
+   aceitar texto colado do Windows) → 422 `validation_failed` citando só o nome do campo (FR-031);
 3. conversa inexistente → 404 `not_found`;
 4. geração ativa na conversa → 409 `conversation_busy` (FR-007);
 5. projeto da conversa arquivado → 409 `project_archived` (FR-033);
@@ -254,6 +257,8 @@ Validação **antes** de qualquer chamada ao provedor, nesta ordem (todas em JSO
 7. disponibilidade (`compute_availability`, `src/artigo2md/llm/availability.py`) não pronta, ou modelo local com
    `ModelCapabilities.tools = unsupported` → 503 `assistant_unavailable` com a `message` da disponibilidade ou de
    `tools_not_supported`; nada é enviado a provedor algum (FR-004).
+
+A rota fecha o provedor aberto para a pergunta quando a geração termina (também no cancelamento e na desconexão).
 
 Passou: a pergunta é gravada (`role = user`), a resposta nasce `generating` e a rota responde:
 

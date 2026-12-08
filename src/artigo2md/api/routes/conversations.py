@@ -11,18 +11,28 @@ Nada aqui registra em log pergunta, resposta, trecho, argumento ou resultado de 
 """
 from __future__ import annotations
 
+import asyncio
+import logging
 import unicodedata
+from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Path, Query, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.background import BackgroundTask
 
 from ...store import errors as store_errors
 from ..chat import cost as chat_cost
 from ..chat.serialize import conversation_to_json, message_to_json, proposal_to_json
-from ..deps import Services, get_services
+from ..deps import Services, get_services, require_real_index
 from ..errors import ApiError
+from ..live import KEEPALIVE_FRAME, KEEPALIVE_SECONDS, format_event
 from ..security import require_assistant_read, require_assistant_write
+from .assistant import compute_assistant_availability
+from .events import SSE_HEADERS
+
+logger = logging.getLogger("artigo2md.api")
 
 MAX_ID = 2**63 - 1  # bigint do banco
 MAX_CONTENT_CHARS = 4000  # pergunta (contrato, "POST .../messages", item 2)
@@ -154,3 +164,144 @@ async def delete_conversation(conversation_id: ConversationId, services: Service
         raise ApiError("conversation_busy")
     await store.delete_conversation(conversation_id)  # cascata; jobs já criados por propostas não são tocados
     return Response(status_code=204)
+
+
+# ── pergunta e resposta em streaming ────────────────────────────────────────────
+async def _load_final_message(store: Any, conversation_id: int, message_id: int) -> Any | None:
+    """A resposta como ficou gravada, COM as citações conferidas (o `FinalEvent` do ciclo não as traz)."""
+    offset = 0
+    while True:
+        page = await store.list_messages(conversation_id, MAX_PAGE, offset)
+        for message in page:
+            if message.id == message_id:
+                return message
+        if len(page) < MAX_PAGE:
+            return None
+        offset += len(page)
+
+
+async def _final_frame(store: Any, event: Any) -> str:
+    """`message_final`: a mensagem gravada, com citações e propostas. Falha de leitura depois de aberto o fluxo nunca
+    vira status HTTP: cai para a mensagem do ciclo (sem as citações) e registra só o tipo do erro."""
+    message = event.message
+    proposals: Any = ()
+    try:
+        message = await _load_final_message(store, message.conversation_id, message.id) or message
+        proposals = (await _proposals_by_message(store, message.conversation_id, message.id)).get(message.id, ())
+    except Exception as exc:  # noqa: BLE001 — o fluxo já foi aberto
+        logger.warning("Não foi possível reler a resposta %d para o quadro final (%s).", message.id, type(exc).__name__)
+    return format_event("message_final", {"message": message_to_json(message, proposals)})
+
+
+def _frame_of(event: Any) -> str | None:
+    """Quadro SSE de um evento do ciclo (exceto o final). Só dados da conversa: nenhum argumento nem resultado de
+    ferramenta e nenhum trecho passa por aqui."""
+    from ..chat.cycle import ProposalEvent, TextEvent, ToolRoundEvent
+
+    if isinstance(event, TextEvent):
+        return format_event("text_delta", {"message_id": event.message_id, "text": event.text})
+    if isinstance(event, ToolRoundEvent):
+        calls = [{"name": name, "outcome": outcome} for name, outcome in event.calls]
+        return format_event("tool_round", {"message_id": event.message_id, "round": event.round, "calls": calls})
+    if isinstance(event, ProposalEvent):
+        return format_event("proposal_created", {"proposal": proposal_to_json(event.proposal)})
+    return None
+
+
+async def _answer_frames(stream: Any, store: Any, keepalive: float = KEEPALIVE_SECONDS) -> AsyncIterator[str]:
+    """Corpo SSE da resposta. Termina no `message_final`; no `finally` (cliente que saiu ou fluxo encerrado) a
+    desconexão cancela a geração, que a tarefa do motor grava como `interrupted`."""
+    from ..chat.cycle import FinalEvent
+
+    events = stream.events()
+    pending: asyncio.Future | None = None
+    try:
+        yield format_event("message_started", {
+            "conversation_id": stream.conversation_id, "user_message_id": stream.user_message_id,
+            "message_id": stream.message_id, "provider": stream.provider, "model": stream.model,
+        })
+        while True:
+            if pending is None:
+                pending = asyncio.ensure_future(events.__anext__())
+            done, _ = await asyncio.wait({pending}, timeout=keepalive)
+            if not done:
+                yield KEEPALIVE_FRAME
+                continue
+            task, pending = pending, None
+            try:
+                event = task.result()
+            except StopAsyncIteration:
+                return  # a tarefa terminou sem quadro final (erro interno ao gravar): nada mais a enviar
+            if isinstance(event, FinalEvent):
+                yield await _final_frame(store, event)
+                return
+            frame = _frame_of(event)
+            if frame is not None:
+                yield frame
+    finally:
+        stream.close()
+        if pending is not None:
+            pending.cancel()
+
+
+async def _chat_provider(services: Services) -> tuple[Any, str]:
+    """Provedor e modelo da pergunta, depois de conferida a disponibilidade (contrato, item 7). Indisponível, ou modelo
+    local sem ferramentas -> 503 `assistant_unavailable`; nada é enviado a provedor algum."""
+    from ...llm import errors as llm_errors
+
+    availability = await compute_assistant_availability(services)
+    if not availability.ready:
+        raise ApiError("assistant_unavailable", availability.message)
+    store = await services.get_store()
+    settings = await store.get_assistant_settings()
+    model = settings.remote_model if availability.provider == "anthropic" else settings.local_model
+    try:
+        provider = services.build_llm_provider(settings)
+    except ValueError:
+        raise ApiError("assistant_unavailable") from None  # modelo escolhido inválido: a mensagem padrão basta
+    if availability.provider == "ollama":
+        try:
+            capabilities = await provider.capabilities(model)
+        except Exception as exc:  # noqa: BLE001 — a sonda local falhou: indisponível, nunca 500
+            await _close_provider(provider)
+            message = exc.message if isinstance(exc, llm_errors.LLMError) else None
+            raise ApiError("assistant_unavailable", message) from None
+        if capabilities.tools == "unsupported":
+            await _close_provider(provider)
+            raise ApiError("assistant_unavailable", llm_errors.MESSAGES["tools_not_supported"])
+    return provider, model
+
+
+async def _close_provider(provider: Any) -> None:
+    closer = getattr(provider, "aclose", None)
+    if closer is not None:
+        await closer()
+
+
+@router.post("/{conversation_id}/messages", dependencies=_write)
+async def post_message(
+    conversation_id: ConversationId, body: MessageBody, services: Services = Depends(get_services)
+) -> StreamingResponse:
+    content = parse_content(body.content)  # 1 (formato, pelo FastAPI) e 2 (conteúdo, 422)
+    store = await _open(services)
+    chat = services.chat
+    conversation = await store.get_conversation(conversation_id)  # 3: 404
+    if chat.is_active(conversation_id):
+        raise ApiError("conversation_busy")  # 4
+    if conversation.project_id is not None and (await store.get_project(conversation.project_id)).status == "archived":
+        raise ApiError("project_archived", "O projeto desta conversa está arquivado; desarquive para perguntar.")  # 5
+    await require_real_index(store)  # 6: 503 index_test_scope
+    provider, model = await _chat_provider(services)  # 7: 503 assistant_unavailable
+    try:
+        stream = await chat.ask(
+            conversation, content, provider=provider, model=model, on_finish=lambda: _close_provider(provider)
+        )
+    except BaseException:
+        await _close_provider(provider)
+        raise
+    return StreamingResponse(
+        _answer_frames(stream, store),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+        background=BackgroundTask(stream.close),  # cliente que sai antes do primeiro quadro: o gerador nunca roda
+    )

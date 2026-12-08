@@ -284,11 +284,11 @@ Ref: spec.md FR-001, FR-002, FR-033, FR-034, US2; contracts/chat-http.md (`POST`
 
 Ref: spec.md FR-004, FR-005, FR-031, US1; contracts/chat-http.md, `POST .../messages`; research.md Decision 5; src/artigo2md/api/routes/events.py e src/artigo2md/api/live.py (cabeçalhos e quadros); quickstart.md cenários 1, 3, 5, 6, 9 e 11. Depende de 5.5, 5.6 e 6.2
 
-- [ ] 6.3.1 Validar na ordem 1 a 7 do contrato, antes de abrir o fluxo e sem eco do valor: formato, conteúdo, conversa, geração ativa, projeto arquivado, `require_real_index`, disponibilidade (`compute_availability`) e modelo local sem ferramentas
-- [ ] 6.3.2 Responder `200 text/event-stream` com os cabeçalhos de routes/events.py e os eventos `message_started`, `text_delta`, `tool_round`, `proposal_created` e `message_final`, com `: keep-alive` a cada 15 s e sem `id:`
-- [ ] 6.3.3 Garantir exatamente um `message_final`, por último, com o texto gravado igual à concatenação dos `text_delta` e a conferência só nas anotações finais
-- [ ] 6.3.4 Desconexão do cliente cancela a geração e grava `interrupted` (sem `message_final` para quem saiu)
-- [ ] 6.3.5 Testes SSE: ordem e forma dos eventos; assistente indisponível não envia nada ao provedor e não grava mensagem `assistant`; pergunta vazia, com 4001 caracteres e com caractere de controle recusadas sem eco; segunda pergunta durante a geração recebe 409; custo e anotações no `message_final`
+- [x] 6.3.1 Validar na ordem 1 a 7 do contrato, antes de abrir o fluxo e sem eco do valor: formato, conteúdo, conversa, geração ativa, projeto arquivado, `require_real_index`, disponibilidade (`compute_availability`) e modelo local sem ferramentas
+- [x] 6.3.2 Responder `200 text/event-stream` com os cabeçalhos de routes/events.py e os eventos `message_started`, `text_delta`, `tool_round`, `proposal_created` e `message_final`, com `: keep-alive` a cada 15 s e sem `id:`
+- [x] 6.3.3 Garantir exatamente um `message_final`, por último, com o texto gravado igual à concatenação dos `text_delta` e a conferência só nas anotações finais
+- [x] 6.3.4 Desconexão do cliente cancela a geração e grava `interrupted` (sem `message_final` para quem saiu)
+- [x] 6.3.5 Testes SSE: ordem e forma dos eventos; assistente indisponível não envia nada ao provedor e não grava mensagem `assistant`; pergunta vazia, com 4001 caracteres e com caractere de controle recusadas sem eco; segunda pergunta durante a geração recebe 409; custo e anotações no `message_final`
 
 ### 6.4 Rotas de cancelamento e de propostas `[C]`
 
