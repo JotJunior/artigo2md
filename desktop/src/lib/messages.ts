@@ -524,6 +524,12 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
       return messages.archivedProjectNote;
     case "keychainUnavailable":
       return "Não foi possível guardar a chave com segurança.";
+    case "conversationBusy":
+      return "Esta conversa já está gerando uma resposta. Aguarde ou pare antes de perguntar de novo.";
+    case "generationLimit":
+      return "Há respostas demais sendo geradas ao mesmo tempo. Aguarde uma terminar ou pare uma delas para fazer outra pergunta.";
+    case "validationFailed":
+      return "A pergunta não é válida. Escreva de 1 a 4000 caracteres, sem caracteres de controle.";
     case "io":
       return context === "image" ? messages.imageReadError : messages.ioError;
     case "operationInProgress":

@@ -53,11 +53,15 @@ pub enum ErrorCode {
     ProjectArchived,
     // llm-providers (contracts/desktop-assistant.md): chave do assistente no Keychain.
     KeychainUnavailable,
+    // desktop-chat (contracts/tauri-commands.md): condições LOCAIS do chat; os códigos da API chegam em `apiError`.
+    ConversationBusy,
+    GenerationLimit,
+    ValidationFailed,
 }
 
 impl ErrorCode {
     /// Todos os códigos, na ordem de `ERROR_CODES` em `desktop/src/lib/types.ts`.
-    pub const ALL: [ErrorCode; 37] = [
+    pub const ALL: [ErrorCode; 40] = [
         ErrorCode::NoFolderOpen,
         ErrorCode::FolderUnavailable,
         ErrorCode::PermissionDenied,
@@ -95,6 +99,9 @@ impl ErrorCode {
         ErrorCode::InvalidName,
         ErrorCode::ProjectArchived,
         ErrorCode::KeychainUnavailable,
+        ErrorCode::ConversationBusy,
+        ErrorCode::GenerationLimit,
+        ErrorCode::ValidationFailed,
     ];
 
     /// Nome camelCase do código, para o log.
@@ -137,6 +144,9 @@ impl ErrorCode {
             ErrorCode::InvalidName => "invalidName",
             ErrorCode::ProjectArchived => "projectArchived",
             ErrorCode::KeychainUnavailable => "keychainUnavailable",
+            ErrorCode::ConversationBusy => "conversationBusy",
+            ErrorCode::GenerationLimit => "generationLimit",
+            ErrorCode::ValidationFailed => "validationFailed",
         }
     }
 }

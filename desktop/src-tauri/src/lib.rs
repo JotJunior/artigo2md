@@ -6,6 +6,7 @@ pub mod api_client;
 pub mod api_types;
 pub mod assistant;
 pub mod cancel;
+pub mod chat;
 pub mod commands;
 pub mod copy;
 pub mod document;

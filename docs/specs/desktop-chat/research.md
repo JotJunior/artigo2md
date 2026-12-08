@@ -167,5 +167,5 @@ Itens: `checklists/security.md` CHK020; `checklists/api.md` CHK014, CHK015, CHK0
 | `PDF_MAX_CANVAS_PIXELS` (interface) | 16 777 216 (16 Mpx) por página | evita `MediaBox` gigante; o zoom efetivo é reduzido até caber | página de teste enorme → zoom reduzido, sem exceção |
 | zoom do visualizador | 0,5 a 3,0 (já no plan) | limite efetivo = mínimo entre 3,0 e o zoom que cabe em `PDF_MAX_CANVAS_PIXELS` | idem |
 
-- **Mensagem ao atingir o teto local**: "Há 4 respostas sendo geradas ao mesmo tempo. Aguarde uma terminar ou pare uma delas para fazer outra pergunta." (o número vem da constante; sem relação com custo).
+- **Mensagem ao atingir o teto local** (`ErrorCode::GenerationLimit`, catálogo `messages.ts`): "Há respostas demais sendo geradas ao mesmo tempo. Aguarde uma terminar ou pare uma delas para fazer outra pergunta." (texto sem o número, para não duplicar a constante; sem relação com custo).
 - A confirmação do `MAX_PDF_BYTES` e da área de canvas com PDF real e no WKWebView é critério de saída da tarefa 5.2; valor diferente exige atualizar esta decisão.

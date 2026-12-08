@@ -99,11 +99,11 @@ Ref: plan "Ordem de entrega" 1; contracts/tauri-commands.md; research Decision 2
 
 Ref: contracts/tauri-commands.md "Regras do núcleo"; chat-http.md "Representações" e erros; `desktop/src-tauri/src/error.rs`
 
-- [ ] 2.1.1 Criar `desktop/src-tauri/src/chat/{mod,types}.rs` com `Conversation`, `Message`, `ActionProposal`, `Annotations`, `Availability`, `Notice` em `snake_case`, sem `deny_unknown_fields`, derivados só de `chat-http.md` e `assistant-http.md`
-- [ ] 2.1.2 Acrescentar os `ErrorCode` novos (por exemplo `conversation_busy`, `project_archived`, `assistant_unavailable`, `invalid_transition`, `not_found`, `validation_failed`) e a lista `ALL` em `error.rs`, com mensagens em português
-- [ ] 2.1.3 Registrar os comandos `chat::commands::*` em `lib.rs` e atualizar o teste da guarda de nomes (palavras barradas) para o prefixo novo
-- [ ] 2.1.4 Escrever testes de desserialização com exemplos do contrato, incluindo campo desconhecido ignorado
-- [ ] 2.1.5 Gate D
+- [x] 2.1.1 Criar `desktop/src-tauri/src/chat/{mod,types}.rs` com `Conversation`, `Message`, `ActionProposal`, `Annotations`, `Availability`, `Notice` em `snake_case`, sem `deny_unknown_fields`, derivados só de `chat-http.md` e `assistant-http.md`
+- [x] 2.1.2 Acrescentar os `ErrorCode` novos (por exemplo `conversation_busy`, `project_archived`, `assistant_unavailable`, `invalid_transition`, `not_found`, `validation_failed`) e a lista `ALL` em `error.rs`, com mensagens em português — feito só para as condições LOCAIS (`conversationBusy`, `generationLimit`, `validationFailed`, com `ERROR_CODES` e `messages.ts`); os códigos da API (`conversation_busy`, `project_archived`, `invalid_transition`, `not_found`, `assistant_unavailable`...) seguem em `apiError` com `api.code` e a `message` em português da API (mecanismo existente, FR-044), sem duplicar `projectArchived`/`notFound`
+- [x] 2.1.3 Registrar os comandos `chat::commands::*` em `lib.rs` e atualizar o teste da guarda de nomes (palavras barradas) para o prefixo novo — lista fechada `CHAT_COMMANDS` e testes (igual à tabela do contrato, sem palavra barrada, registrados ⊆ lista, linhas `chat::commands::` varridas pela guarda sem exceção); o registro em `lib.rs` é incremental, cada comando entra na tarefa que o implementa (2.4, 2.5, 5.3, 6.x, 7.x) e a 8.6 acrescenta o teste de registro completo
+- [x] 2.1.4 Escrever testes de desserialização com exemplos do contrato, incluindo campo desconhecido ignorado
+- [x] 2.1.5 Gate D
 
 ### 2.2 Cliente HTTP do chat e rota de documento `[A]`
 

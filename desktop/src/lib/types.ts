@@ -39,6 +39,9 @@ export const ERROR_CODES = [
   "invalidName",
   "projectArchived",
   "keychainUnavailable",
+  "conversationBusy",
+  "generationLimit",
+  "validationFailed",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
