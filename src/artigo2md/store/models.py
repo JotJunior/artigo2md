@@ -837,6 +837,19 @@ class ActionProposal:
 
 
 @dataclass(frozen=True)
+class ProposalConfirmation:
+    """Resultado de `confirm_proposal` (research Decision 11). `job` é o job da proposta `confirmed` (o recém-criado ou,
+    na confirmação repetida, o já existente; `None` se a proposta falhou ou o job foi removido depois). `job_created`
+    é verdadeiro só quando ESTA chamada criou o job: quem chama publica a mensagem DEPOIS do COMMIT. `document_path`
+    é o caminho do documento para a mensagem de job (só vem preenchido quando `job_created`)."""
+
+    proposal: ActionProposal
+    job: Job | None
+    job_created: bool = False
+    document_path: str | None = None
+
+
+@dataclass(frozen=True)
 class ChatCostTotals:
     """Total de custo da conversa (Decision 12): `computed_usd` soma só as mensagens `computed`; os demais estados
     são contados à parte e nunca somados como zero (SC-007)."""

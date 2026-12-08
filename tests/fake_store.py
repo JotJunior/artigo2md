@@ -82,6 +82,7 @@ from artigo2md.store.models import (
     NoticeAcceptance,
     PassageInput,
     Project,
+    ProposalConfirmation,
     ProjectDeletionAudit,
     QualityRecord,
     Result,
@@ -1936,6 +1937,47 @@ class FakeStoreSession:
         proposal = replace(proposal, status="declined", decided_at=self._s.now())
         self._s.chat_proposals[proposal.id] = proposal
         return proposal
+
+    async def confirm_proposal(self, conversation_id: int, proposal_id: int) -> ProposalConfirmation:
+        proposal_id = _id(proposal_id, "proposal_id")
+        conversation_id = _id(conversation_id, "conversation_id")
+        proposal = self._s.chat_proposals.get(proposal_id)
+        if proposal is None or proposal.conversation_id != conversation_id:
+            raise errors.ProposalNotFoundError("Proposta não encontrada.")
+        conversation = self._conversation(conversation_id)
+        if conversation.mode != "full":
+            raise errors.ProposalStateError("Uma conversa só de leitura não confirma propostas.")
+        if proposal.status in ("declined", "failed"):
+            raise errors.ProposalStateError("Uma proposta recusada ou que falhou não pode ser confirmada.")
+        if proposal.status == "confirmed":
+            return ProposalConfirmation(proposal, self._s.jobs.get(proposal.job_id) if proposal.job_id else None)
+        document = self._s.documents.get(proposal.document_id)
+        refusal: tuple[str, str] | None = None
+        if document is None:
+            refusal = "not_found", "O documento da proposta não existe mais; nada foi executado."
+        elif conversation.project_id is not None and document.project_id != conversation.project_id:
+            refusal = "out_of_scope", "O documento não pertence ao escopo desta conversa; nada foi executado."
+        elif self._s.projects[document.project_id].status != "active":
+            refusal = "project_archived", "O projeto do documento está arquivado; nada foi executado."
+        job: Job | None = None
+        if refusal is None:
+            try:
+                job = await self.create_job(document.id, proposal.engine)
+            except errors.ActiveJobExistsError:
+                refusal = (
+                    "active_job_exists",
+                    "O documento já tem um job pendente ou em andamento; nada foi executado.",
+                )
+        if refusal is not None:
+            proposal = replace(
+                proposal, status="failed", failure_code=refusal[0], failure_message=refusal[1],
+                decided_at=self._s.now(),
+            )
+            self._s.chat_proposals[proposal.id] = proposal
+            return ProposalConfirmation(proposal, None)
+        proposal = replace(proposal, status="confirmed", job_id=job.id, decided_at=self._s.now())
+        self._s.chat_proposals[proposal.id] = proposal
+        return ProposalConfirmation(proposal, job, True, document.path)
 
     async def conversation_cost_totals(self, conversation_id: int) -> ChatCostTotals:
         conversation_id = _id(conversation_id, "conversation_id")

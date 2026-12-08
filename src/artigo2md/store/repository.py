@@ -117,6 +117,7 @@ from .models import (
     NoticeAcceptance,
     PassageInput,
     Project,
+    ProposalConfirmation,
     ProjectDeletionAudit,
     QualityRecord,
     Result,
@@ -2787,6 +2788,76 @@ class StoreSession:
         )
         return _row_to_proposal(updated)
 
+    async def confirm_proposal(self, conversation_id: int, proposal_id: int) -> ProposalConfirmation:
+        """Confirma a proposta numa única transação (research Decision 11; FR-023, FR-024, FR-029).
+
+        Trava a proposta (`FOR UPDATE`): confirmações simultâneas se enfileiram e a segunda enxerga `confirmed`.
+        Ordem das recusas (`contracts/chat-http.md`): proposta inexistente ou de outra conversa
+        (`ProposalNotFoundError`); conversa `read_only`, ou proposta `declined`/`failed` (`ProposalStateError`);
+        `confirmed` devolve a mesma proposta e o mesmo job, sem criar outro (idempotente). `pending`: revalida
+        documento, escopo da conversa e projeto ativo e cria o job com as regras do pedido manual (`create_job`,
+        que recusa job ativo). Revalidação recusada ou job ativo levam a proposta a `failed` com `failure_code` e
+        `failure_message` em português, sem criar job; a chamada NÃO levanta (o COMMIT grava a falha). Sucesso grava
+        `confirmed` com `job_id` na mesma transação. A publicação da mensagem é de quem chama, depois do COMMIT.
+
+        Como no pedido manual, o projeto não é travado: arquivar o projeto em paralelo é uma corrida que as duas
+        rotas compartilham (o job criado é cancelado se o arquivamento o enxergar)."""
+        row = await self._db.fetchrow(
+            "SELECT * FROM chat_proposals WHERE id = $1 AND conversation_id = $2 FOR UPDATE",
+            _id(proposal_id, "proposal_id"), _id(conversation_id, "conversation_id"),
+        )
+        if row is None:
+            raise ProposalNotFoundError("Proposta não encontrada.")
+        conversation = await self.get_conversation(conversation_id)
+        if conversation.mode != "full":
+            raise ProposalStateError("Uma conversa só de leitura não confirma propostas.")
+        status = row["status"]
+        if status in ("declined", "failed"):
+            raise ProposalStateError("Uma proposta recusada ou que falhou não pode ser confirmada.")
+        if status == "confirmed":
+            job = await self._db.fetchrow("SELECT * FROM jobs WHERE id = $1", row["job_id"]) if row["job_id"] else None
+            return ProposalConfirmation(_row_to_proposal(row), None if job is None else _row_to_job(job))
+        refusal = await self._revalidate_proposal(conversation, row)
+        job: Job | None = None
+        document_path: str | None = None
+        if refusal is None:
+            document = await self.get_document(row["document_id"])
+            try:
+                job = await self.create_job(document.id, row["engine"])
+                document_path = document.path
+            except ActiveJobExistsError:
+                refusal = ("active_job_exists", "O documento já tem um job pendente ou em andamento; nada foi executado.")
+        if refusal is not None:
+            code, message = refusal
+            updated = await self._db.fetchrow(
+                "UPDATE chat_proposals SET status = 'failed', failure_code = $2, failure_message = $3, "
+                "decided_at = clock_timestamp() WHERE id = $1 RETURNING *",
+                row["id"], code, message,
+            )
+            return ProposalConfirmation(_row_to_proposal(updated), None)
+        updated = await self._db.fetchrow(
+            "UPDATE chat_proposals SET status = 'confirmed', job_id = $2, decided_at = clock_timestamp() "
+            "WHERE id = $1 RETURNING *",
+            row["id"], job.id,
+        )
+        return ProposalConfirmation(_row_to_proposal(updated), job, True, document_path)
+
+    async def _revalidate_proposal(self, conversation: Conversation, proposal: Any) -> tuple[str, str] | None:
+        """Repete na confirmação a validação ao propor (FR-022): documento existe, está no escopo da conversa e o
+        projeto dele está ativo. Devolve `(failure_code, mensagem em português)` ou `None` se tudo confere."""
+        document_row = await self._db.fetchrow(
+            "SELECT d.project_id, p.status AS project_status FROM documents d JOIN projects p ON p.id = d.project_id "
+            "WHERE d.id = $1",
+            proposal["document_id"],
+        )
+        if document_row is None:
+            return "not_found", "O documento da proposta não existe mais; nada foi executado."
+        if conversation.project_id is not None and document_row["project_id"] != conversation.project_id:
+            return "out_of_scope", "O documento não pertence ao escopo desta conversa; nada foi executado."
+        if document_row["project_status"] != "active":
+            return "project_archived", "O projeto do documento está arquivado; nada foi executado."
+        return None
+
     async def conversation_cost_totals(self, conversation_id: int) -> ChatCostTotals:
         """Soma só as mensagens `computed`; conta à parte `local_zero`, `unknown` e `unavailable` (Decision 12)."""
         row = await self._db.fetchrow(
@@ -2843,7 +2914,7 @@ _OPERATIONS = (
     "start_assistant_message", "finish_assistant_message", "get_message", "interrupt_stale_generations",
     "list_messages", "record_passages", "list_passages", "get_passage_by_ref", "get_neighbor_chunk",
     "record_tool_call", "list_tool_results", "record_citations", "create_proposal", "get_proposal",
-    "list_proposals", "decline_proposal", "conversation_cost_totals",
+    "list_proposals", "decline_proposal", "confirm_proposal", "conversation_cost_totals",
 )
 
 

@@ -174,22 +174,22 @@ Ref: spec.md FR-012, SC-004; research.md Decision 1; contracts/chat-tools.md (ca
 
 Ref: plan.md, fase 3; research.md Decision 11; src/artigo2md/api/routes/jobs.py (`enqueue_document`, `_finalize_publish`, `_publish_outcome`); tests/test_api_jobs.py
 
-- [ ] 4.1.1 Mapear, com linhas, o corpo de `enqueue_document` (leitura do documento, `check_engine`, `create_job`, publicação) e todo uso de `_finalize_publish` no repositório
-- [ ] 4.1.2 Criar `job_requests.py` com a função compartilhada, sem alterar nenhuma regra de jobs
-- [ ] 4.1.3 Trocar o corpo de `enqueue_document` pela função compartilhada, sem mudança de contrato
-- [ ] 4.1.4 Rodar `tests/test_api_jobs.py` e o conjunto completo: nenhum teste existente muda e todos seguem verdes (regressão)
-- [ ] 4.1.5 Teste da função compartilhada isolada: job novo, `active_job_exists`, broker fora do ar gera job `failed`
+- [x] 4.1.1 Mapear, com linhas, o corpo de `enqueue_document` (leitura do documento, `check_engine`, `create_job`, publicação) e todo uso de `_finalize_publish` no repositório
+- [x] 4.1.2 Criar `job_requests.py` com a função compartilhada, sem alterar nenhuma regra de jobs
+- [x] 4.1.3 Trocar o corpo de `enqueue_document` pela função compartilhada, sem mudança de contrato
+- [x] 4.1.4 Rodar `tests/test_api_jobs.py` e o conjunto completo: nenhum teste existente muda e todos seguem verdes (regressão)
+- [x] 4.1.5 Teste da função compartilhada isolada: job novo, `active_job_exists`, broker fora do ar gera job `failed`
 
 ### 4.2 Confirmação transacional da proposta (`confirm_proposal`) `[C]`
 
 Ref: spec.md FR-022 a FR-025, FR-029, SC-003, US5; research.md Decision 11; data-model.md, "State transitions"; contracts/chat-http.md, `.../confirm`; quickstart.md cenários 7 e 10. Depende de 1.4, 2.4 e 4.1
 
-- [ ] 4.2.1 `confirm_proposal` em transação com `FOR UPDATE`: proposta `pending` revalida documento, escopo da conversa, projeto ativo e modo `full`, cria o job pela função compartilhada de 4.1 e marca `confirmed` com `job_id` na mesma transação
-- [ ] 4.2.2 Revalidação recusada ou `ActiveJobExistsError` leva a proposta a `failed` com `failure_code` e `failure_message` em português, sem executar nada
-- [ ] 4.2.3 Idempotência: `confirmed` devolve a mesma proposta e o mesmo `job_id` sem criar job; `declined` ou `failed` gera `ProposalStateError`; conversa `read_only` recusa
-- [ ] 4.2.4 Publicação depois do COMMIT pelo fluxo manual: fila fora do ar deixa o job `failed` e a proposta `confirmed`
-- [ ] 4.2.5 Acrescentar a paridade de `confirm_proposal` ao `fake_store` e ao teste de paridade
-- [ ] 4.2.6 Testes: duas confirmações (inclusive simultâneas) criam exatamente um job; a segunda devolve o mesmo; job ativo vai a `failed`; documento removido e projeto arquivado vão a `failed`; `read_only` recusado; nenhum texto de mensagem confirma proposta (SC-003)
+- [x] 4.2.1 `confirm_proposal` em transação com `FOR UPDATE`: proposta `pending` revalida documento, escopo da conversa, projeto ativo e modo `full`, cria o job pela função compartilhada de 4.1 e marca `confirmed` com `job_id` na mesma transação
+- [x] 4.2.2 Revalidação recusada ou `ActiveJobExistsError` leva a proposta a `failed` com `failure_code` e `failure_message` em português, sem executar nada
+- [x] 4.2.3 Idempotência: `confirmed` devolve a mesma proposta e o mesmo `job_id` sem criar job; `declined` ou `failed` gera `ProposalStateError`; conversa `read_only` recusa
+- [x] 4.2.4 Publicação depois do COMMIT pelo fluxo manual: fila fora do ar deixa o job `failed` e a proposta `confirmed`
+- [x] 4.2.5 Acrescentar a paridade de `confirm_proposal` ao `fake_store` e ao teste de paridade
+- [x] 4.2.6 Testes: duas confirmações (inclusive simultâneas) criam exatamente um job; a segunda devolve o mesmo; job ativo vai a `failed`; documento removido e projeto arquivado vão a `failed`; `read_only` recusado; nenhum texto de mensagem confirma proposta (SC-003)
 
 ---
 

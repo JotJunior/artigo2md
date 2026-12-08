@@ -776,6 +776,72 @@ async def scenario_chat(store, t: Transcript) -> None:
     await t.call("passages gone", store.list_passages(everywhere.id))
 
 
+async def scenario_confirm_proposal(store, t: Transcript) -> None:
+    """`confirm_proposal` (chat-engine, tarefa 4.2): transações, idempotência, revalidação e recusas."""
+    project, source = await project_with_source(store, "Confirmação A")
+    other, other_source = await project_with_source(store, "Confirmação B")
+    closing, closing_source = await project_with_source(store, "Confirmação C")
+    plain, _ = await store.add_document(project.id, source.id, "/pdfs/a.pdf")
+    second, _ = await store.add_document(project.id, source.id, "/pdfs/b.pdf")
+    third, _ = await store.add_document(project.id, source.id, "/pdfs/c.pdf")
+    foreign, _ = await store.add_document(other.id, other_source.id, "/pdfs/f.pdf")
+    late, _ = await store.add_document(closing.id, closing_source.id, "/pdfs/z.pdf")
+
+    scoped = await store.create_conversation(project.id, "do projeto")
+    read_only = await store.create_conversation(project.id, "só leitura", "read_only")
+    everywhere = await store.create_conversation(None, "todos")
+    for conversation in (scoped, read_only, everywhere):
+        await store.add_user_message(conversation.id, "pergunta")
+    answer = await store.start_assistant_message(scoped.id)
+    ro_answer = await store.start_assistant_message(read_only.id)
+    all_answer = await store.start_assistant_message(everywhere.id)
+
+    async def propose(conversation, message, document, kind="convert", engine="auto", project_id=None):
+        return await store.create_proposal(
+            conversation.id, message.id, kind, document.id if document else MISSING, "doc.pdf",
+            project_id or (document.project_id if document else project.id), "motivo", engine)
+
+    # sucesso, repetição idempotente e recusas de estado
+    ok = await propose(scoped, answer, plain, engine="docling")
+    await t.call("confirm", store.confirm_proposal(scoped.id, ok.id))
+    await t.call("confirm again", store.confirm_proposal(scoped.id, ok.id))
+    await t.call("decline confirmed", store.decline_proposal(scoped.id, ok.id))
+    await t.call("get confirmed", store.get_proposal(scoped.id, ok.id))
+    await t.call("jobs after confirm", store.list_documents(project.id))
+
+    # documento com job ativo: a proposta vai a `failed` sem criar outro job
+    busy = await propose(scoped, answer, plain)
+    await t.call("confirm busy", store.confirm_proposal(scoped.id, busy.id))
+    await t.call("confirm failed", store.confirm_proposal(scoped.id, busy.id))
+    await t.call("decline failed", store.decline_proposal(scoped.id, busy.id))
+
+    # recusada, outra conversa, inexistente e conversa só de leitura
+    declined = await propose(scoped, answer, second)
+    await store.decline_proposal(scoped.id, declined.id)
+    await t.call("confirm declined", store.confirm_proposal(scoped.id, declined.id))
+    await t.call("confirm other conversation", store.confirm_proposal(everywhere.id, declined.id))
+    await t.call("confirm missing", store.confirm_proposal(scoped.id, MISSING))
+    await t.call("confirm bad id", store.confirm_proposal(scoped.id, 0))
+    blocked = await propose(read_only, ro_answer, second)
+    await t.call("confirm read only", store.confirm_proposal(read_only.id, blocked.id))
+    await t.call("still pending after read only", store.get_proposal(read_only.id, blocked.id))
+
+    # revalidação: documento removido, fora do escopo e projeto arquivado
+    foreign_proposal = await propose(scoped, answer, foreign)
+    await t.call("confirm out of scope", store.confirm_proposal(scoped.id, foreign_proposal.id))
+    ghost = await propose(scoped, answer, None, kind="reprocess", engine="markitdown")
+    await t.call("confirm missing document", store.confirm_proposal(scoped.id, ghost.id))
+    archived_proposal = await propose(everywhere, all_answer, late)
+    await store.archive_project(closing.id)
+    await t.call("confirm archived project", store.confirm_proposal(everywhere.id, archived_proposal.id))
+
+    # escopo "todos": projeto ativo confirma
+    anywhere = await propose(everywhere, all_answer, third, kind="reprocess", engine="mineru")
+    await t.call("confirm all scope", store.confirm_proposal(everywhere.id, anywhere.id))
+    await t.call("list proposals", store.list_proposals(scoped.id))
+    await t.call("list proposals all scope", store.list_proposals(everywhere.id))
+
+
 async def _same(left, right):
     return left == right
 
@@ -794,6 +860,7 @@ SCENARIOS = [
     scenario_index_categories,
     scenario_index_settings_and_requests,
     scenario_chat,
+    scenario_confirm_proposal,
 ]
 
 

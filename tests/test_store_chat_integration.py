@@ -487,6 +487,45 @@ def test_proposals_follow_the_state_machine_and_cascade_with_the_conversation(mi
     assert fetched.status == "declined" and after_delete == []
 
 
+def test_simultaneous_confirmations_create_exactly_one_job_and_return_the_same_proposal(migrated_database):
+    """Tarefa 4.2.6 (SC-003, FR-029): `FOR UPDATE` na proposta enfileira as confirmações; a segunda enxerga `confirmed`."""
+    async def scenario(store):
+        project, [(document, job, run_id)] = await indexed_project(store)
+        conv = await store.create_conversation(project.id, "confirma")
+        await store.add_user_message(conv.id, "q")
+        assistant = await store.start_assistant_message(conv.id)
+        proposal = await store.create_proposal(
+            conv.id, assistant.id, "reprocess", document.id, "doc0.pdf", project.id, "refazer", "docling")
+        outcomes = await asyncio.gather(*(store.confirm_proposal(conv.id, proposal.id) for _ in range(4)))
+        jobs = await store.list_open_jobs(project.id)
+        again = await store.confirm_proposal(conv.id, proposal.id)
+        return outcomes, jobs, again
+
+    outcomes, jobs, again = run_store(migrated_database, scenario)
+    assert [o.job_created for o in outcomes].count(True) == 1  # só uma criou o job (e publicaria a mensagem)
+    assert len(jobs) == 1 and jobs[0].requested_engine == "docling" and jobs[0].status == "pending"
+    assert {o.proposal.job_id for o in outcomes} == {jobs[0].id} and {o.job.id for o in outcomes} == {jobs[0].id}
+    assert all(o.proposal.status == "confirmed" for o in outcomes)
+    assert again.job_created is False and again.proposal == outcomes[0].proposal
+
+
+def test_confirmation_failure_is_committed_with_the_proposal_failed_and_no_job(migrated_database):
+    async def scenario(store):
+        project, [(document, job, run_id)] = await indexed_project(store)
+        conv = await store.create_conversation(project.id, "falha")
+        await store.add_user_message(conv.id, "q")
+        assistant = await store.start_assistant_message(conv.id)
+        await store.create_job(document.id, "auto")  # job ativo do pedido manual
+        proposal = await store.create_proposal(conv.id, assistant.id, "reprocess", document.id, "d", project.id, "r")
+        outcome = await store.confirm_proposal(conv.id, proposal.id)
+        return outcome, await store.get_proposal(conv.id, proposal.id), await store.list_open_jobs(project.id)
+
+    outcome, stored, jobs = run_store(migrated_database, scenario)
+    assert outcome.job is None and outcome.job_created is False
+    assert stored.status == "failed" and stored.failure_code == "active_job_exists" and stored.job_id is None
+    assert stored.failure_message and stored.decided_at is not None and len(jobs) == 1
+
+
 def test_cost_totals_sum_only_computed_and_count_the_rest_apart(migrated_database):
     async def scenario(store):
         conv = await store.create_conversation(None, "custo")

@@ -196,5 +196,5 @@ conforme o docstring dele):
 | `list_passages(conversation_id, refs)` / `get_passage_by_ref(conversation_id, ref)` / `get_neighbor_chunk(run_id, ordinal, direction)` | retrato com `document_state` calculado na leitura; vizinho da MESMA run, `None` nos extremos e com a run removida |
 | `record_tool_call(...)` / `list_tool_results(conversation_id, message_id)` | base da conferência de números (devolve também `name` e `outcome`, para separar numeral estruturado de texto de trecho) |
 | `record_citations(message_id, citations)` | substitui as citações da resposta (idempotente); `verified` só aponta para trecho da mesma conversa |
-| `create_proposal(...)` / `get_proposal` / `list_proposals` / `decline_proposal` / `confirm_proposal(...)` | máquina de estados acima (`confirm_proposal` é a tarefa 4.2) |
+| `create_proposal(...)` / `get_proposal` / `list_proposals` / `decline_proposal` / `confirm_proposal(conversation_id, proposal_id)` | máquina de estados acima; `confirm_proposal` devolve `ProposalConfirmation` (proposta, job, `job_created`, `document_path`) e a publicação é feita depois do COMMIT por `api/chat/proposals.py` |
 | `conversation_cost_totals(conversation_id)` | soma `computed` e conta os demais estados |
