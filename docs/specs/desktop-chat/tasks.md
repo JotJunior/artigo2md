@@ -109,11 +109,11 @@ Ref: contracts/tauri-commands.md "Regras do núcleo"; chat-http.md "Representaç
 
 Ref: contracts/tauri-commands.md tabela de comandos; `desktop/src-tauri/src/api_client/`; http-api.md `GET /v1/documents/{document_id}`
 
-- [ ] 2.2.1 Criar `api_client/chat.rs` com `GET`/`POST`/`DELETE` de `/v1/conversations*`, cancel, confirm/decline, só com o token do app no núcleo
-- [ ] 2.2.2 Acrescentar `GET /v1/documents/{document_id}` (campo `path` só no núcleo) e `PUT /v1/assistant/settings` em `api_client/assistant.rs`
-- [ ] 2.2.3 Mapear códigos de erro do contrato (400, 404, 409, 422, 503) e falhas de transporte para `AppError` pt-BR (decisões 1.3.2 e 1.3.3)
-- [ ] 2.2.4 Testar cada rota contra o servidor HTTP falso (`test_http.rs`), incluindo 409 `conversation_busy` e 409 `project_archived`
-- [ ] 2.2.5 Gate D
+- [x] 2.2.1 Criar `api_client/chat.rs` com `GET`/`POST`/`DELETE` de `/v1/conversations*`, cancel, confirm/decline, só com o token do app no núcleo
+- [x] 2.2.2 Acrescentar `GET /v1/documents/{document_id}` (campo `path` só no núcleo) e `PUT /v1/assistant/settings` em `api_client/assistant.rs` — o `PUT` já existia (`put_assistant_settings`, reusado); `get_document_location` devolve `DocumentLocation`, sem `Serialize` e com `Debug` que omite o `path`
+- [x] 2.2.3 Mapear códigos de erro do contrato (400, 404, 409, 422, 503) e falhas de transporte para `AppError` pt-BR (decisões 1.3.2 e 1.3.3) — pelo mecanismo existente: `apiError` com status, `code` e `message` em português da API; transporte vira `apiUnavailable`
+- [x] 2.2.4 Testar cada rota contra o servidor HTTP falso (`test_http.rs`), incluindo 409 `conversation_busy` e 409 `project_archived`
+- [x] 2.2.5 Gate D
 
 ### 2.3 Leitor SSE genérico com limites `[C]`
 

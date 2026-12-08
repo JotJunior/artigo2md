@@ -43,6 +43,14 @@ pub struct ConversationList {
     pub conversations: Vec<Conversation>,
 }
 
+/// Resposta de `POST /v1/conversations/{id}/cancel`: `{"cancelled": true, "message_id": 12}` ou, sem geração,
+/// `{"cancelled": false, "message_id": null}` (idempotente).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CancelResult {
+    pub cancelled: bool,
+    pub message_id: Option<i64>,
+}
+
 /// `{ "messages": [...] }` de `GET /v1/conversations/{id}/messages`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageList {
