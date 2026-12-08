@@ -304,12 +304,12 @@ Ref: spec.md FR-006, FR-023 a FR-026, FR-029; contracts/chat-http.md (`.../cance
 
 Ref: spec.md FR-027, FR-028, FR-036; plan.md CE-SEC-05, CE-SEC-06 e CE-SEC-08; contracts/chat-http.md, "Autorização"; src/artigo2md/api/security.py; tests/test_api_security.py e tests/test_api_logging_hygiene.py (padrões)
 
-- [ ] 6.5.1 Aplicar `require_assistant_read` nos `GET` e `require_assistant_write` nos `POST` e `DELETE` de todas as rotas novas (token obrigatório; `Origin` recusado em escrita)
-- [ ] 6.5.2 Conferir os códigos 401 `app_token_invalid`, 503 `assistant_not_configured`, 403 `origin_not_allowed` e 503 `index_test_scope` nos pontos definidos, no corpo de erro padrão em português
-- [ ] 6.5.3 Logger só com ids, estados, códigos e contagens: nunca pergunta, resposta, trecho, argumentos nem resultado de ferramenta
-- [ ] 6.5.4 Testes: matriz de autorização por rota (sem token, token errado, `Origin` em `POST` e `DELETE`); o token não aparece em resposta nem em log
-- [ ] 6.5.5 Teste de higiene de log com marcadores sentinela na pergunta, na resposta, em trecho e em argumentos de ferramenta (nenhum aparece no log)
-- [ ] 6.5.6 Teste de FR-028: o pedido ao provedor simulado contém só pergunta, histórico e trechos recuperados, nunca o arquivo nem o Markdown completo de um documento
+- [x] 6.5.1 Aplicar `require_assistant_read` nos `GET` e `require_assistant_write` nos `POST` e `DELETE` de todas as rotas novas (token obrigatório; `Origin` recusado em escrita)
+- [x] 6.5.2 Conferir os códigos 401 `app_token_invalid`, 503 `assistant_not_configured`, 403 `origin_not_allowed` e 503 `index_test_scope` nos pontos definidos, no corpo de erro padrão em português
+- [x] 6.5.3 Logger só com ids, estados, códigos e contagens: nunca pergunta, resposta, trecho, argumentos nem resultado de ferramenta
+- [x] 6.5.4 Testes: matriz de autorização por rota (sem token, token errado, `Origin` em `POST` e `DELETE`); o token não aparece em resposta nem em log
+- [x] 6.5.5 Teste de higiene de log com marcadores sentinela na pergunta, na resposta, em trecho e em argumentos de ferramenta (nenhum aparece no log)
+- [x] 6.5.6 Teste de FR-028: o pedido ao provedor simulado contém só pergunta, histórico e trechos recuperados, nunca o arquivo nem o Markdown completo de um documento
 
 ---
 
