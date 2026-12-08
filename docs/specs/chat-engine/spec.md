@@ -18,6 +18,24 @@
 >
 > **Decisões de infraestrutura**: sem agendador, sem rotação de chaves e sem token externo nesta feature (a chave do LLM é da `llm-providers` e fica só em memória; fonte: `CLAUDE.md`, seção `llm/`). Persistência: as conversas ficam no banco de dados da stack, o mesmo dos projetos; não há política de backup própria além da já existente da stack. Idempotência: a confirmação de uma ação proposta é idempotente (FR-029).
 
+## Clarifications
+
+### Session 2026-12-08
+
+Respostas decididas de forma autônoma pelo orquestrador (decisões `dec-011` a `dec-014` do estado da execução, score 2 cada), com base na própria spec, na constitution 2.0.0 e no contrato `docs/specs/llm-providers/contracts/assistant-http.md`.
+
+- Q: Como o servidor reconhece um "número sobre o acervo" na resposta (FR-018)? → A: Opção A: o servidor compara todo numeral da resposta com os numerais dos resultados das ferramentas da conversa e sinaliza o que não casar; são isentos os anos e os números de página dentro de uma citação; falsos positivos em números alheios ao acervo são aceitos.
+- Q: Como o resultado da conferência de citações e números chega ao cliente, se o texto já foi transmitido? → A: Opção A: o texto gravado é idêntico ao transmitido (FR-005); a conferência vira anotações estruturadas (estado de cada citação; números sinalizados com posição), enviadas num evento final do SSE e gravadas junto da mensagem; o cliente as aplica na exibição. A forma exata do evento fica para o `plan`.
+- Q: Quais rotas novas exigem o token do app (FR-027)? → A: Opção A: todas (criar, listar, ler, apagar, perguntar, cancelar e propostas), como em `/v1/assistant` (fonte: `docs/specs/llm-providers/contracts/assistant-http.md`, "Autorização"), além das guardas de origem, host e corpo.
+- Q: Como tratar uma proposta pendente cujo contexto mudou antes da confirmação? → A: Opção A: a proposta não expira (sem agendador); ao confirmar, o servidor revalida documento, escopo e projeto arquivado, e a proposta vai a `falha` com explicação em português se a revalidação falhar.
+
+Premissas confirmadas por padrão, sem pergunta ao operador (registradas para o `plan` e para a revisão do operador):
+
+- O escopo "todos os projetos" cobre só projetos ativos (FR-009, FR-033).
+- Modelo local sem suporte a ferramentas deixa o assistente indisponível (Edge Cases, `tools_not_supported`).
+- O modo só leitura existe para uso da `chat-gateway` (FR-026).
+- Só converter e reprocessar viram propostas de ação (FR-021).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Perguntar sobre o acervo e receber a resposta ao vivo, com citações conferidas (Priority: P1)
@@ -26,12 +44,12 @@ O usuário abre uma conversa sobre um projeto, escreve uma pergunta e vê a resp
 
 **Why this priority**: É o motivo da feature e a resposta ao risco de dado inventado registrado no briefing (fonte: `docs/briefing.md`, seção 8, risco "Assistente"; `docs/roadmap.md`, justificativa do item 13). Sem isso não há assistente.
 
-**Independent Test**: Com um projeto de documentos indexados e um provedor simulado que busca trechos e responde citando um deles, enviar uma pergunta e conferir (a) o texto chegando em pedaços, (b) a citação válida preservada com documento e página e (c) uma citação inventada pelo provedor simulado removida e sinalizada.
+**Independent Test**: Com um projeto de documentos indexados e um provedor simulado que busca trechos e responde citando um deles, enviar uma pergunta e conferir (a) o texto chegando em pedaços, (b) a citação válida preservada com documento e página e (c) uma citação inventada pelo provedor simulado anotada como não verificada no evento final.
 
 **Acceptance Scenarios**:
 
 1. **Given** um projeto com documentos indexados e o assistente disponível, **When** o usuário envia uma pergunta, **Then** a resposta chega em streaming e, ao final, a mensagem gravada traz as citações (documento, páginas e trecho) apontando só para trechos recuperados na conversa.
-2. **Given** o provedor devolve uma citação de um trecho que nunca foi recuperado na conversa, **When** o servidor confere a resposta, **Then** a citação é removida ou marcada como não verificada, nunca apresentada como válida, e a mensagem registra que houve citação rejeitada.
+2. **Given** o provedor devolve uma citação de um trecho que nunca foi recuperado na conversa, **When** o servidor confere a resposta, **Then** a citação é anotada como não verificada (a anotação vai no evento final do streaming e fica gravada com a mensagem, sem alterar o texto já transmitido), nunca é apresentada como válida, e a mensagem registra que houve citação rejeitada.
 3. **Given** um trecho recuperado cuja página é desconhecida, **When** o assistente o cita, **Then** a citação diz "página desconhecida" e nunca recebe um número de página deduzido (fonte: `docs/specs/document-index/spec.md`, FR-004).
 4. **Given** o assistente está indisponível (sem chave, aviso não aceito ou Ollama fora), **When** o usuário envia uma pergunta, **Then** o sistema recusa com a razão em português e nada é enviado a nenhum provedor.
 
@@ -66,7 +84,7 @@ O usuário pergunta "quantos documentos tenho?" ou "quanto do acervo já está i
 **Acceptance Scenarios**:
 
 1. **Given** um projeto com documentos em estados variados do índice, **When** o usuário pergunta quantos há, **Then** a resposta usa só os números devolvidos pela ferramenta de estatísticas, que vêm das contagens do status do índice e dos documentos do projeto (fonte: `docs/specs/document-index/contracts/http-index.md`, `GET /v1/projects/{project_id}/index`).
-2. **Given** a resposta traz um número sobre o acervo que não consta de nenhum resultado da ferramenta de estatísticas na conversa, **When** o servidor confere a resposta, **Then** o número é sinalizado como não verificado e a mensagem registra a ocorrência.
+2. **Given** a resposta traz um número sobre o acervo que não consta de nenhum resultado da ferramenta de estatísticas na conversa, **When** o servidor confere a resposta, **Then** o número é sinalizado como não verificado (anotação com a posição do número no texto, entregue no evento final do streaming e gravada com a mensagem) e a mensagem registra a ocorrência.
 3. **Given** um projeto com zero documentos indexados, **When** o usuário pergunta sobre o conteúdo, **Then** o assistente informa que não há trechos pesquisáveis e a cobertura, sem inventar conteúdo.
 4. **Given** a busca devolve cobertura parcial (`indexed` menor que `eligible`), **When** o assistente responde, **Then** a resposta final deixa claro que só parte do acervo foi pesquisada.
 
@@ -148,6 +166,7 @@ A pessoa que implementa a `desktop-chat` e a `chat-gateway` lê um contrato úni
 - Projeto arquivado (a busca recusa com `project_archived`): a conversa continua legível; novas perguntas que dependam dele são recusadas com explicação, e ele fica fora do escopo "todos os projetos".
 - Documento citado foi reindexado, removido ou ficou ausente depois da resposta: a citação guarda o que foi recuperado na hora e indica que o documento mudou ou sumiu.
 - Histórico longo que excede o contexto do modelo: o histórico enviado é recortado de forma determinística, a mensagem mais antiga que sai nunca é a pergunta corrente, e o usuário é avisado (`context_exceeded` da `llm-providers`).
+- Proposta pendente cujo contexto mudou antes da confirmação (documento removido, projeto arquivado, job ativo): a proposta não expira; ao confirmar, o servidor revalida e, se a revalidação ou a execução falhar, a proposta vai a `falha` com explicação em português, sem executar nada.
 - Modelo local sem suporte a ferramentas (`tools_not_supported`): o assistente fica indisponível para essa escolha, com a razão em português, em vez de responder sem ferramentas.
 - Pergunta vazia, longa demais ou com caractere de controle: recusada antes de qualquer chamada ao provedor.
 - Resultado de ferramenta enorme: é cortado num teto antes de ir ao modelo, com indicação de que foi cortado.
@@ -160,7 +179,7 @@ A pessoa que implementa a `desktop-chat` e a `chat-gateway` lê um contrato úni
 - **FR-002**: O sistema MUST gravar conversas, mensagens, citações, propostas e custos no banco de dados da stack, de modo que sobrevivam à reinicialização da API e do app, sem criar novo banco.
 - **FR-003**: Cada mensagem MUST registrar papel, texto, estado (concluída, interrompida, com erro ou incompleta), provedor e modelo usados, uso de tokens, custo no estado definido pela `llm-providers` e data.
 - **FR-004**: Antes de gerar qualquer resposta, o sistema MUST consultar a disponibilidade do assistente e recusar o pedido, com a razão em português e sem contatar nenhum provedor, quando o assistente estiver indisponível (sem chave, aviso não aceito ou provedor local fora).
-- **FR-005**: O sistema MUST entregar a resposta ao cliente em streaming por SSE, repassando o texto à medida que o provedor o produz, e MUST gravar a mensagem final com o mesmo conteúdo que foi enviado ao cliente.
+- **FR-005**: O sistema MUST entregar a resposta ao cliente em streaming por SSE, repassando o texto à medida que o provedor o produz, e MUST gravar a mensagem final com o mesmo conteúdo que foi enviado ao cliente. O resultado da conferência (FR-016, FR-018) MUST ser entregue num evento final do SSE, como anotações estruturadas, e gravado junto da mensagem, sem alterar o texto já transmitido.
 - **FR-006**: O sistema MUST cancelar a geração quando o cliente desconecta ou pede cancelamento, gravando a mensagem parcial como interrompida e liberando a conexão com o provedor.
 - **FR-007**: O sistema MUST aceitar só uma geração por vez em cada conversa e MUST recusar a pergunta concorrente com erro próprio.
 - **FR-008**: O sistema MUST oferecer ao modelo três ferramentas: buscar trechos no índice, consultar as estatísticas do acervo e ler o trecho vizinho de um trecho já recuperado no mesmo documento.
@@ -171,18 +190,18 @@ A pessoa que implementa a `desktop-chat` e a `chat-gateway` lê um contrato úni
 - **FR-013**: O sistema MUST limitar o número de rodadas de ferramenta por resposta; ao atingir o limite, MUST encerrar o ciclo, avisar o usuário em português e gravar a mensagem como incompleta com o motivo.
 - **FR-014**: O sistema MUST enviar todo trecho recuperado ao modelo delimitado e rotulado como conteúdo não confiável, e MUST NOT conceder a esse conteúdo autoridade para chamar ferramentas ou criar propostas.
 - **FR-015**: O sistema MUST registrar, por conversa, cada trecho recuperado (projeto, documento, trecho, páginas e o texto como foi recuperado), para servir de base à conferência das citações.
-- **FR-016**: O sistema MUST conferir no servidor, antes de gravar a mensagem como final, que toda citação aponta para um trecho recuperado na própria conversa; citação que não confere MUST ser removida ou marcada como não verificada e a mensagem MUST registrar a ocorrência.
+- **FR-016**: O sistema MUST conferir no servidor, antes de gravar a mensagem como final, que toda citação aponta para um trecho recuperado na própria conversa; citação que não confere MUST ser anotada como não verificada (anotação estruturada por citação, entregue no evento final do SSE e gravada com a mensagem; o cliente a aplica na exibição) e a mensagem MUST registrar a ocorrência.
 - **FR-017**: A citação MUST apresentar documento, projeto, páginas (ou "página desconhecida") e o trecho citado, e MUST NOT deduzir número de página que o trecho não traz.
-- **FR-018**: Números sobre o acervo na resposta (contagens de documentos, de trechos, de páginas, de projetos e proporções de indexação) MUST vir da ferramenta de estatísticas; número desse tipo sem origem nos resultados da conversa MUST ser sinalizado como não verificado (Princípio V). [NEEDS CLARIFICATION: como o servidor reconhece "número sobre o acervo" no texto livre da resposta: (A) comparar todo numeral da resposta com os numerais dos resultados da ferramenta e sinalizar o que não casar, aceitando falsos positivos em números alheios ao acervo; (B) exigir que o modelo declare cada número do acervo num campo estruturado e conferir só os declarados; (C) conferir apenas números ao lado de palavras de contagem do acervo]
+- **FR-018**: Números sobre o acervo na resposta (contagens de documentos, de trechos, de páginas, de projetos e proporções de indexação) MUST vir da ferramenta de estatísticas; número desse tipo sem origem nos resultados da conversa MUST ser sinalizado como não verificado (Princípio V). O servidor MUST comparar todo numeral do texto da resposta com os numerais dos resultados das ferramentas da conversa e MUST sinalizar, como anotação com a posição no texto, o que não casar; anos e números de página dentro de uma citação são isentos, e falsos positivos em números alheios ao acervo são aceitos.
 - **FR-019**: Quando a busca não retorna trechos, quando o índice do escopo está vazio ou só parcialmente pronto, ou quando a ferramenta falha, o assistente MUST dizer isso na resposta, com a cobertura informada pela busca, e MUST NOT responder como se o acervo estivesse completo nem responder de memória sobre o conteúdo.
 - **FR-020**: O sistema MUST registrar o custo de cada resposta somando todas as chamadas ao provedor da resposta, e MUST apresentar o total da conversa sem tratar `unknown`, `unavailable` ou `local_zero` como valor calculado, informando quantas mensagens ficaram sem custo calculado.
 - **FR-021**: O sistema MUST permitir ao modelo apenas propor ações, de dois tipos: converter um documento e reprocessar um documento; a proposta MUST ser gravada com tipo, documento, motivo e estado (pendente, confirmada, recusada, falha), sem executar nada.
-- **FR-022**: O sistema MUST rejeitar proposta que aponte para documento inexistente, fora do escopo da conversa ou de projeto arquivado, validando os argumentos da proposta pelo mesmo mecanismo do FR-012.
+- **FR-022**: O sistema MUST rejeitar proposta que aponte para documento inexistente, fora do escopo da conversa ou de projeto arquivado, validando os argumentos da proposta pelo mesmo mecanismo do FR-012. A proposta pendente MUST NOT expirar sozinha; a validação MUST ser repetida na confirmação (FR-024).
 - **FR-023**: O sistema MUST executar uma proposta somente por uma confirmação explícita do usuário em rota própria; texto da conversa, do modelo ou de trecho recuperado MUST NOT confirmar nem executar proposta.
-- **FR-024**: Ao confirmar, o sistema MUST executar a ação pelas mesmas regras do pedido manual de job (inclusive recusa por job ativo e disponibilidade do broker) e MUST gravar o resultado ou o erro na proposta.
+- **FR-024**: Ao confirmar, o sistema MUST executar a ação pelas mesmas regras do pedido manual de job (inclusive recusa por job ativo e disponibilidade do broker) e MUST gravar o resultado ou o erro na proposta. Antes de executar, MUST revalidar documento, escopo e projeto arquivado (FR-022); se a revalidação falhar, a proposta MUST ir a `falha` com explicação em português e nada executa.
 - **FR-025**: O sistema MUST permitir recusar uma proposta pendente, que passa a recusada e nunca executa.
 - **FR-026**: O sistema MUST oferecer um modo só leitura de conversa, usado pela `chat-gateway`, em que as ferramentas de proposta não são oferecidas ao modelo e nenhuma proposta pode ser criada ou confirmada.
-- **FR-027**: O sistema MUST proteger as rotas novas com as mesmas guardas de origem, host e corpo da API atual, e MUST exigir o token do app nas rotas que enviam texto ao provedor ou confirmam ações, como já fazem as rotas do assistente (fonte: `docs/specs/llm-providers/contracts/assistant-http.md`, "Autorização").
+- **FR-027**: O sistema MUST proteger as rotas novas com as mesmas guardas de origem, host e corpo da API atual, e MUST exigir o token do app em todas as rotas novas (criar, listar, ler, apagar, perguntar, cancelar e propostas), como já fazem as rotas do assistente (fonte: `docs/specs/llm-providers/contracts/assistant-http.md`, "Autorização").
 - **FR-028**: O sistema MUST enviar ao provedor remoto só a pergunta, o histórico e os trechos recuperados, nunca o arquivo nem o Markdown completo de um documento (Princípio I, Exceção A), e MUST NOT gravar a chave, enviar telemetria nem registrar em log o texto de perguntas, respostas ou trechos.
 - **FR-029**: A confirmação de uma proposta MUST ser idempotente: repetir a confirmação não cria segunda ação e devolve o resultado da primeira.
 - **FR-030**: O sistema MUST recortar o histórico enviado ao modelo de forma determinística quando exceder o contexto, preservando a pergunta corrente, e MUST avisar o usuário do recorte.
@@ -206,7 +225,7 @@ A pessoa que implementa a `desktop-chat` e a `chat-gateway` lê um contrato úni
 
 ### Measurable Outcomes
 
-- **SC-001**: Em um conjunto de teste com pelo menos 50 respostas em que o provedor simulado inventa citações, 100% das citações que não apontam para trecho recuperado na conversa saem removidas ou marcadas como não verificadas, e nenhuma é apresentada como válida.
+- **SC-001**: Em um conjunto de teste com pelo menos 50 respostas em que o provedor simulado inventa citações, 100% das citações que não apontam para trecho recuperado na conversa saem anotadas como não verificadas, e nenhuma é apresentada como válida.
 - **SC-002**: Em um conjunto de teste com pelo menos 50 respostas com números sobre o acervo fora dos resultados da ferramenta de estatísticas, 100% são sinalizados como não verificados conforme a regra escolhida em FR-018, e nenhum número vindo da ferramenta é sinalizado indevidamente nos casos de teste de números corretos.
 - **SC-003**: Em todos os testes com instruções plantadas em trechos e com texto do modelo afirmando que executou algo, zero ações são executadas sem confirmação do usuário pela rota própria.
 - **SC-004**: Em 100% dos testes com argumentos inválidos ou ferramenta inexistente, a ferramenta não executa, e em 100% dos testes de laço o número de rodadas de ferramenta nunca passa do limite.
