@@ -264,11 +264,11 @@ Ref: spec.md FR-006, FR-007, SC-006; research.md Decisions 2, 15 e 19; quickstar
 
 Ref: plan.md (settings.py, errors.py, deps.py, serialize.py); research.md Decision 13; contracts/chat-http.md, "Códigos de erro novos" e "Representações"; src/artigo2md/api/settings.py (leitura numérica com aviso)
 
-- [ ] 6.1.1 `ARTIGO2MD_CHAT_MAX_TOOL_ROUNDS` (1 a 10) e `ARTIGO2MD_CHAT_MAX_TOOL_RESULT_CHARS` (1 000 a 100 000) em settings.py, com aviso e valor padrão quando inválidos
-- [ ] 6.1.2 `conversation_busy` (409) e `assistant_unavailable` (503) em errors.py, com mensagens em português
-- [ ] 6.1.3 `api/chat/serialize.py`: `Conversation`, `Message`, `Annotations` e `ActionProposal` à mão, com os mesmos nomes `snake_case` do contrato e sem campo não documentado
-- [ ] 6.1.4 `Services.chat` sob demanda em deps.py, com importação tardia de `artigo2md.llm`
-- [ ] 6.1.5 Testes: configuração inválida cai no padrão com aviso, códigos de erro novos, forma serializada de cada representação
+- [x] 6.1.1 `ARTIGO2MD_CHAT_MAX_TOOL_ROUNDS` (1 a 10) e `ARTIGO2MD_CHAT_MAX_TOOL_RESULT_CHARS` (1 000 a 100 000) em settings.py, com aviso e valor padrão quando inválidos
+- [x] 6.1.2 `conversation_busy` (409) e `assistant_unavailable` (503) em errors.py, com mensagens em português
+- [x] 6.1.3 `api/chat/serialize.py`: `Conversation`, `Message`, `Annotations` e `ActionProposal` à mão, com os mesmos nomes `snake_case` do contrato e sem campo não documentado
+- [x] 6.1.4 `Services.chat` sob demanda em deps.py, com importação tardia de `artigo2md.llm`
+- [x] 6.1.5 Testes: configuração inválida cai no padrão com aviso, códigos de erro novos, forma serializada de cada representação
 
 ### 6.2 Rotas de conversas e mensagens (CRUD) `[A]`
 

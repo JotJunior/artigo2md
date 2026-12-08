@@ -75,7 +75,7 @@ def assistant_contract_rows() -> dict[str, int]:
 
 
 def test_error_table_equals_the_contract_table():
-    skipped = errors.ASSISTANT_ERROR_CODES | errors.INDEX_ERROR_CODES
+    skipped = errors.ASSISTANT_ERROR_CODES | errors.INDEX_ERROR_CODES | errors.CHAT_ERROR_CODES
     base = {code: spec.status for code, spec in ERRORS.items() if code not in skipped}
     assert base == contract_rows()
 

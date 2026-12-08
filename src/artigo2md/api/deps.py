@@ -94,6 +94,7 @@ class Services:
         self._lock = asyncio.Lock()
         self._embedding_model: Any | None = None  # modelo vigente já registrado em `embedding_models`
         self._embedding_model_lock = asyncio.Lock()
+        self._chat: Any | None = None
 
     @property
     def search_semaphore(self) -> asyncio.Semaphore:
@@ -127,6 +128,21 @@ class Services:
             return self._store
 
     # -- Assistente --
+
+    @property
+    def chat(self) -> Any:
+        """`ChatEngine` das conversas (chat-engine): criado na primeira necessidade, com importação tardia — o módulo
+        puxa `artigo2md.llm`, que só as rotas do assistente devem carregar."""
+        if self._chat is None:
+            from .chat.cycle import CycleSettings
+            from .chat.engine import ChatEngine
+
+            config, assistant = self.settings.chat, self.settings.assistant
+            self._chat = ChatEngine(self, settings=CycleSettings(
+                max_tool_rounds=config.max_tool_rounds, max_tool_result_chars=config.max_tool_result_chars,
+                max_request_chars=assistant.max_request_chars, max_tokens=assistant.default_max_tokens,
+            ))
+        return self._chat
 
     @property
     def vault(self) -> Any:
@@ -196,6 +212,8 @@ class Services:
         return self.index_broker
 
     async def close(self) -> None:
+        if self._chat is not None:
+            await self._chat.shutdown()  # respostas em geração terminam `interrupted`, com o texto já gravado
         self.live.close_all()  # os fluxos SSE terminam com a API
         if self._vault is not None:
             self._vault.clear()  # a chave só existe na memória deste processo

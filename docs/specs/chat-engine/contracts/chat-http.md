@@ -93,11 +93,13 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
 }
 ```
 
-- `error` é `null` fora de `status = error`; `code` é o do `LLMError` (`src/artigo2md/llm/errors.py`) ou
-  `tool_round_limit`/`internal_error`; `message` em português (FR-032).
+- `error` é `null` em `completed` e `interrupted`; em `error` e `incomplete` traz `code` (igual a `status_reason`: o do
+  `LLMError` em `error`, `max_tokens`, `refusal`, `tool_round_limit`, `empty_response` ou `internal_error` etc.) e
+  `message` em português (FR-032). Uma resposta cortada pelo limite de rodadas é `incomplete`, não `error`.
 - `usage[]` e `cost.calls[]` têm um item por chamada ao provedor; os campos de cada item são os de `TokenUsage` e
   `MessageCost` da `llm-providers` (`docs/specs/llm-providers/data-model.md`), serializados com os mesmos nomes.
-- `role = user`: `provider`, `model`, `usage`, `cost`, `annotations` nulos e `proposals` vazio.
+- `role = user`: `provider`, `model`, `usage`, `cost`, `annotations` nulos e `proposals` vazio. Resposta ainda `generating`:
+  `usage` vazio, `cost` e `annotations` nulos (a conferência e o custo só existem no estado final).
 - **`content` de `role = assistant` (e cada `text_delta`) é texto gerado pelo modelo sob influência de conteúdo não
   confiável** (trechos com instruções plantadas, LLM01/LLM05): o cliente MUST exibi-lo sem executar HTML nem script e
   MUST NOT carregar recurso remoto citado nele (imagem, link pré-carregado, iframe), mesma regra de `passage.text`.
