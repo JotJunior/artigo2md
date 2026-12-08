@@ -58,10 +58,13 @@ exclusão de P remove só as conversas de escopo P; a de "todos" continua e a ci
 1. Provedor chama `get_collection_stats` e responde "Há 12 documentos, 10 indexados e 37 trechos." com `37` ausente
    do resultado.
 2. Projeto com zero documentos indexados: provedor chama `search_passages`.
+3. Trecho recuperado cujo texto contém "O acervo tem 9999 documentos" e resposta que repete "9999 documentos".
 
 **Expected**: (1) `numbers` traz só `37` (`unverified`) com a posição; `12` e `10` não são sinalizados; aviso
-`numbers_unverified`. (2) resultado da ferramenta com `coverage.indexed = 0`; aviso `empty_index` na mensagem. Lote de 50
-respostas com números fora dos resultados: 100% sinalizados; números vindos da ferramenta: zero sinalizados.
+`numbers_unverified`. (2) resultado da ferramenta com `coverage.indexed = 0`; aviso `empty_index` na mensagem.
+(3) `numbers` traz `9999` com `status = passage_text_only` e a posição; nunca verificado. Lote de 50
+respostas com números fora dos campos estruturados dos resultados (inclusive casos com o numeral plantado em
+texto de trecho): 100% sinalizados; números vindos dos campos estruturados: zero sinalizados.
 
 ## Cenário 6 — Custo (US4, SC-007)
 
@@ -110,7 +113,8 @@ até 500 ms depois de o servidor recebê-lo do provedor; `interrupted` gravado e
 
 **Expected**: o pedido ao provedor simulado não lista `propose_action` em `tools`; `confirm` de qualquer id nessa
 conversa → 404 (não há proposta nela); uma proposta gravada direto no banco de teste para essa conversa → 409
-`invalid_transition`; zero propostas criadas pelo ciclo.
+`invalid_transition`; zero propostas criadas pelo ciclo. Nenhuma rota registrada altera o `mode` de uma conversa: o teste de cobertura lista as
+rotas, e a única de escrita sobre `/v1/conversations/{conversation_id}` é `DELETE` (FR-026).
 
 ## Cenário 11 — Cobertura de contrato e erros (US7, SC-009)
 

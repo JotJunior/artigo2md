@@ -68,6 +68,7 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
 - `cost.computed_usd` soma só as mensagens `computed`; os demais estados são contados à parte e nunca somados como zero
   (FR-020, SC-007). `"0"` quando não há mensagem `computed`.
 - `generating`: há geração ativa agora nesta API.
+- `mode`: fixado na criação da conversa e imutável; nenhuma rota o altera (FR-026).
 
 ### `Message`
 
@@ -119,7 +120,7 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
       "document_state": "current | changed | absent | deleted"
     }
   }],
-  "numbers": [{"start": 200, "end": 202, "text": "42", "status": "unverified"}],
+  "numbers": [{"start": 200, "end": 202, "text": "42", "status": "unverified | passage_text_only"}],
   "rejected_citations": 0,
   "unverified_numbers": 0
 }
@@ -132,7 +133,10 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
   apresentar `verified` como "fato confirmado" (ASI09/LLM09).
 - `citations[].passage` é `null` quando `status = unverified` (a `ref` não existe na conversa). `page_start`/`page_end`
   nulos com `page_kind = unknown`: exibir "página desconhecida" (FR-017).
-- `numbers[]` só lista os numerais **não** conferidos (regra da research, Decision 4).
+- `numbers[]` só lista os numerais **não** conferidos (regra da research, Decision 4): `unverified` = o numeral não está
+  na base de verificação nem em texto de trecho; `passage_text_only` = aparece só em texto de trecho recuperado
+  (conteúdo não confiável), que não verifica número sobre o acervo (FR-018). Nenhum dos dois é "conferido"; o cliente MUST
+  NOT apresentá-los como confirmados. `unverified_numbers` conta os dois.
 - `passage.text` é **conteúdo não confiável do documento** (mesma regra de `http-index.md` para `text`): o cliente
   MUST exibi-lo sem executar HTML nem script e sem carregar recurso remoto.
 
@@ -186,7 +190,8 @@ Cria a conversa (FR-001). Corpo (`extra="forbid"`):
 
 - `project_id`: inteiro positivo ou `null`/omitido (= todos os projetos).
 - `title`: opcional, 1 a 200 caracteres após remover espaços das pontas `[PROPOSTA — a validar na implementação]`.
-- `mode`: opcional, `full` (padrão) ou `read_only` (FR-026).
+- `mode`: opcional, `full` (padrão) ou `read_only` (FR-026). O modo é **imutável**: fixado aqui, nenhuma rota o altera
+  (a `chat-gateway` depende de `read_only` persistente; alterá-lo reabriria a confirmação de propostas).
 
 `201`: `Conversation`. Erros: 400 `invalid_request` (formato), 404 `not_found` (projeto), 409 `project_archived`,
 422 `validation_failed` (`title` vazio ou longo, `mode` fora da lista), 503 `database_unavailable`.

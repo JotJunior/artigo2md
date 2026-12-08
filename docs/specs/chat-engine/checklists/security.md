@@ -38,7 +38,7 @@
 
 ## Veracidade como requisito de segurança
 
-- [ ] CHK021 - O requisito de conferência de números é coerente entre FR-018, US3 e a regra de comparação? FR-018 e US3 falam em números "da ferramenta de estatísticas", mas a regra aceita qualquer numeral presente em qualquer resultado de ferramenta (inclusive texto de trechos). [Conflict, Spec §FR-018, §US3 cenário 2; research.md, Decision 4 passo 4] {auto}
+- [x] CHK021 - O requisito de conferência de números é coerente entre FR-018, US3 e a regra de comparação? FR-018 e US3 falam em números "da ferramenta de estatísticas", mas a regra aceita qualquer numeral presente em qualquer resultado de ferramenta (inclusive texto de trechos). [Conflict, Spec §FR-018, §US3 cenário 2; research.md, Decision 4 passo 4] {auto} — resolvido pela decisão `dec-034` (tarefa 1.1): base de verificação só com numeral estruturado do servidor e status `passage_text_only`; alterados spec.md (FR-018, US3, SC-002, Clarifications), research.md (Decision 4), data-model.md (`chat_tool_calls.result`), contracts/chat-tools.md (regra 3 e resultado de `get_collection_stats`), contracts/chat-http.md (`Annotations.numbers[]`) e quickstart.md (cenário 5)
 - [x] CHK022 - A regra de isenção (anos de 4 dígitos entre 1000 e 2999, números dentro de `[ref:N]`) e a aceitação de falsos positivos estão explícitas? [Clareza, Spec §FR-018, §Clarifications Q1; research.md, Decision 4] {auto}
 - [x] CHK023 - O requisito de "nunca deduzir número de página" tem representação no contrato (`page_kind = unknown`)? [Completude, Spec §FR-017; contracts/chat-http.md, `Annotations`] {auto}
 

@@ -13,7 +13,7 @@
 - [x] CHK005 - O valor padrão do título quando omitido está definido? [Completude, data-model.md, tabela `chat_conversations`, "padrão 'Nova conversa'"] {auto}
 - [x] CHK006 - O formato do corpo de erro e a lista de campos `snake_case` seguem as convenções herdadas de `http-api.md`? [Consistência, Spec §FR-036; contracts/chat-http.md, parágrafo "Convenções herdadas"] {auto}
 - [x] CHK007 - Paginação e ordenação de `GET /v1/conversations` e de `.../messages` estão definidas com faixas numéricas? [Clareza, contracts/chat-http.md, `limit` 1..500, `offset` >= 0, ordem por `updated_at`/`id`] {auto}
-- [ ] CHK008 - O modo da conversa (`full`/`read_only`) é imutável depois da criação? A spec e o contrato não dizem isso expressamente (só não existe rota de alteração). [Ambiguity, Spec §FR-026; contracts/chat-http.md, `POST /v1/conversations`] {auto}
+- [x] CHK008 - O modo da conversa (`full`/`read_only`) é imutável depois da criação? A spec e o contrato não dizem isso expressamente (só não existe rota de alteração). [Ambiguity, Spec §FR-026; contracts/chat-http.md, `POST /v1/conversations`] {auto} — resolvido pela decisão `dec-036` (tarefa 1.3): `mode` imutável; alterados spec.md (FR-026, US7 cenário 3), data-model.md (`chat_conversations.mode`), contracts/chat-http.md (`POST /v1/conversations`, `Conversation`) e quickstart.md (cenário 10)
 
 ## Streaming (SSE)
 
@@ -25,12 +25,12 @@
 
 ## Ferramentas e ciclo
 
-- [ ] CHK014 - O número e o conjunto de ferramentas oferecidas ao modelo são consistentes entre spec, plan e contrato? FR-008 diz "três ferramentas" e o contrato e o plan definem quatro (`propose_action` além das três). [Conflict, Spec §FR-008 vs §FR-021; contracts/chat-tools.md, tabela "Ferramentas"; plan.md, "4 ferramentas"] {auto}
+- [x] CHK014 - O número e o conjunto de ferramentas oferecidas ao modelo são consistentes entre spec, plan e contrato? FR-008 diz "três ferramentas" e o contrato e o plan definem quatro (`propose_action` além das três). [Conflict, Spec §FR-008 vs §FR-021; contracts/chat-tools.md, tabela "Ferramentas"; plan.md, "4 ferramentas"] {auto} — resolvido pela decisão `dec-035` (tarefa 1.2): FR-008 = três ferramentas de leitura sempre oferecidas; `propose_action` é a quarta, só em `full` (FR-021, FR-026); spec.md alterada (FR-008, US7 cenário 2), plan.md e contratos já consistentes
 - [x] CHK015 - Cada ferramenta tem campos, tipos, faixas e regra de escopo definidos, e o resultado de erro tem lista fechada de códigos? [Completude, Spec §FR-008 a §FR-012; contracts/chat-tools.md] {auto}
 - [x] CHK016 - Os tetos do ciclo (rodadas, chamadas por rodada, caracteres por resultado, propostas por resposta, projetos por busca) estão quantificados e com fonte de configuração? [Mensurabilidade, Spec §FR-013, §FR-031; research.md, Decision 13] {auto}
 - [x] CHK017 - O mapeamento de cada `finish_reason` para estado e motivo da mensagem é uma tabela completa? [Completude, Spec §FR-003; research.md, Decision 16] {auto}
 - [x] CHK018 - O tratamento de falha da busca (`search_unavailable`, `search_busy`, `project_archived`) como resultado de erro da ferramenta, e não exceção, está especificado? [Cobertura, Spec §Edge Cases; contracts/chat-tools.md, `search_passages`] {auto}
-- [ ] CHK019 - A diferença de semântica entre `convert` e `reprocess` está definida na spec? Só o data-model a define (e marcada `[PROPOSTA]`), e o campo `engine` da proposta não aparece em FR-021. [Ambiguity, Spec §FR-021; data-model.md, "Validação ao propor"; contracts/chat-http.md, `ActionProposal.engine`] {auto}
+- [x] CHK019 - A diferença de semântica entre `convert` e `reprocess` está definida na spec? Só o data-model a define (e marcada `[PROPOSTA]`), e o campo `engine` da proposta não aparece em FR-021. [Ambiguity, Spec §FR-021; data-model.md, "Validação ao propor"; contracts/chat-http.md, `ActionProposal.engine`] {auto} — resolvido pela decisão `dec-037` (tarefa 1.4): `convert` exige documento sem resultado, `reprocess` com resultado, `engine` de `REQUESTED_ENGINES` repassado ao job; alterados spec.md (FR-021, US5 cenários 7 e 8) e data-model.md ("Validação ao propor", sem `[PROPOSTA]`)
 
 ## Propostas e idempotência
 

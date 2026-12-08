@@ -64,24 +64,37 @@ interno); citar por nome do documento e página (não conferível sem interpreta
 
 ## Decision 4: Conferência de números (FR-018) — algoritmo
 
-**Decision** (regra da Clarification de 2026-12-08, opção A):
+**Decision** (regra da Clarification de 2026-12-08, opção A, com a base refinada pela decisão `dec-034`, tarefa 1.1, security CHK021; ver o refinamento em Clarifications da spec):
 
 1. **Numerais da resposta**: sequências que casam `\d+(?:[.,]\d+)*%?` no texto final, fora de marcadores `[ref:N]`.
 2. **Isenções**: o número dentro de um marcador `[ref:N]`; ano = inteiro de exatamente 4 dígitos entre 1000 e 2999 sem
    separador e sem `%` `[PROPOSTA — a validar na implementação]`.
 3. **Normalização**: cada numeral gera o conjunto das leituras possíveis em `Decimal` (`1.234` → {1234, 1.234};
    `12,5` → {12.5}; `1.234,5` → {1234.5}; `40%` → {40}). Nenhuma leitura é escolhida por heurística de idioma.
-4. **Base**: numerais de todos os resultados de ferramenta já gravados na conversa (`ToolInvocation.result`): números
-   JSON e numerais dentro dos textos dos trechos, normalizados do mesmo modo.
-5. **Sinalização**: numeral sem nenhuma leitura presente na base vira anotação `unverified` com a posição no texto
-   (offsets em code points, mesma unidade de `src/artigo2md/pagemap.py`). Falsos positivos em números alheios ao
-   acervo são aceitos (Clarification).
+4. **Base de verificação** (duas listas, separadas pela ferramenta de origem em `ToolInvocation.name`, que só leva
+   resultados com `outcome = ok`):
+   - *estruturada* (única que verifica): os valores numéricos JSON de `get_collection_stats` (`index.counts`,
+     `searchable_chunks`, `conversion`) e os contadores `indexed`/`eligible` de `coverage` em `search_passages`,
+     normalizados do mesmo modo. Os demais campos numéricos de resultados (`ref`, `page_start`, `page_end`,
+     `project_id`, `document_id`, `ordinal`) não entram: são identificadores e posições, não contagens do acervo;
+   - *texto de trecho* (nunca verifica): numerais dentro de `passages[].text` (e do `passage.text` de
+     `get_neighbor_passage`), normalizados do mesmo modo. Esta lista só serve para escolher a anotação do passo 5.
+5. **Sinalização**: numeral sem nenhuma leitura na base estruturada vira anotação com a posição no texto (offsets em
+   code points, mesma unidade de `src/artigo2md/pagemap.py`): `passage_text_only` se alguma leitura está na lista de
+   texto de trecho, `unverified` se não está em nenhuma. As duas contam em `unverified_numbers`. Falsos positivos em
+   números alheios ao acervo são aceitos (Clarification).
 
 **Rationale**: determinístico, testável (SC-002) e sem inferir o "tipo" do número. A ambiguidade `1.234` é tratada
-aceitando qualquer leitura presente, o que só reduz falsos positivos.
+aceitando qualquer leitura presente na base estruturada, o que só reduz falsos positivos. A base é só o numeral que o
+servidor produz porque o Princípio V e o roadmap (item 13) exigem que número sobre o acervo venha da ferramenta de
+estatísticas: um trecho recuperado com "O acervo tem 9999 documentos" é conteúdo não confiável (FR-014) e não pode
+"verificar" a resposta que o repete. O status `passage_text_only` dá ao cliente a distinção (o numeral aparece num
+trecho, mas não é contagem do acervo) sem contar como verificado.
 
 **Alternatives considered**: reconhecer só números perto de palavras como "documentos" (heurística frágil, rejeitada na
-Clarification).
+Clarification); base com qualquer numeral de qualquer resultado, inclusive texto de trecho (regra anterior, rejeitada
+por contradizer o Princípio V); base estruturada sem anotação distinta para numeral de trecho (alternativa "a" da
+`dec-034`, aceitável mas com menos informação para o cliente).
 
 ## Decision 5: SSE na própria resposta do `POST` da pergunta
 

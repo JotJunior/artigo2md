@@ -15,7 +15,7 @@ de `0001_initial.sql` e `0005_document_index.sql`.
 | `id` | bigint identity PK | |
 | `project_id` | bigint NULL, FK `projects(id)` ON DELETE CASCADE | `NULL` = escopo "todos os projetos"; não nulo = escopo de um projeto (FR-001, FR-034) |
 | `title` | text NOT NULL | 1 a 200 caracteres após `btrim` `[PROPOSTA — a validar na implementação]`; padrão "Nova conversa" quando omitido |
-| `mode` | text NOT NULL | `full` \| `read_only` (FR-026); CHECK |
+| `mode` | text NOT NULL | `full` \| `read_only` (FR-026); CHECK; fixado na criação, nenhuma rota nem operação do store o altera |
 | `created_at` | timestamptz NOT NULL DEFAULT now() | |
 | `updated_at` | timestamptz NOT NULL DEFAULT now() | atualizado a cada mensagem gravada (ordem da lista) |
 
@@ -120,7 +120,7 @@ indica `deleted`; apagar a conversa os remove (US2, cenário 4).
 | `name` | text NOT NULL | nome pedido pelo modelo (mesmo se inválido) |
 | `arguments` | jsonb NOT NULL | argumentos como recebidos (objeto, garantido pela camada de LLM) |
 | `outcome` | text NOT NULL | `ok` \| `invalid_arguments` \| `unknown_tool` \| `not_allowed` \| `failed` \| `skipped_limit` |
-| `result` | jsonb NULL | resultado enviado ao modelo (já cortado no teto) — base da conferência de números |
+| `result` | jsonb NULL | resultado enviado ao modelo (já cortado no teto) — base da conferência de números; a conferência separa, pela ferramenta de origem (`name`, com `outcome = ok`), o numeral estruturado (`get_collection_stats`, `coverage` de `search_passages`), que verifica, do texto de trechos (`passages[].text`), que nunca verifica (FR-018) |
 | `truncated` | boolean NOT NULL DEFAULT false | o resultado foi cortado (FR-031) |
 | `created_at` | timestamptz NOT NULL DEFAULT now() | |
 
@@ -154,7 +154,8 @@ CHECKs: `kind`, `status`, `engine` nas listas; `status = 'confirmed'` ⇒ `job_i
 - documento existe e pertence ao escopo (o projeto da conversa ou, em "todos", um projeto ativo);
 - projeto do documento ativo;
 - `convert` exige documento sem resultado de conversão (`DocumentStatus.last_result` nulo); `reprocess` exige documento
-  com resultado `[PROPOSTA — a validar na implementação]`;
+  com resultado (FR-021; a rota manual cria o mesmo job nos dois casos, a diferença é rótulo e validação ao propor);
+- `engine` é um de `models.REQUESTED_ENGINES` (`auto` por padrão) e é repassado ao job na confirmação (FR-021);
 - até 3 propostas por resposta (research, Decision 13).
 
 Falha → resultado de erro da ferramenta ao modelo, nenhuma proposta gravada (US5, cenário 5).
@@ -190,7 +191,7 @@ conforme o docstring dele):
 | `list_messages(conversation_id, limit, offset)` | com citações, avisos e custo |
 | `record_passages(conversation_id, message_id, chunk_ids)` | lê `chunks`/`documents`/`projects` e grava retratos, devolvendo as `ref` (reaproveita a existente) |
 | `get_passage_by_ref(conversation_id, ref)` / `get_neighbor_chunk(run_id, ordinal, direction)` | ferramenta de vizinho |
-| `record_tool_call(...)` / `list_tool_results(conversation_id)` | base da conferência de números |
+| `record_tool_call(...)` / `list_tool_results(conversation_id)` | base da conferência de números (devolve também `name` e `outcome`, para separar numeral estruturado de texto de trecho) |
 | `record_citations(message_id, citations)` | |
 | `create_proposal(...)` / `confirm_proposal(...)` / `decline_proposal(...)` / `list_proposals(conversation_id)` | máquina de estados acima |
 | `conversation_cost_totals(conversation_id)` | soma `computed` e conta os demais estados |

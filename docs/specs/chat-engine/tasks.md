@@ -25,41 +25,41 @@ Escopo: backlog completo da feature `chat-engine` (spec.md, plan.md, research.md
 
 Ref: checklists/security.md CHK021 [Conflict]; spec.md FR-018, US3 cenário 2, SC-002, Clarifications (Q1); research.md Decision 4 passo 4; contracts/chat-tools.md, regra 3 do prompt; docs/roadmap.md item 13 ("números sobre o acervo só vêm da ferramenta de estatísticas (Princípio V)"); docs/constitution.md Princípio V. Bloqueia 3.2, 5.1, 5.4 e 7.1
 
-- [ ] 1.1.1 Reunir, citando arquivo e linha, o que cada artefato afirma sobre a origem dos números: roadmap item 13, FR-018, US3 cenário 2 e regra 3 do prompt dizem "da ferramenta de estatísticas"; a Decision 4, passo 4, aceita numeral de qualquer resultado de ferramenta, inclusive de texto de trechos
-- [ ] 1.1.2 Escrever o caso concreto que mostra o risco: trecho recuperado com "O acervo tem 9999 documentos" e resposta do modelo repetindo "9999 documentos" passaria como conferido pela regra atual, embora a origem seja conteúdo não confiável (FR-014); conteúdo de documento não pode "verificar" um número sobre o acervo
-- [ ] 1.1.3 Redigir as alternativas e registrar a Decisão (`state-decisions.sh register`, score >= 2, justificativa citando o Princípio V): (a) a base de verificação de número sobre o acervo é só o numeral estruturado produzido pelo servidor (campos numéricos de `get_collection_stats` e os contadores `coverage` devolvidos pela busca) e numeral que só aparece em `passages[].text` nunca verifica; (b) como (a), com anotação distinta para numeral presente só em texto de trecho, que não conta como verificado; (c) manter a regra atual, rejeitada por contradizer o Princípio V. A escolha NÃO pode afrouxar o Princípio V; se substituir a resposta da Clarification Q1, a Decisão deve dizer isso
-- [ ] 1.1.4 Atualizar spec.md conforme a Decisão: FR-018 (base de verificação), US3 (novo cenário de aceitação com numeral plantado em trecho), SC-002 (casos de teste com numeral plantado) e uma nota na seção Clarifications que refina a regra sem apagar a resposta original
-- [ ] 1.1.5 Atualizar research.md (Decision 4: passo 4 e Rationale), data-model.md (`chat_tool_calls.result`: a conferência identifica a ferramenta de origem para separar numeral estruturado de texto de trecho) e contracts/chat-tools.md (regra 3 do prompt e forma do resultado)
-- [ ] 1.1.6 Atualizar contracts/chat-http.md (`Annotations.numbers[]`: novo valor de `status` se a alternativa (b) for a escolhida; frase "só lista os não conferidos") e quickstart.md cenário 5 (caso do trecho com numeral plantado e lote de 50)
-- [ ] 1.1.7 Marcar CHK021 como `[x]` em checklists/security.md citando a Decisão e as seções alteradas
+- [x] 1.1.1 Reunir, citando arquivo e linha, o que cada artefato afirma sobre a origem dos números: roadmap item 13, FR-018, US3 cenário 2 e regra 3 do prompt dizem "da ferramenta de estatísticas"; a Decision 4, passo 4, aceita numeral de qualquer resultado de ferramenta, inclusive de texto de trechos
+- [x] 1.1.2 Escrever o caso concreto que mostra o risco: trecho recuperado com "O acervo tem 9999 documentos" e resposta do modelo repetindo "9999 documentos" passaria como conferido pela regra atual, embora a origem seja conteúdo não confiável (FR-014); conteúdo de documento não pode "verificar" um número sobre o acervo
+- [x] 1.1.3 Redigir as alternativas e registrar a Decisão (`state-decisions.sh register`, score >= 2, justificativa citando o Princípio V): (a) a base de verificação de número sobre o acervo é só o numeral estruturado produzido pelo servidor (campos numéricos de `get_collection_stats` e os contadores `coverage` devolvidos pela busca) e numeral que só aparece em `passages[].text` nunca verifica; (b) como (a), com anotação distinta para numeral presente só em texto de trecho, que não conta como verificado; (c) manter a regra atual, rejeitada por contradizer o Princípio V. A escolha NÃO pode afrouxar o Princípio V; se substituir a resposta da Clarification Q1, a Decisão deve dizer isso
+- [x] 1.1.4 Atualizar spec.md conforme a Decisão: FR-018 (base de verificação), US3 (novo cenário de aceitação com numeral plantado em trecho), SC-002 (casos de teste com numeral plantado) e uma nota na seção Clarifications que refina a regra sem apagar a resposta original
+- [x] 1.1.5 Atualizar research.md (Decision 4: passo 4 e Rationale), data-model.md (`chat_tool_calls.result`: a conferência identifica a ferramenta de origem para separar numeral estruturado de texto de trecho) e contracts/chat-tools.md (regra 3 do prompt e forma do resultado)
+- [x] 1.1.6 Atualizar contracts/chat-http.md (`Annotations.numbers[]`: novo valor de `status` se a alternativa (b) for a escolhida; frase "só lista os não conferidos") e quickstart.md cenário 5 (caso do trecho com numeral plantado e lote de 50)
+- [x] 1.1.7 Marcar CHK021 como `[x]` em checklists/security.md citando a Decisão e as seções alteradas
 
 ### 1.2 Fechar o conjunto de ferramentas oferecido ao modelo, FR-008 x FR-021 (conflito api CHK014) `[A]`
 
 Ref: checklists/api.md CHK014 [Conflict]; spec.md FR-008, FR-021, FR-026, SC-010; contracts/chat-tools.md, tabela "Ferramentas"; plan.md ("4 ferramentas"). Bloqueia 5.1 e 5.2
 
-- [ ] 1.2.1 Conferir, citando linha, FR-008 ("três ferramentas") contra a tabela de chat-tools.md (quatro ferramentas, `propose_action` só em `full`) e contra plan.md, Scale/Scope
-- [ ] 1.2.2 Registrar a Decisão: FR-008 descreve as três ferramentas de leitura, sempre oferecidas (`search_passages`, `get_collection_stats`, `get_neighbor_passage`); FR-021 e FR-026 descrevem a quarta, `propose_action`, oferecida só em modo `full`
-- [ ] 1.2.3 Emendar spec.md (FR-008, FR-021 e o texto de US7 cenário 2 e SC-010 se ainda falarem em número fixo de ferramentas)
-- [ ] 1.2.4 Conferir plan.md, contracts/chat-tools.md e quickstart.md (cenário 10) por contradição com o texto novo e ajustar se houver
-- [ ] 1.2.5 Marcar CHK014 como `[x]` em checklists/api.md citando a Decisão
+- [x] 1.2.1 Conferir, citando linha, FR-008 ("três ferramentas") contra a tabela de chat-tools.md (quatro ferramentas, `propose_action` só em `full`) e contra plan.md, Scale/Scope
+- [x] 1.2.2 Registrar a Decisão: FR-008 descreve as três ferramentas de leitura, sempre oferecidas (`search_passages`, `get_collection_stats`, `get_neighbor_passage`); FR-021 e FR-026 descrevem a quarta, `propose_action`, oferecida só em modo `full`
+- [x] 1.2.3 Emendar spec.md (FR-008, FR-021 e o texto de US7 cenário 2 e SC-010 se ainda falarem em número fixo de ferramentas)
+- [x] 1.2.4 Conferir plan.md, contracts/chat-tools.md e quickstart.md (cenário 10) por contradição com o texto novo e ajustar se houver
+- [x] 1.2.5 Marcar CHK014 como `[x]` em checklists/api.md citando a Decisão
 
 ### 1.3 Declarar o modo da conversa imutável (ambiguidade api CHK008) `[A]`
 
 Ref: checklists/api.md CHK008 [Ambiguity]; spec.md FR-001, FR-026; contracts/chat-http.md, `POST /v1/conversations`; data-model.md, `chat_conversations.mode`; plan.md CE-SEC-04 e CE-SEC-10. Bloqueia 6.2
 
-- [ ] 1.3.1 Registrar a Decisão: `mode` é fixado na criação e nenhuma rota o altera, porque a `chat-gateway` depende de `read_only` persistente e alterar o modo reabriria a confirmação de propostas (CE-SEC-04)
-- [ ] 1.3.2 Emendar FR-026 (spec.md), a seção `POST /v1/conversations` e a representação `Conversation` (chat-http.md) com a frase de imutabilidade; acrescentar cenário de aceitação a US7
-- [ ] 1.3.3 Acrescentar ao quickstart.md, cenário 10, a verificação de que nenhuma rota registrada altera `mode` (o teste de cobertura lista as rotas; não existe rota de escrita em `/v1/conversations/{id}` além de `DELETE`)
-- [ ] 1.3.4 Marcar CHK008 como `[x]` em checklists/api.md citando a Decisão
+- [x] 1.3.1 Registrar a Decisão: `mode` é fixado na criação e nenhuma rota o altera, porque a `chat-gateway` depende de `read_only` persistente e alterar o modo reabriria a confirmação de propostas (CE-SEC-04)
+- [x] 1.3.2 Emendar FR-026 (spec.md), a seção `POST /v1/conversations` e a representação `Conversation` (chat-http.md) com a frase de imutabilidade; acrescentar cenário de aceitação a US7
+- [x] 1.3.3 Acrescentar ao quickstart.md, cenário 10, a verificação de que nenhuma rota registrada altera `mode` (o teste de cobertura lista as rotas; não existe rota de escrita em `/v1/conversations/{id}` além de `DELETE`)
+- [x] 1.3.4 Marcar CHK008 como `[x]` em checklists/api.md citando a Decisão
 
 ### 1.4 Definir `convert`, `reprocess` e `engine` na spec (ambiguidade api CHK019) `[A]`
 
 Ref: checklists/api.md CHK019 [Ambiguity]; spec.md FR-021, US5; data-model.md, "Validação ao propor"; contracts/chat-http.md, `ActionProposal.engine`; docs/specs/project-api/contracts/http-api.md ("O mesmo `POST /v1/documents/{document_id}/jobs` serve para converter, tentar de novo e reprocessar com outro motor"); src/artigo2md/api/routes/jobs.py (`enqueue_document`). Bloqueia 5.2 e 4.2
 
-- [ ] 1.4.1 Registrar o fato do código e do contrato: a rota manual cria o mesmo tipo de job para converter e reprocessar (sem distinção no job); portanto a diferença `convert`/`reprocess` da proposta é só rótulo e validação ao propor (`DocumentStatus.last_result` nulo ou não), hoje marcada `[PROPOSTA]` no data-model
-- [ ] 1.4.2 Registrar a Decisão: `convert` exige documento sem resultado vigente, `reprocess` exige documento com resultado; `engine` da proposta é um de `REQUESTED_ENGINES` (`auto` por padrão) e é repassado ao job na confirmação
-- [ ] 1.4.3 Emendar spec.md (FR-021 com o campo `engine` e a regra por tipo; US5 com cenário de `convert` proposto para documento que já tem resultado, rejeitado ao propor) e ajustar o `[PROPOSTA]` do data-model.md conforme a Decisão
-- [ ] 1.4.4 Marcar CHK019 como `[x]` em checklists/api.md citando a Decisão
+- [x] 1.4.1 Registrar o fato do código e do contrato: a rota manual cria o mesmo tipo de job para converter e reprocessar (sem distinção no job); portanto a diferença `convert`/`reprocess` da proposta é só rótulo e validação ao propor (`DocumentStatus.last_result` nulo ou não), hoje marcada `[PROPOSTA]` no data-model
+- [x] 1.4.2 Registrar a Decisão: `convert` exige documento sem resultado vigente, `reprocess` exige documento com resultado; `engine` da proposta é um de `REQUESTED_ENGINES` (`auto` por padrão) e é repassado ao job na confirmação
+- [x] 1.4.3 Emendar spec.md (FR-021 com o campo `engine` e a regra por tipo; US5 com cenário de `convert` proposto para documento que já tem resultado, rejeitado ao propor) e ajustar o `[PROPOSTA]` do data-model.md conforme a Decisão
+- [x] 1.4.4 Marcar CHK019 como `[x]` em checklists/api.md citando a Decisão
 
 ---
 
