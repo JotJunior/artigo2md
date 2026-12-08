@@ -7,21 +7,24 @@
 //! Os códigos da API (`conversation_busy`, `project_archived`, `invalid_transition`, `not_found`,
 //! `validation_failed`, `database_unavailable`, `assistant_unavailable`...) chegam como `apiError` com o status,
 //! o `code` e a `message` em português da própria API, sem alteração (FR-044); falhas de transporte viram
-//! `apiUnavailable` (mecanismo herdado). A leitura do corpo SSE do envio é da tarefa 2.3/2.4.
+//! `apiUnavailable` (mecanismo herdado). O corpo SSE do envio é aberto por `open_message_stream` e lido por `sse::read_frames`.
 
 use std::fmt;
+use std::time::{Duration, Instant};
 
-use reqwest::Method;
+use reqwest::header::{ACCEPT, CONTENT_TYPE};
+use reqwest::{Method, Response};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::assistant::classify_assistant_error;
-use super::{check_id, ApiClient};
+use super::{check_id, unavailable, ApiClient};
 use crate::chat::types::{
     ActionProposal, CancelResult, Conversation, ConversationList, MessageList,
 };
-use crate::error::{AppResult, ErrorCode};
+use crate::error::{AppError, AppResult, ErrorCode};
+use crate::limits::MAX_BATCH_BODY_BYTES;
 use crate::stack::secret::Secret;
 
 /// Caminhos exatos de `chat-http.md` e `http-api.md`, montados só a partir de ids e números inteiros.
@@ -226,6 +229,43 @@ impl ApiClient {
     ) -> AppResult<ActionProposal> {
         let path = route::proposal_decline(check_id(conversation_id)?, check_id(proposal_id)?);
         self.chat_json(Method::POST, &path, None, token).await
+    }
+
+    /// `POST /v1/conversations/{id}/messages` (variante `POST` do cliente de streaming, tarefa 2.3): devolve a resposta
+    /// `text/event-stream` sem ler o corpo. Sem timeout total herdado de `API_REQUEST_TIMEOUT_MS`: só o
+    /// `read_timeout` entre pedaços e o prazo absoluto `deadline_at` da geração (timeout total da requisição, para
+    /// que `sse::read_frames` distinga prazo de silêncio). Recusas em JSON antes de abrir (400, 404, 409, 422, 503)
+    /// chegam como `apiError` com a mensagem em português da API. Mesmo cliente do GET: sem proxy, sem
+    /// redirecionamento, sem `Origin`; o token só vai no cabeçalho `Authorization`.
+    pub async fn open_message_stream(
+        &self,
+        token: &Secret,
+        conversation_id: u64,
+        content: &str,
+        read_timeout: Duration,
+        deadline_at: Instant,
+    ) -> AppResult<Response> {
+        let path = route::messages(check_id(conversation_id)?);
+        let bytes = serde_json::to_vec(&json!({ "content": content }))
+            .map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))?;
+        if bytes.len() as u64 > MAX_BATCH_BODY_BYTES {
+            return Err(AppError::new(
+                ErrorCode::TooLarge,
+                "corpo do pedido acima do limite da API",
+            ));
+        }
+        let client = self.stream_client(read_timeout)?;
+        let response = client
+            .post(format!("{}{path}", self.base))
+            .bearer_auth(token.expose())
+            .header(CONTENT_TYPE, "application/json")
+            .header(ACCEPT, "text/event-stream")
+            .timeout(deadline_at.saturating_duration_since(Instant::now()))
+            .body(bytes)
+            .send()
+            .await
+            .map_err(unavailable)?;
+        self.accept_stream(response, classify_assistant_error).await
     }
 
     /// `GET /v1/documents/{document_id}`: o `path` fica no núcleo (`DocumentLocation` não é `Serialize`).
@@ -465,5 +505,248 @@ mod tests {
         let err = run(server.client().get_conversation(&token(), 0)).unwrap_err();
         assert_eq!(err.code, ErrorCode::NotFound);
         assert!(server.requests().is_empty());
+    }
+}
+
+/// Fluxo `POST .../messages` (tarefa 2.3): cliente de streaming com `POST`, leitor genérico e limites, contra o
+/// servidor SSE falso. Os prazos usam valores curtos (relógio real, milissegundos) em vez do relógio virtual.
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+    use crate::sse::{read_frames, RawFrame, SseEnd};
+    use crate::test_http::{error_json, run};
+    use crate::test_sse::{self, Reply, SseServer, Step};
+
+    const TOKEN: &str = "tok-ficticio-do-app-0123456789abcdef0123456789abcdef";
+    const CAP: usize = 64 * 1024;
+
+    fn token() -> Secret {
+        Secret::new(TOKEN)
+    }
+
+    fn delta(text: &str) -> Vec<u8> {
+        test_sse::frame("text_delta", &json!({"message_id": 9, "text": text}))
+    }
+
+    /// Abre o fluxo e lê até o fim; devolve os quadros recebidos e o motivo do fim.
+    fn drive(
+        server: &SseServer,
+        read_timeout: Duration,
+        deadline: Duration,
+        cap: usize,
+    ) -> (Vec<RawFrame>, SseEnd) {
+        let client = ApiClient::new(server.port).unwrap();
+        run(async {
+            let deadline_at = Instant::now() + deadline;
+            let response = client
+                .open_message_stream(
+                    &token(),
+                    4,
+                    "Quais artigos citam X?",
+                    read_timeout,
+                    deadline_at,
+                )
+                .await
+                .unwrap();
+            let mut frames = Vec::new();
+            let end = read_frames(response, cap, deadline_at, |batch| {
+                frames.extend(batch);
+                true
+            })
+            .await;
+            (frames, end)
+        })
+    }
+
+    #[test]
+    fn post_sends_path_body_bearer_and_no_origin_and_reads_frames_in_order() {
+        let started = test_sse::frame(
+            "message_started",
+            &json!({"conversation_id": 4, "user_message_id": 8, "message_id": 9, "provider": "anthropic",
+                    "model": "claude-haiku"}),
+        );
+        let mut mixed = test_sse::keep_alive();
+        mixed.extend(test_sse::frame("evento_futuro", &json!({"x": 1})));
+        mixed.extend(delta("Olá"));
+        let server = SseServer::streaming(vec![
+            Step::Raw(started),
+            Step::Raw(mixed),
+            Step::Raw(b"event: text_delta\ndata: {\"message_id\":9,".to_vec()),
+            Step::Pause(Duration::from_millis(30)),
+            Step::Raw(b"\"text\":\" mundo\"}\n\n".to_vec()),
+            Step::Close,
+        ]);
+        let (frames, end) = drive(
+            &server,
+            Duration::from_secs(5),
+            Duration::from_secs(30),
+            CAP,
+        );
+        assert_eq!(end, SseEnd::Closed);
+        let names: Vec<&str> = frames.iter().map(|f| f.event.as_deref().unwrap()).collect();
+        // O comentário `: keep-alive` não vira quadro; o evento desconhecido passa cru e quem mapeia o ignora (2.4).
+        assert_eq!(
+            names,
+            [
+                "message_started",
+                "evento_futuro",
+                "text_delta",
+                "text_delta"
+            ]
+        );
+        assert!(frames[3].data.as_deref().unwrap().contains(" mundo"));
+        let reqs = server.requests();
+        assert_eq!(reqs.len(), 1);
+        assert_eq!(
+            (reqs[0].method.as_str(), reqs[0].target.as_str()),
+            ("POST", "/v1/conversations/4/messages")
+        );
+        assert_eq!(reqs[0].json(), json!({"content": "Quais artigos citam X?"}));
+        let bearer = format!("Bearer {TOKEN}");
+        assert_eq!(reqs[0].header("authorization"), Some(bearer.as_str()));
+        assert_eq!(reqs[0].header("content-type"), Some("application/json"));
+        assert!(reqs[0].header("origin").is_none());
+    }
+
+    #[test]
+    fn refusals_before_the_stream_arrive_as_api_error_with_the_api_message() {
+        let server = SseServer::start(|i, _| {
+            if i == 0 {
+                Reply::Json(error_json(
+                    409,
+                    "conversation_busy",
+                    "Esta conversa já está gerando uma resposta.",
+                ))
+            } else {
+                Reply::Json(error_json(
+                    409,
+                    "project_archived",
+                    "O projeto desta conversa está arquivado.",
+                ))
+            }
+        });
+        let client = ApiClient::new(server.port).unwrap();
+        for (code, status) in [("conversation_busy", 409), ("project_archived", 409)] {
+            let err = run(client.open_message_stream(
+                &token(),
+                4,
+                "oi",
+                Duration::from_secs(5),
+                Instant::now() + Duration::from_secs(30),
+            ))
+            .unwrap_err();
+            let api = err.api().unwrap();
+            assert_eq!((api.status, api.code.as_str()), (status, code));
+            assert!(!api.message.is_empty());
+        }
+    }
+
+    #[test]
+    fn id_zero_and_oversized_body_are_refused_without_connecting() {
+        let server = SseServer::streaming(vec![Step::Close]);
+        let client = ApiClient::new(server.port).unwrap();
+        let soon = Instant::now() + Duration::from_secs(30);
+        let zero = run(client.open_message_stream(&token(), 0, "oi", Duration::from_secs(5), soon))
+            .unwrap_err();
+        assert_eq!(zero.code, ErrorCode::NotFound);
+        let huge = "x".repeat(MAX_BATCH_BODY_BYTES as usize + 1);
+        let big = run(client.open_message_stream(&token(), 4, &huge, Duration::from_secs(5), soon))
+            .unwrap_err();
+        assert_eq!(big.code, ErrorCode::TooLarge);
+        assert!(server.requests().is_empty());
+    }
+
+    #[test]
+    fn silence_ends_by_read_timeout() {
+        let server = SseServer::streaming(vec![
+            Step::Raw(delta("a")),
+            Step::Raw(test_sse::keep_alive()),
+            Step::Hold,
+        ]);
+        let began = Instant::now();
+        let (frames, end) = drive(
+            &server,
+            Duration::from_millis(300),
+            Duration::from_secs(60),
+            CAP,
+        );
+        assert_eq!(end, SseEnd::ReadTimeout);
+        assert_eq!(frames.len(), 1);
+        assert!(
+            began.elapsed() < Duration::from_secs(10),
+            "sem prazo total de 60 s"
+        );
+    }
+
+    #[test]
+    fn a_stream_of_only_keep_alives_ends_by_the_absolute_deadline() {
+        let mut steps = vec![Step::Raw(delta("a"))];
+        for _ in 0..200 {
+            steps.push(Step::Raw(test_sse::keep_alive()));
+            steps.push(Step::Pause(Duration::from_millis(25)));
+        }
+        let server = SseServer::streaming(steps);
+        let began = Instant::now();
+        let (frames, end) = drive(
+            &server,
+            Duration::from_secs(5),
+            Duration::from_millis(400),
+            CAP,
+        );
+        assert_eq!(end, SseEnd::DeadlineExceeded);
+        assert_eq!(frames.len(), 1);
+        assert!(began.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn a_frame_without_end_over_the_cap_ends_the_stream() {
+        let mut endless = b"event: message_final\ndata: ".to_vec();
+        endless.extend(std::iter::repeat_n(b'x', 3 * 1024));
+        let server = SseServer::streaming(vec![
+            Step::Raw(delta("a")),
+            Step::Raw(endless.clone()),
+            Step::Raw(endless),
+            Step::Hold,
+        ]);
+        let (frames, end) = drive(
+            &server,
+            Duration::from_secs(5),
+            Duration::from_secs(30),
+            4 * 1024,
+        );
+        assert_eq!(end, SseEnd::FrameTooLarge);
+        assert_eq!(
+            frames.len(),
+            1,
+            "só o quadro anterior ao estouro foi entregue"
+        );
+    }
+
+    #[test]
+    fn a_dropped_connection_is_not_a_normal_close() {
+        let server = SseServer::streaming(vec![Step::Raw(delta("a")), Step::Abort]);
+        let (frames, end) = drive(
+            &server,
+            Duration::from_secs(5),
+            Duration::from_secs(30),
+            CAP,
+        );
+        assert_eq!(end, SseEnd::ConnectionLost);
+        assert_eq!(frames.len(), 1);
+    }
+
+    #[test]
+    fn the_consumer_can_stop_the_read() {
+        let server = SseServer::streaming(vec![Step::Raw(delta("a")), Step::Hold]);
+        let client = ApiClient::new(server.port).unwrap();
+        let end = run(async {
+            let deadline_at = Instant::now() + Duration::from_secs(30);
+            let response = client
+                .open_message_stream(&token(), 4, "oi", Duration::from_secs(5), deadline_at)
+                .await
+                .unwrap();
+            read_frames(response, CAP, deadline_at, |_| false).await
+        });
+        assert_eq!(end, SseEnd::Stopped);
     }
 }

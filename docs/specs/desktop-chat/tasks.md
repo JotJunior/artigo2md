@@ -119,11 +119,11 @@ Ref: contracts/tauri-commands.md tabela de comandos; `desktop/src-tauri/src/api_
 
 Ref: research Decision 2 e Decision 12 F5; checklists/api.md CHK013, CHK014; `desktop/src-tauri/src/live_stream.rs`, `test_sse.rs`
 
-- [ ] 2.3.1 Extrair de `live_stream.rs` a divisão genérica de quadros SSE sem mudar o comportamento do fluxo de processamento existente
-- [ ] 2.3.2 Adicionar o teto de quadro e de buffer, o `read_timeout` e o prazo absoluto fixados em 1.6; estouro termina em `transport_lost`
-- [ ] 2.3.3 Implementar a variante `POST` do cliente de streaming sem timeout total, ignorando comentários `: keep-alive` e eventos desconhecidos
-- [ ] 2.3.4 Escrever testes de regressão do `live_stream` (mesmos casos de antes) e novos: quadro sem fim, buffer estourado, silêncio, evento desconhecido
-- [ ] 2.3.5 Gate D
+- [x] 2.3.1 Extrair de `live_stream.rs` a divisão genérica de quadros SSE sem mudar o comportamento do fluxo de processamento existente — `sse.rs` (`FrameSplitter`, `RawFrame`, `FrameTooLarge`); `FrameParser` virou o mapeamento para `LiveEvent` sobre o divisor, com a API pública e os testes inalterados
+- [x] 2.3.2 Adicionar o teto de quadro e de buffer, o `read_timeout` e o prazo absoluto fixados em 1.6; estouro termina em `transport_lost` — constantes `CHAT_SSE_MAX_FRAME_BYTES`, `CHAT_SSE_READ_TIMEOUT`, `CHAT_GENERATION_DEADLINE` em `limits.rs`; o teto de buffer coincidia com o do quadro e foi removido na Decision 18 (nada a reconciliar em dois valores); `sse::read_frames` devolve `SseEnd` (`FrameTooLarge`/`ReadTimeout`/`DeadlineExceeded`/`ConnectionLost`), que a 2.4 mapeia para `transport_lost`
+- [x] 2.3.3 Implementar a variante `POST` do cliente de streaming sem timeout total, ignorando comentários `: keep-alive` e eventos desconhecidos — `ApiClient::open_message_stream` (`api_client/chat.rs`; só `read_timeout` e o prazo absoluto da geração como timeout da requisição); comentários somem no divisor e o evento desconhecido chega como `RawFrame` com o nome, a ser descartado pelo mapeador de `ChatEvent` na 2.4
+- [x] 2.3.4 Escrever testes de regressão do `live_stream` (mesmos casos de antes) e novos: quadro sem fim, buffer estourado, silêncio, evento desconhecido
+- [x] 2.3.5 Gate D
 
 ### 2.4 Estado de gerações e comandos de conversa e envio `[A]`
 
