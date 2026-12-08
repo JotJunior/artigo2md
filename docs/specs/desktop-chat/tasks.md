@@ -314,11 +314,11 @@ Ref: plan "Ordem de entrega" 5; spec FR-017 a FR-022, FR-037 a FR-040
 
 Ref: spec US3.1, US3.2, US3.5, FR-017, FR-018, FR-040; decisão 1.1.4
 
-- [ ] 6.1.1 Implementar `ProviderBar.svelte` com provedor e modelo em uso e seleção entre Claude Haiku e Ollama via `assistant_provider_set`
-- [ ] 6.1.2 Oferecer o Ollama só quando `ollama_diagnose` indicar instalado; senão indisponível com explicação e atalho ao guia, sem baixar nada
-- [ ] 6.1.3 Mostrar `provider` e `model` de cada resposta e o atalho às telas de modelo local e porta do Ollama
-- [ ] 6.1.4 Escrever testes (Ollama não instalado, pronto, troca durante outra geração)
-- [ ] 6.1.5 Gate D
+- [x] 6.1.1 Implementar `ProviderBar.svelte` com provedor e modelo em uso e seleção entre Claude Haiku e Ollama via `assistant_provider_set`
+- [x] 6.1.2 Oferecer o Ollama só quando `ollama_diagnose` indicar instalado; senão indisponível com explicação e atalho ao guia, sem baixar nada
+- [x] 6.1.3 Mostrar `provider` e `model` de cada resposta e o atalho às telas de modelo local e porta do Ollama
+- [x] 6.1.4 Escrever testes (Ollama não instalado, pronto, troca durante outra geração)
+- [x] 6.1.5 Gate D
 
 ### 6.2 Custo da conversa e de cada resposta `[A]`
 

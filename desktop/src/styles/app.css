@@ -542,3 +542,11 @@ code { font-family: var(--font-mono); font-size: 12px; }
 .citation-card-meta dd { margin: 0; }
 .citation-card-warning { display: flex; align-items: center; gap: 4px; margin: 4px 0; padding: 2px 6px; color: var(--notice-warning-fg); background: var(--notice-warning-bg); border-radius: 4px; }
 .citation-card-passage { margin: 6px 0; padding: 4px 8px; border-left: 2px solid var(--border); max-height: 14rem; overflow-y: auto; }
+
+/* Barra do provedor (FR-017, FR-018): provedor, modelo, aviso de geração em curso e atalho às Configurações. */
+.provider-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: 0.8125rem; }
+.provider-select { display: inline-flex; align-items: center; gap: 6px; }
+.provider-model, .provider-loading { color: var(--fg-muted); }
+.provider-note, .provider-hint { color: var(--notice-warning-fg); background: var(--notice-warning-bg); padding: 2px 8px; border-radius: 6px; }
+.provider-error { color: var(--notice-error-fg); }
+.message-provider { font-weight: 400; }

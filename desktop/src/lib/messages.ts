@@ -566,6 +566,23 @@ export const messages = {
   chatNumberUncheckedUnverified: "não está nos dados consultados nem nos trechos recuperados",
   chatNumberUncheckedPassageOnly: "aparece só em texto de trecho recuperado, que não confere números",
   chatNumbersUnplacedTitle: "Números da resposta sem posição no texto",
+  // Barra do provedor (FR-017, FR-018, FR-040; decisão 1.1.4).
+  chatProviderBarLabel: "Provedor do assistente",
+  chatProviderSelectLabel: "Provedor",
+  chatProviderAnthropic: "Claude Haiku (Anthropic)",
+  chatProviderOllama: "Ollama (local)",
+  chatProviderOllamaUnavailable: "indisponível",
+  chatProviderModel: "Modelo",
+  chatProviderOllamaNotInstalled:
+    "O Ollama não está instalado neste Mac. Veja o guia nas Configurações; o app não baixa nada sozinho.",
+  chatProviderOllamaNotChecked: "Não foi possível verificar se o Ollama está instalado. Veja as Configurações.",
+  chatProviderOllamaNotReady: "O Ollama está instalado, mas ainda não está pronto para responder. Veja as Configurações.",
+  chatProviderNextQuestion: "A nova escolha vale a partir da próxima pergunta.",
+  chatProviderSetFailed: "Não foi possível trocar o provedor.",
+  chatProviderLoadFailed: "Não foi possível ler o provedor do assistente.",
+  chatProviderOpenSettings: "Abrir Configurações",
+  chatProviderLocalSettings: "Modelo local e porta do Ollama",
+  chatProviderLoading: "Lendo o provedor…",
 } as const;
 
 /** Texto de `apiUnavailable`: cita a porta em uso quando conhecida (project-api-usage.md). */

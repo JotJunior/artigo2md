@@ -8,12 +8,14 @@
   import { messages } from "../lib/messages";
   import { TEXT_LIMITS } from "../lib/plain-text";
   import { projectsState } from "../lib/projects.svelte";
+  import type { ProviderStore } from "../lib/provider.svelte";
   import ChatAnnouncer from "./ChatAnnouncer.svelte";
   import Composer from "./Composer.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import ConversationList from "./ConversationList.svelte";
   import MessageList from "./MessageList.svelte";
   import PlainText from "./PlainText.svelte";
+  import ProviderBar from "./ProviderBar.svelte";
 
   interface Props {
     store?: ChatStore;
@@ -21,9 +23,12 @@
     /** A aba está à vista: lê (de novo) as conversas e os projetos ao entrar. */
     active?: boolean;
     onOpenProjects?: () => void;
+    onOpenSettings?: () => void;
+    /** Provedor global (padrão: o store do app); os testes passam um com cliente falso. */
+    providerStore?: ProviderStore;
   }
 
-  let { store = defaultChat, list = defaultList, active = true, onOpenProjects = () => undefined }: Props = $props();
+  let { store = defaultChat, list = defaultList, active = true, onOpenProjects = () => undefined, onOpenSettings, providerStore }: Props = $props();
 
   let selected = $derived(store.selected);
   let conversation = $derived(selected?.conversation ?? null);
@@ -65,6 +70,7 @@
     <ConversationList store={list} chat={store} {onOpenProjects} />
   </aside>
   <div class="assistant-conversation" role="region" aria-label={messages.chatMessagesLabel}>
+    <ProviderBar store={providerStore} inProgress={selected?.live?.provider ?? null} {onOpenSettings} />
     {#if list.notice}
       <div class="notice" role="status">
         <span>{list.notice}</span>

@@ -8,6 +8,7 @@
   import { groupCitations, layoutAnnotations } from "../lib/citations";
   import { chatToolRoundText, messages } from "../lib/messages";
   import { TEXT_LIMITS } from "../lib/plain-text";
+  import { providerName } from "../lib/provider.svelte";
   import CitationCard from "./CitationCard.svelte";
   import Icon from "./Icon.svelte";
   import PlainText from "./PlainText.svelte";
@@ -76,7 +77,14 @@
   </article>
 {:else if message !== undefined && info !== null}
   <article class="message message-assistant" data-status={info.status} aria-label={messages.chatRoleAssistant}>
-    <header class="message-role">{messages.chatRoleAssistant}</header>
+    <header class="message-role">
+      {messages.chatRoleAssistant}
+      {#if message.provider}
+        <span class="message-provider">
+          · {providerName(message.provider)}{#if message.model}&nbsp;· <PlainText value={message.model} limit={TEXT_LIMITS.label} />{/if}
+        </span>
+      {/if}
+    </header>
     <div class="message-state" data-status={info.status}>
       <Icon name={info.icon} small />
       <span>{info.label}</span>
