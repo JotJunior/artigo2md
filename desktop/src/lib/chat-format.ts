@@ -2,6 +2,7 @@
 // título digitado. Funções puras, sem estado nem rede.
 
 import { DEFAULT_CHAT_TITLE, MAX_TITLE_CHARS, type Conversation } from "./chat";
+import type { IconName } from "./icons";
 import { messages } from "./messages";
 
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
@@ -47,4 +48,29 @@ export function checkTitle(raw: string): TitleCheck {
   if (trimmed === "") return { ok: true, title: null };
   if (codePointLength(trimmed) > MAX_TITLE_CHARS) return { ok: false, detail: messages.chatTitleInvalid };
   return { ok: true, title: trimmed };
+}
+
+/** Estado visual de uma mensagem do assistente por `status` (FR-015): ícone de forma própria e texto, nunca só cor. */
+export interface StatusInfo {
+  status: string;
+  icon: IconName;
+  label: string;
+}
+
+export function messageStatusInfo(status: string): StatusInfo {
+  switch (status) {
+    case "generating":
+      return { status, icon: "pulse", label: messages.chatMessageGenerating };
+    case "completed":
+      return { status, icon: "statusOk", label: messages.chatMessageCompleted };
+    case "interrupted":
+      return { status, icon: "statusIdle", label: messages.chatMessageInterrupted };
+    case "error":
+      return { status, icon: "statusFailed", label: messages.chatMessageError };
+    case "incomplete":
+      return { status, icon: "warning", label: messages.chatMessageIncomplete };
+    default:
+      // Estado que o app não conhece: nunca é tratado como concluído (FR-014: ignora o que não conhece).
+      return { status: "unknown", icon: "statusPending", label: messages.chatMessageUnknownStatus };
+  }
 }

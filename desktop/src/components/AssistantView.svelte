@@ -7,8 +7,12 @@
   import { conversationDisplayTitle } from "../lib/chat-format";
   import { messages } from "../lib/messages";
   import { TEXT_LIMITS } from "../lib/plain-text";
+  import { projectsState } from "../lib/projects.svelte";
+  import ChatAnnouncer from "./ChatAnnouncer.svelte";
+  import Composer from "./Composer.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import ConversationList from "./ConversationList.svelte";
+  import MessageList from "./MessageList.svelte";
   import PlainText from "./PlainText.svelte";
 
   interface Props {
@@ -35,6 +39,14 @@
     }
     wasActive = active;
   });
+
+  /** "Abrir o projeto" (aviso `empty_index`): abre o projeto da conversa na tela Projetos. */
+  function openConversationProject(): void {
+    const id = conversation?.project_id ?? null;
+    const target = id === null ? undefined : list.projects.find((candidate) => candidate.id === id);
+    if (target !== undefined) projectsState.open(target);
+    onOpenProjects();
+  }
 
   async function confirmDelete(): Promise<void> {
     const target = conversation;
@@ -81,13 +93,17 @@
           <button type="button" class="button button-small" onclick={() => (deleteError = null)}>{messages.dismiss}</button>
         </div>
       {/if}
-      {#if selected?.readOnly}
-        <div class="notice" role="status">{messages.chatReadOnlyArchived}</div>
+      {#if selected}
+        {#key selected.id}
+          <MessageList {store} view={selected} {active} onOpenProject={openConversationProject} />
+          <Composer {store} view={selected} />
+        {/key}
       {/if}
     {:else}
       <p class="assistant-empty">{messages.chatNoSelection}</p>
     {/if}
   </div>
+  <ChatAnnouncer view={selected} />
 </section>
 
 {#if confirming}

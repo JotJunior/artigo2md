@@ -567,6 +567,11 @@ export function chatCostSummary(cost: {
   return parts.length === 0 ? messages.chatCostNone : parts.join(" · ");
 }
 
+/** Quantas mensagens ainda estão acima da janela mostrada (botão "Carregar anteriores"). */
+export function chatEarlierCount(count: number): string {
+  return `${count} ${count === 1 ? "mensagem anterior" : "mensagens anteriores"}`;
+}
+
 /** Indicação de progresso do `tool_round` (FR-011): só o número da rodada, nunca argumentos nem resultados. */
 export function chatToolRoundText(round: number): string {
   return `Consultando o acervo, rodada ${round}`;

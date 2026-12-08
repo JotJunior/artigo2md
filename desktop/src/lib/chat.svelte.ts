@@ -226,6 +226,7 @@ export class ChatStore {
       view.loadError = null;
       view.needsRefresh = false;
       this.dropAnsweredPending(view);
+      this.settleAfterLoss(view);
       return true;
     } catch (raw) {
       if (view.loadSerial !== serial || this.views.get(id) !== view) return false;
@@ -258,6 +259,22 @@ export class ChatStore {
   showEarlier(id: number): void {
     const view = this.views.get(id);
     if (view !== undefined) view.visibleCount += CHAT_PAGE_SIZE;
+  }
+
+  /**
+   * Depois de `transport_lost`, a releitura que traz a resposta gravada (a do `live`, já fora de `generating`) troca o
+   * texto parcial pela mensagem da API e encerra o estado de conexão perdida (decisão 1.3.4), inclusive quando a pessoa
+   * aciona "Tentar atualizar".
+   */
+  private settleAfterLoss(view: ConversationView): void {
+    if (view.live === null || !(view.connectionLost || view.phase === "error" || view.phase === "finishing")) return;
+    const stored = view.messages.find((m) => m.id === view.live!.message_id);
+    if (stored === undefined || stored.status === "generating") return;
+    view.live = null;
+    view.phase = "idle";
+    view.connectionLost = false;
+    view.needsRefresh = false;
+    view.stopping = false;
   }
 
   private dropAnsweredPending(view: ConversationView): void {

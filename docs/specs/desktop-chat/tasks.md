@@ -208,12 +208,12 @@ Ref: spec US1.1, US6, FR-004 a FR-008; decisões 1.1 e 1.2; checklists/ux.md CHK
 
 Ref: spec US1.2 a US1.7, FR-009 a FR-016, FR-045; decisões 1.1.1, 1.5.3
 
-- [ ] 3.6.1 Implementar `Composer.svelte` (validação FR-009 antes de chamar a API, rascunho preservado, desabilitado durante geração, foco conforme 1.5.3)
-- [ ] 3.6.2 Implementar `MessageView.svelte` (texto simples, estados distintos por `status`, `error.message`, `notices[]`, indicação "Consultando o acervo, rodada N", rolagem conforme 1.1.1)
-- [ ] 3.6.3 Implementar "Parar" (`chat_stop`) e a explicação de 409 `conversation_busy` e do teto local de gerações
-- [ ] 3.6.4 Implementar a região `aria-live="polite"` só no início, no fim e a cada rodada, nunca a cada `text_delta`
-- [ ] 3.6.5 Escrever testes de US1 e FR-013 a FR-016 com SSE falso, incluindo 422 (decisão 1.3.2) e `transport_lost`
-- [ ] 3.6.6 Gate D
+- [x] 3.6.1 Implementar `Composer.svelte` (validação FR-009 antes de chamar a API, rascunho preservado, desabilitado durante geração, foco conforme 1.5.3) — `Composer.svelte` + `lib/chat-compose.ts` (`checkQuestion`: 1 a 4000 code points após `trim`, sem NUL, controles C0/C1 nem substituto isolado; `\t`, `\n` e `\r` aceitos como no servidor); rascunho no store; envio e campo desabilitados em projeto arquivado e durante a geração; Enter envia, Shift+Enter quebra linha; foco volta ao campo após erro, "Parar" e fim da geração sem roubar o de outro controle
+- [x] 3.6.2 Implementar `MessageView.svelte` (texto simples, estados distintos por `status`, `error.message`, `notices[]`, indicação "Consultando o acervo, rodada N", rolagem conforme 1.1.1) — `MessageView.svelte` (pergunta, pendente, resposta ao vivo e gravada; um ícone e um texto por `status` via `messageStatusInfo`; `error.message` e `notices[]` por `PlainText`; atalho "Abrir o projeto" no aviso `empty_index`; "Consultando o acervo, rodada N") e `MessageList.svelte` (últimas 100, "Carregar anteriores", acompanhamento do fim e "Ir para o fim", aviso de conexão interrompida); `ChatStore.refresh` agora encerra o estado de conexão perdida quando traz a resposta gravada
+- [x] 3.6.3 Implementar "Parar" (`chat_stop`) e a explicação de 409 `conversation_busy` e do teto local de gerações — "Parar" no `Composer` (`chat_stop`; "Parando…"); 409 `conversation_busy` e teto local de gerações explicados pela `message` da API ou do catálogo, com o rascunho mantido
+- [x] 3.6.4 Implementar a região `aria-live="polite"` só no início, no fim e a cada rodada, nunca a cada `text_delta` — `ChatAnnouncer.svelte`: região única `role="status"` `aria-live="polite"` `aria-atomic`, só início, cada rodada, fim (concluída, interrompida ou com erro) e erro de envio, com os avisos do servidor uma vez por mensagem; nunca a cada `text_delta`
+- [x] 3.6.5 Escrever testes de US1 e FR-013 a FR-016 com SSE falso, incluindo 422 (decisão 1.3.2) e `transport_lost` — `tests/chat-messages.test.ts` (21 casos; US1, FR-009 a FR-016, 422, `transport_lost`, anúncios, rolagem, mensagens antigas e as medições SC-001 e SC-002 com o `MessageView` real)
+- [x] 3.6.6 Gate D — `cargo test --locked` 695 ok, `npm test` 721 ok, `uv run pytest` ok via `gate-verify.sh run` (gate=pass, onda-010)
 
 ---
 
