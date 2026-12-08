@@ -16,6 +16,7 @@ use crate::assistant::delivery::{self, DeliveryLog, KeyState};
 use crate::assistant::guide::{self, GuideStep};
 use crate::assistant::keychain::{key_status, remove_key, save_key, KeyStore};
 use crate::assistant::ollama::{self, LocalModel, OllamaDiagnosis, OllamaState};
+use crate::async_lock::AsyncLock;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::stack::config::{
     api_port_and_token, ollama_port, ollama_port_editable, save_ollama_port, StackContext,
@@ -155,6 +156,11 @@ pub async fn settings_get(api: &ApiClient, token: Option<&Secret>) -> AppResult<
     })
 }
 
+/// Serializa o "ler e regravar" de `PUT /v1/assistant/settings` (regrava `provider`, `remote_model` e `local_model` de
+/// uma vez): `assistant_local_model_set` e `assistant_provider_set` passam por ela para não sobrescrever o campo um do
+/// outro (research Decision 12 H4).
+pub static SETTINGS_WRITE: AsyncLock = AsyncLock::new();
+
 /// `{ local_model }` de `assistant_local_model_set`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LocalModelChoice {
@@ -182,6 +188,7 @@ pub async fn local_model_set(
         ));
     }
     let token = token.ok_or_else(assistant_not_configured_error)?;
+    let _writing = SETTINGS_WRITE.lock().await;
     let current = api.get_assistant_settings(token).await?;
     let saved = api
         .put_assistant_settings(

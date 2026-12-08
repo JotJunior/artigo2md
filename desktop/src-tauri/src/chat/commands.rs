@@ -16,7 +16,9 @@ use super::state::ChatState;
 use super::types::{CancelResult, Conversation, MessageList};
 use crate::api_client::assistant::assistant_not_configured_error;
 use crate::api_client::ApiClient;
-use crate::error::{AppError, AppResult};
+use crate::api_types::{Availability, NoticeInfo};
+use crate::assistant::commands::SETTINGS_WRITE;
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::stack::config::{api_port_and_token, StackContext};
 use crate::stack::secret::Secret;
 use crate::state::AppState;
@@ -79,6 +81,47 @@ pub async fn conversation_drop_with(
 ) -> AppResult<Dropped> {
     client.drop_conversation(token, conversation_id).await?;
     Ok(Dropped { dropped: true })
+}
+
+/// `{ provider, remote_model, local_model }` de `assistant_provider_set`: o estado gravado pela API.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProviderChoice {
+    pub provider: String,
+    pub remote_model: String,
+    pub local_model: Option<String>,
+}
+
+/// Provedores aceitos por `PUT /v1/assistant/settings` (`assistant-http.md`).
+const PROVIDERS: [&str; 2] = ["anthropic", "ollama"];
+
+/// Lê as configurações atuais e grava só `provider`, preservando `remote_model` e `local_model`. O ler-e-regravar passa
+/// pela mesma trava de `assistant_local_model_set` (`SETTINGS_WRITE`), para um não sobrescrever o outro.
+pub async fn provider_set_with(
+    client: &ApiClient,
+    token: &Secret,
+    provider: &str,
+) -> AppResult<ProviderChoice> {
+    if !PROVIDERS.contains(&provider) {
+        return Err(AppError::new(
+            ErrorCode::InvalidParams,
+            "provedor fora da lista da API",
+        ));
+    }
+    let _writing = SETTINGS_WRITE.lock().await;
+    let current = client.get_assistant_settings(token).await?;
+    let saved = client
+        .put_assistant_settings(
+            token,
+            provider,
+            &current.remote_model,
+            current.local_model.as_deref(),
+        )
+        .await?;
+    Ok(ProviderChoice {
+        provider: saved.provider,
+        remote_model: saved.remote_model,
+        local_model: saved.local_model,
+    })
 }
 
 // ---- Comandos Tauri ----
@@ -206,6 +249,63 @@ pub async fn chat_stop(
     state.logged(result)
 }
 
+#[tauri::command]
+pub async fn assistant_availability_get(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+) -> Result<Availability, AppError> {
+    let result = async {
+        let (client, token) = access(&stack)?;
+        client.get_assistant_availability(&token).await
+    }
+    .await;
+    state.logged(result)
+}
+
+#[tauri::command]
+pub async fn assistant_notice_get(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+) -> Result<NoticeInfo, AppError> {
+    let result = async {
+        let (client, token) = access(&stack)?;
+        client.get_assistant_notice(&token).await
+    }
+    .await;
+    state.logged(result)
+}
+
+/// Envia a `version` exibida: se a API já mudou o texto, ela recusa (409 `invalid_transition`) e o aceite não vale.
+#[tauri::command]
+pub async fn assistant_notice_accept(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+    version: i64,
+) -> Result<NoticeInfo, AppError> {
+    let result = async {
+        let (client, token) = access(&stack)?;
+        client
+            .put_assistant_notice_acceptance(&token, version)
+            .await
+    }
+    .await;
+    state.logged(result)
+}
+
+#[tauri::command]
+pub async fn assistant_provider_set(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+    provider: String,
+) -> Result<ProviderChoice, AppError> {
+    let result = async {
+        let (client, token) = access(&stack)?;
+        provider_set_with(&client, &token, &provider).await
+    }
+    .await;
+    state.logged(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,5 +412,130 @@ mod tests {
             normalize_title(Some(" Revisão ".into())).as_deref(),
             Some(" Revisão ")
         );
+    }
+
+    // ---- Provedor, aviso e serialização do ler-e-regravar (tarefa 2.5) ----
+
+    mod settings_tests {
+        use super::*;
+        use crate::assistant::commands::local_model_set;
+        use crate::assistant::ollama::{LocalModel, StreamingSupport, ToolSupport};
+        use crate::test_http::{ok_json, run, Canned, Captured, TestServer};
+        use serde_json::{json, Value};
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+
+        const TOKEN: &str = "tok-ficticio-do-app-0123456789abcdef0123456789abcdef";
+
+        fn token() -> Secret {
+            Secret::new(TOKEN)
+        }
+
+        /// API falsa com as configurações em memória; o `GET` demora para alargar a janela da corrida.
+        fn settings_server(initial: Value) -> (TestServer, Arc<Mutex<Value>>) {
+            let state = Arc::new(Mutex::new(initial));
+            let shared = Arc::clone(&state);
+            let server = TestServer::start(move |req: &Captured| {
+                match (req.method.as_str(), req.target.as_str()) {
+                    ("GET", "/v1/assistant/settings") => {
+                        let snapshot = shared.lock().unwrap().clone();
+                        std::thread::sleep(Duration::from_millis(80));
+                        ok_json(200, snapshot)
+                    }
+                    ("PUT", "/v1/assistant/settings") => {
+                        let body = req.json();
+                        *shared.lock().unwrap() = body.clone();
+                        ok_json(200, body)
+                    }
+                    ("PUT", "/v1/assistant/notice-acceptance") => ok_json(
+                        200,
+                        json!({"version": req.json()["version"], "leaves_machine": ["a"], "stays_local": ["b"],
+                               "accepted": true, "accepted_at": "2026-12-08T10:00:00+00:00"}),
+                    ),
+                    _ => Canned {
+                        status: 500,
+                        headers: vec![],
+                        body: b"{}".to_vec(),
+                    },
+                }
+            });
+            (server, state)
+        }
+
+        fn settings(provider: &str, remote: &str, local: Option<&str>) -> Value {
+            json!({"provider": provider, "remote_model": remote, "local_model": local})
+        }
+
+        #[test]
+        fn provider_set_changes_only_the_provider_and_keeps_both_models() {
+            let (server, state) =
+                settings_server(settings("anthropic", "claude-haiku-x", Some("llama3.2:3b")));
+            let client = server.client();
+            let saved = run(provider_set_with(&client, &token(), "ollama")).unwrap();
+            assert_eq!(
+                saved,
+                ProviderChoice {
+                    provider: "ollama".into(),
+                    remote_model: "claude-haiku-x".into(),
+                    local_model: Some("llama3.2:3b".into()),
+                }
+            );
+            assert_eq!(
+                *state.lock().unwrap(),
+                settings("ollama", "claude-haiku-x", Some("llama3.2:3b"))
+            );
+            // `local_model` nulo continua nulo.
+            *state.lock().unwrap() = settings("ollama", "claude-haiku-x", None);
+            let saved = run(provider_set_with(&client, &token(), "anthropic")).unwrap();
+            assert_eq!(saved.local_model, None);
+        }
+
+        #[test]
+        fn provider_outside_the_list_is_refused_without_calling_the_api() {
+            let (server, _) = settings_server(settings("anthropic", "m", None));
+            for bad in ["", "openai", "Anthropic", "ollama "] {
+                let err = run(provider_set_with(&server.client(), &token(), bad)).unwrap_err();
+                assert_eq!(err.code, ErrorCode::InvalidParams, "{bad:?}");
+            }
+            assert!(server.requests().is_empty());
+        }
+
+        #[test]
+        fn provider_and_local_model_writes_in_flight_do_not_overwrite_each_other() {
+            let (server, state) = settings_server(settings("anthropic", "claude-haiku-x", None));
+            let client = server.client();
+            let known = vec![LocalModel {
+                name: "llama3.2:3b".into(),
+                tools: ToolSupport::Unknown,
+                streaming: StreamingSupport::Supported,
+            }];
+            let (c1, c2) = (client.clone(), client.clone());
+            let provider = tauri::async_runtime::spawn(async move {
+                provider_set_with(&c1, &token(), "ollama").await
+            });
+            let local = tauri::async_runtime::spawn(async move {
+                local_model_set(&c2, Some(&token()), "llama3.2:3b", &known).await
+            });
+            run(provider).unwrap().unwrap();
+            run(local).unwrap().unwrap();
+            assert_eq!(
+                *state.lock().unwrap(),
+                settings("ollama", "claude-haiku-x", Some("llama3.2:3b")),
+                "os dois campos sobrevivem, qualquer que seja a ordem"
+            );
+        }
+
+        #[test]
+        fn notice_acceptance_sends_the_displayed_version() {
+            let (server, _) = settings_server(settings("anthropic", "m", None));
+            let notice = run(server.client().put_assistant_notice_acceptance(&token(), 3)).unwrap();
+            assert!(notice.accepted);
+            let reqs = server.requests();
+            assert_eq!(reqs[0].json(), json!({"version": 3}));
+            assert_eq!(
+                reqs[0].header("authorization"),
+                Some(format!("Bearer {TOKEN}").as_str())
+            );
+        }
     }
 }

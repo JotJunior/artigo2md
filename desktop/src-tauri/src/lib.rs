@@ -5,6 +5,7 @@ pub mod add_commands;
 pub mod api_client;
 pub mod api_types;
 pub mod assistant;
+pub mod async_lock;
 pub mod cancel;
 pub mod chat;
 pub mod commands;
@@ -258,6 +259,10 @@ pub fn run() {
             chat::commands::conversation_drop,
             chat::commands::chat_send,
             chat::commands::chat_stop,
+            chat::commands::assistant_availability_get,
+            chat::commands::assistant_notice_get,
+            chat::commands::assistant_notice_accept,
+            chat::commands::assistant_provider_set,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo");

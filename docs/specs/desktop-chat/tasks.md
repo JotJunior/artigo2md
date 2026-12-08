@@ -140,11 +140,11 @@ Ref: contracts/tauri-commands.md "Comportamento de `chat_send`"; spec FR-002, FR
 
 Ref: checklists/ux.md CHK021; research Decision 6, 9, 12 H4; assistant-http.md
 
-- [ ] 2.5.1 Expor no núcleo a constante `DEFAULT_CHAT_TITLE` e escrever o teste que a compara com o valor lido de `src/artigo2md/store/models.py` (falha se divergir)
-- [ ] 2.5.2 Implementar `assistant_availability_get`, `assistant_notice_get` e `assistant_notice_accept` (envia a `version` exibida)
-- [ ] 2.5.3 Implementar `assistant_provider_set` preservando `remote_model` e `local_model`, com `Mutex` em volta do ler-e-regravar, também usado por `assistant_local_model_set`
-- [ ] 2.5.4 Escrever testes de concorrência do `Mutex` e de preservação dos modelos
-- [ ] 2.5.5 Gate D
+- [x] 2.5.1 Expor no núcleo a constante `DEFAULT_CHAT_TITLE` e escrever o teste que a compara com o valor lido de `src/artigo2md/store/models.py` (falha se divergir) — `DEFAULT_CHAT_TITLE` em `chat/types.rs` e teste `default_chat_title_matches_the_python_constant` (lê `src/artigo2md/store/models.py`)
+- [x] 2.5.2 Implementar `assistant_availability_get`, `assistant_notice_get` e `assistant_notice_accept` (envia a `version` exibida) — `chat/commands.rs`; o aceite envia a `version` recebida (a API recusa versão diferente da atual, 409 `invalid_transition`)
+- [x] 2.5.3 Implementar `assistant_provider_set` preservando `remote_model` e `local_model`, com `Mutex` em volta do ler-e-regravar, também usado por `assistant_local_model_set` — `provider_set_with` e a trava assíncrona `SETTINGS_WRITE` (`async_lock.rs`, sem `tokio` direto) compartilhada com `local_model_set`
+- [x] 2.5.4 Escrever testes de concorrência do `Mutex` e de preservação dos modelos — `provider_and_local_model_writes_in_flight_do_not_overwrite_each_other` (falha sem a trava; conferido), `provider_set_changes_only_the_provider_and_keeps_both_models` e os testes de `async_lock`
+- [x] 2.5.5 Gate D
 
 ---
 

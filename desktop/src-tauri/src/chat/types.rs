@@ -8,6 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::api_types::Job;
 
+/// Título que a API dá à conversa criada sem título (`DEFAULT_CHAT_TITLE` em `src/artigo2md/store/models.py`). A
+/// interface o compara com `Conversation.title` para decidir se mostra o título gerado; o teste abaixo falha se o
+/// valor divergir do Python.
+pub const DEFAULT_CHAT_TITLE: &str = "Nova conversa";
+
 /// `GET /v1/assistant/availability` (o tipo já existe em `api_types`; é reexportado para a interface).
 pub use crate::api_types::Availability;
 /// `GET /v1/assistant/notice` e `PUT /v1/assistant/notice-acceptance`.
@@ -247,6 +252,22 @@ pub struct Message {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn default_chat_title_matches_the_python_constant() {
+        let models = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/artigo2md/store/models.py"
+        ))
+        .unwrap();
+        let value = models
+            .lines()
+            .find_map(|l| l.strip_prefix("DEFAULT_CHAT_TITLE = "))
+            .expect("DEFAULT_CHAT_TITLE em store/models.py")
+            .trim()
+            .trim_matches('"');
+        assert_eq!(DEFAULT_CHAT_TITLE, value);
+    }
+
     use super::*;
     use serde_json::json;
 
