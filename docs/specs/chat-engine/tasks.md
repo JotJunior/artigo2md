@@ -199,12 +199,12 @@ Ref: spec.md FR-022 a FR-025, FR-029, SC-003, US5; research.md Decision 11; data
 
 Ref: spec.md FR-008 a FR-011, FR-019; research.md Decisions 8 a 10; contracts/chat-tools.md; src/artigo2md/api/search_service.py; src/artigo2md/api/routes/index.py (`read_index_status`); tests/index_support.py. Depende de 1.1, 1.2, 2.4 e 3.5
 
-- [ ] 5.1.1 `search_passages` em escopo de um projeto: chama `SearchService.search`, grava o `RetrievedPassage` ANTES de devolver ao modelo e devolve `ref`, páginas ou "página desconhecida", `outdated`, `document_absent`, `coverage` e `warnings`
-- [ ] 5.1.2 `search_passages` em "todos": só projetos ativos, em ordem de `id`, até 20 por chamada com aviso acima disso, intercalação por posição; `project_id` restringe; fora do escopo gera `out_of_scope`
-- [ ] 5.1.3 `get_collection_stats`: `counts` e `searchable_chunks` de `read_index_status` mais a contagem `conversion` por status de documento; nenhum número derivado; os numerais estruturados ficam identificáveis para a conferência (1.1)
-- [ ] 5.1.4 `get_neighbor_passage`: `ref` existente na conversa, `previous` ou `next` por `run_id` e `ordinal` mais ou menos 1; `found: false` com motivo; o vizinho vira `RetrievedPassage` com `ref` própria
-- [ ] 5.1.5 Falhas da busca (`search_unavailable`, `search_busy`, `project_archived`, banco) viram resultado de erro da ferramenta, nunca exceção, com o aviso `search_failed`; `partial_coverage` e `empty_index` postos pelo servidor
-- [ ] 5.1.6 Testes com o índice de `tests/index_support.py` e o fake store: escopo de projeto e de "todos", projeto arquivado fora de "todos", cobertura parcial e vazia, vizinho nos extremos, `ref` inexistente, cada resultado respeitando o formato de chat-tools.md
+- [x] 5.1.1 `search_passages` em escopo de um projeto: chama `SearchService.search`, grava o `RetrievedPassage` ANTES de devolver ao modelo e devolve `ref`, páginas ou "página desconhecida", `outdated`, `document_absent`, `coverage` e `warnings`
+- [x] 5.1.2 `search_passages` em "todos": só projetos ativos, em ordem de `id`, até 20 por chamada com aviso acima disso, intercalação por posição; `project_id` restringe; fora do escopo gera `out_of_scope`
+- [x] 5.1.3 `get_collection_stats`: `counts` e `searchable_chunks` de `read_index_status` mais a contagem `conversion` por status de documento; nenhum número derivado; os numerais estruturados ficam identificáveis para a conferência (1.1)
+- [x] 5.1.4 `get_neighbor_passage`: `ref` existente na conversa, `previous` ou `next` por `run_id` e `ordinal` mais ou menos 1; `found: false` com motivo; o vizinho vira `RetrievedPassage` com `ref` própria
+- [x] 5.1.5 Falhas da busca (`search_unavailable`, `search_busy`, `project_archived`, banco) viram resultado de erro da ferramenta, nunca exceção, com o aviso `search_failed`; `partial_coverage` e `empty_index` postos pelo servidor
+- [x] 5.1.6 Testes com o índice de `tests/index_support.py` e o fake store: escopo de projeto e de "todos", projeto arquivado fora de "todos", cobertura parcial e vazia, vizinho nos extremos, `ref` inexistente, cada resultado respeitando o formato de chat-tools.md
 
 ### 5.2 Ferramenta `propose_action` e validação ao propor `[C]`
 
