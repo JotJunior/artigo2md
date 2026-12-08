@@ -341,3 +341,34 @@ describe("contrato do chat: fixtures x núcleo Rust (3.1.4)", () => {
     expect(keys(chatFixtures.providerChoice)).toEqual(["local_model", "provider", "remote_model"]);
   });
 });
+
+// Tarefa 8.2.3 (desktop-chat): exemplos REAIS recebidos pelo núcleo Rust da API em container, gravados por
+// `tests/test_chat_desktop_roundtrip.py` (ARTIGO2MD_STACK=1, stack isolada) em `src-tauri/target/chat-roundtrip-samples.json`
+// (arquivo próprio: o `contract-samples.json` é regravado por inteiro, com valores de teste, a cada `cargo test`). Sem o
+// arquivo (o caso comum) os testes são pulados; com ele, o conjunto de chaves de cada objeto tem de ser igual ao das fixtures
+// do contrato, nem a mais nem a menos.
+const realFound = import.meta.glob("../src-tauri/target/chat-roundtrip-samples.json", { eager: true, import: "default" });
+const real = (Object.values(realFound)[0] ?? {}) as Record<string, Record<string, unknown>>;
+const sameKeys = (a: object, b: object): void => expect(Object.keys(a).sort()).toEqual(Object.keys(b).sort());
+
+describe.skipIf(Object.keys(realFound).length === 0)("contrato do chat: exemplos reais da API em container (8.2.3)", () => {
+  it("Conversation, mensagem do usuário e da assistente têm as mesmas chaves das fixtures", () => {
+    sameKeys(real.conversation!, chatFixtures.conversation);
+    sameKeys(real.userMessage!, chatFixtures.userMessage);
+    sameKeys(real.assistantMessage!, chatFixtures.assistantMessage);
+  });
+
+  it("a mensagem da assistente recebida da API real está concluída e a conversa está em modo full", () => {
+    expect(real.assistantMessage!.status).toBe("completed");
+    expect(real.conversation!.mode).toBe("full");
+  });
+
+  it("a proposta confirmada traz o job e o conjunto de chaves de ActionProposal", () => {
+    const proposal = real.proposal!;
+    expect(proposal.status).toBe("confirmed");
+    expect(proposal.job).not.toBeNull();
+    expect(Object.keys(proposal).sort()).toEqual(
+      ["conversation_id", "created_at", "decided_at", "document_id", "document_name", "engine", "failure", "id", "job", "kind", "message_id", "project_id", "reason", "status"],
+    );
+  });
+});

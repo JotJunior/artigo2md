@@ -404,10 +404,10 @@ Ref: spec FR-046; checklists/a11y.md CHK017 (parte automatizável); decisões 1.
 
 Ref: plan Testing; SC-006, SC-010; `CLAUDE.md` (regras de testes com Docker)
 
-- [ ] 8.2.1 Escrever `desktop/src-tauri/tests/chat_roundtrip.rs` opt-in com `ARTIGO2MD_STACK=1` e projeto Compose isolado `artigo2md-it-<hex>` (nunca `stack/up.sh`/`down.sh`, imagem `artigo2md-api:local` nem portas 5432, 5672, 8778, 15672)
-- [ ] 8.2.2 Cobrir criar, perguntar com servidor LLM falso, apagar e reabrir (SC-006) e confirmar com cliques repetidos criando no máximo um job (SC-010)
-- [ ] 8.2.3 Gravar exemplos reais em `src-tauri/target/contract-samples.json` e conferir com `desktop/tests/contract.test.ts`
-- [ ] 8.2.4 Gate D (o roundtrip fica pulado sem `ARTIGO2MD_STACK=1`; registrar a execução com a stack isolada)
+- [x] 8.2.1 Escrever `desktop/src-tauri/tests/chat_roundtrip.rs` opt-in com `ARTIGO2MD_STACK=1` e projeto Compose isolado `artigo2md-it-<hex>` (nunca `stack/up.sh`/`down.sh`, imagem `artigo2md-api:local` nem portas 5432, 5672, 8778, 15672) — o teste Rust lê a porta e o token de uma stack isolada pelo ambiente e recusa as portas do operador antes de qualquer conexão; quem sobe a stack é `tests/test_chat_desktop_roundtrip.py` (reusa a `rig` de `tests/stack_isolation.py`: projeto `artigo2md-it-<hex>`, imagem de tag própria, Ollama falso no host) e roda o `cargo test --test chat_roundtrip`
+- [x] 8.2.2 Cobrir criar, perguntar com servidor LLM falso, apagar e reabrir (SC-006) e confirmar com cliques repetidos criando no máximo um job (SC-010) — `create_ask_delete_and_reopen_roundtrip` (cria no projeto, pergunta com SSE até `message_final`, 2 mensagens persistidas, cliente novo relê igual, apaga e a conversa some da lista e não abre) e `repeated_confirm_creates_at_most_one_job` (5 confirmações simultâneas por clientes próprios; um único `job.id`; o teste Python conta os jobs abertos do documento no Postgres isolado: no máximo 1)
+- [x] 8.2.3 Gravar exemplos reais em `src-tauri/target/contract-samples.json` e conferir com `desktop/tests/contract.test.ts` — desvio justificado: os exemplos reais vão para `src-tauri/target/chat-roundtrip-samples.json`, porque o `contract-samples.json` é regravado por inteiro, com valores de teste, a cada `cargo test` da biblioteca e apagaria os exemplos reais; `contract.test.ts` confere conversa, mensagens e proposta recebidas da API real contra as fixtures (3 testes, pulados sem o arquivo); as chaves da API real batem com as fixtures
+- [x] 8.2.4 Gate D (o roundtrip fica pulado sem `ARTIGO2MD_STACK=1`; registrar a execução com a stack isolada) — `cargo test --locked` (695 + 2 do roundtrip pulados, 0 falhas) e `npm test` (897 testes) verdes; execução com a stack isolada em 2026-12-08: `ARTIGO2MD_STACK=1 uv run pytest tests/test_chat_desktop_roundtrip.py` passou (1 teste, ~20 s; Rust: 2 testes ok; no máximo 1 job aberto para a proposta confirmada 5 vezes)
 
 ### 8.3 Regressão de segurança de exibição e de chave `[C]`
 
