@@ -250,11 +250,11 @@ Ref: spec.md FR-003, FR-013, FR-019, FR-020, FR-032, SC-004, SC-008; research.md
 
 Ref: spec.md FR-006, FR-007, SC-006; research.md Decisions 2, 15 e 19; quickstart.md cenário 9. Pendência humana: checklists/security.md CHK020 {humano} — nenhum teto de custo nem de gerações simultâneas entre conversas é exigido hoje (a spec limita só uma geração por conversa e deixa teto de custo e limite de requisições para a `chat-gateway`); esta tarefa implementa só FR-007 e registra a pendência em 9.2
 
-- [ ] 5.6.1 Registro `conversation_id` para geração ativa, tarefa `asyncio` por pergunta e fila limitada de eventos SSE em `engine.py`
-- [ ] 5.6.2 Cancelamento (rota ou desconexão): `Generation.cancel()`, mensagem parcial gravada `interrupted` com `status_reason = cancelled` e custo `unavailable`, conexão com o provedor liberada
-- [ ] 5.6.3 Segunda pergunta na mesma conversa recusada com `GenerationActiveError` (409 `conversation_busy` na rota); exclusão de conversa com geração ativa recusada
-- [ ] 5.6.4 Recuperação de geração órfã: `interrupt_stale_generations` na primeira operação depois da partida e antes de aceitar pergunta, com aviso `api_restarted`
-- [ ] 5.6.5 Testes: cancelamento grava `interrupted` com o texto já transmitido; concorrência recusada; órfã recuperada; a tarefa termina e grava mesmo com o cliente desconectado
+- [x] 5.6.1 Registro `conversation_id` para geração ativa, tarefa `asyncio` por pergunta e fila limitada de eventos SSE em `engine.py`
+- [x] 5.6.2 Cancelamento (rota ou desconexão): `Generation.cancel()`, mensagem parcial gravada `interrupted` com `status_reason = cancelled` e custo `unavailable`, conexão com o provedor liberada
+- [x] 5.6.3 Segunda pergunta na mesma conversa recusada com `GenerationActiveError` (409 `conversation_busy` na rota); exclusão de conversa com geração ativa recusada
+- [x] 5.6.4 Recuperação de geração órfã: `interrupt_stale_generations` na primeira operação depois da partida e antes de aceitar pergunta, com aviso `api_restarted`
+- [x] 5.6.5 Testes: cancelamento grava `interrupted` com o texto já transmitido; concorrência recusada; órfã recuperada; a tarefa termina e grava mesmo com o cliente desconectado
 
 ---
 
