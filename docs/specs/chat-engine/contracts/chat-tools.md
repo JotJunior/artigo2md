@@ -97,6 +97,7 @@ Chamada recusada (FR-012): `ToolResultPart(call_id, content, is_error=True)` com
 | `out_of_scope` | `project_id`/`document_id` fora do escopo da conversa | não |
 | `proposal_rejected` | proposta com documento inexistente, de projeto arquivado, regra de `kind` ou teto de propostas | não |
 | `call_limit` | acima de 8 chamadas na mesma rodada `[PROPOSTA — a validar na implementação]` | não |
+| `result_too_large` | nem o resultado mínimo (ou o trecho vizinho) cabe no teto de resultado; nada foi enviado nem gravado como trecho recuperado | tentou; descartou |
 | `search_unavailable`, `search_busy`, `project_archived`, `database_unavailable` | falha da operação | tentou; falhou |
 
 O modelo pode corrigir na rodada seguinte (US6, cenário 2). Cada chamada, válida ou não, vira `ToolInvocation`.
@@ -104,8 +105,11 @@ O modelo pode corrigir na rodada seguinte (US6, cenário 2). Cada chamada, váli
 ## Teto de resultado (FR-031)
 
 Resultado serializado acima de `ARTIGO2MD_CHAT_MAX_TOOL_RESULT_CHARS` (padrão 20 000) é cortado removendo trechos
-inteiros do fim de `passages` até caber, com `"truncated": true`. Só os trechos que foram ao modelo viram
-`RetrievedPassage` (o que não foi enviado não pode ser citado como recuperado).
+inteiros do fim de `passages` (em `get_collection_stats`, projetos inteiros do fim de `projects`) até caber, com
+`"truncated": true` e o aviso `tool_result_truncated`. Só os trechos que foram ao modelo viram `RetrievedPassage` (o que
+não foi enviado não pode ser citado como recuperado): `search_passages` e `get_neighbor_passage` decidem o corte ANTES
+de gravar, com a maior largura possível de `ref` (nunca excedem o teto). Sem o que cortar, o resultado vira o erro
+`result_too_large`.
 
 ## Ciclo de uma resposta
 

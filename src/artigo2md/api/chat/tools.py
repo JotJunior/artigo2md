@@ -212,6 +212,7 @@ TOOL_FAILURE_CODES = ("search_unavailable", "search_busy", "project_archived", "
 
 MESSAGE_OUT_OF_SCOPE = "O projeto informado não faz parte do escopo desta conversa."
 MESSAGE_UNKNOWN_REF = "O campo ref não corresponde a nenhum trecho recuperado nesta conversa."
+MESSAGE_RESULT_TOO_LARGE = "O resultado é maior que o limite de tamanho e não foi enviado."
 MESSAGE_DATABASE = "O banco de dados não está disponível no momento."
 WARNING_SCOPE_CAP = (
     f"A busca cobriu só os primeiros {MAX_SCOPE_PROJECTS} projetos ativos; use project_id para buscar nos demais."
@@ -235,6 +236,7 @@ class ToolRun:
     outcome: str = "ok"
     notices: tuple[str, ...] = ()
     proposal: ActionProposal | None = None  # só `propose_action` aceita: o ciclo emite `proposal_created` (FR-022)
+    truncated: bool = False  # o resultado foi cortado no teto de tamanho (FR-031)
 
     @property
     def is_error(self) -> bool:
@@ -310,12 +312,44 @@ def _interleave(per_project: list[list[dict[str, Any]]], limit: int) -> list[dic
     return merged[:limit]
 
 
+def serialize_result(result: dict[str, Any]) -> str:
+    """JSON enviado ao modelo como conteúdo do `ToolResultPart` (mesma serialização do `error_content`)."""
+    return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+
+
+def _fit_passages(candidates: list[dict[str, Any]], base: dict[str, Any], max_chars: int) -> list[dict[str, Any]]:
+    """Maior prefixo de `candidates` (dicts no formato de `passage_json`, `ref` já no pior caso de largura) que cabe,
+    junto de `base`, no teto `max_chars`. Corta trechos INTEIROS do fim (FR-031). É chamado ANTES de gravar os trechos:
+    só o que vai ao modelo vira `RetrievedPassage` (o que não foi enviado não pode ser citado como recuperado)."""
+    size = len(serialize_result(base))
+    kept = 0
+    for candidate in candidates:
+        extra = len(serialize_result(candidate)) + (1 if kept else 0)  # vírgula entre trechos
+        if size + extra > max_chars:
+            break
+        size += extra
+        kept += 1
+    return candidates[:kept]
+
+
+def _estimated_passage(hit: dict[str, Any]) -> dict[str, Any]:
+    """`passage_json` do trecho antes de existir a `ref`: usa a maior `ref` possível (resultado nunca maior que o real)."""
+    return {
+        "ref": _MAX_REF, "project_id": hit["project_id"], "project_name": hit["project_name"],
+        "document_id": hit["document_id"], "document_name": hit["document_name"], "page_kind": hit["page_kind"],
+        "page_start": hit["page_start"], "page_end": hit["page_end"], "text": hit["text"],
+        "outdated": hit["outdated"], "document_absent": hit["document_absent"],
+    }
+
+
 async def run_search_passages(
-    services: Any, conversation: Conversation, message_id: int, args: SearchPassagesArgs
+    services: Any, conversation: Conversation, message_id: int, args: SearchPassagesArgs,
+    max_result_chars: int | None = None,
 ) -> ToolRun:
     """`search_passages` (FR-008, FR-009): `SearchService.search` por projeto do escopo; grava os trechos devolvidos
     como `RetrievedPassage` e devolve `ref`, páginas (ou "desconhecida"), `outdated`, `document_absent`, `coverage` e
-    `warnings`. Falha da busca vira resultado de erro com o aviso `search_failed`, nunca exceção."""
+    `warnings`. Falha da busca vira resultado de erro com o aviso `search_failed`, nunca exceção. Com
+    `max_result_chars`, os trechos que não cabem no teto são descartados ANTES da gravação (FR-031)."""
     scope = await _scope_projects(services, conversation, args.project_id)
     if isinstance(scope, ToolRun):
         return scope
@@ -333,7 +367,8 @@ async def run_search_passages(
             failures.append(_failure_code(exc))
             warnings.append(f"A busca falhou no projeto {project.name}.")
             continue
-        per_project.append(response["results"])
+        per_project.append([dict(item, project_id=project.id, project_name=project.name)
+                            for item in response["results"]])
         coverage.append({"project_id": project.id, "indexed": response["coverage"]["indexed"],
                          "eligible": response["coverage"]["eligible"]})
         warnings.extend(item for item in response["warnings"] if item not in warnings)
@@ -342,6 +377,13 @@ async def run_search_passages(
         if not coverage:  # nenhum projeto respondeu: não há resultado a mostrar
             return _failed(failures[0])
     hits = _interleave(per_project, args.limit)
+    truncated = False
+    if max_result_chars is not None:
+        base = {"content_notice": CONTENT_NOTICE, "passages": [], "coverage": coverage, "warnings": warnings,
+                "truncated": False}
+        fitting = _fit_passages([_estimated_passage(hit) for hit in hits], base, max_result_chars)
+        truncated = len(fitting) < len(hits)
+        hits = hits[:len(fitting)]
     store = await services.get_store()
     try:
         registry = (
@@ -363,9 +405,9 @@ async def run_search_passages(
         "passages": [passage_json(item) for item in registry],
         "coverage": coverage,
         "warnings": warnings,
-        "truncated": False,
+        "truncated": truncated,
     }
-    return ToolRun(result, "ok", tuple(notices))
+    return ToolRun(result, "ok", tuple(notices), truncated=truncated)
 
 
 async def run_get_collection_stats(
@@ -400,7 +442,8 @@ async def run_get_collection_stats(
 
 
 async def run_get_neighbor_passage(
-    services: Any, conversation: Conversation, message_id: int, args: GetNeighborPassageArgs
+    services: Any, conversation: Conversation, message_id: int, args: GetNeighborPassageArgs,
+    max_result_chars: int | None = None,
 ) -> ToolRun:
     """`get_neighbor_passage` (FR-011): o trecho anterior ou posterior (`ordinal` mais ou menos 1, mesma `run_id`) de
     um trecho já recuperado NESTA conversa. O vizinho vira `RetrievedPassage` com `ref` própria. `found: false` com
@@ -420,6 +463,14 @@ async def run_get_neighbor_passage(
                 return ToolRun({"found": False, "reason": "version_replaced"})
             reason = "end_of_document" if args.direction == "next" else "version_replaced"
             return ToolRun({"found": False, "reason": reason})
+        if max_result_chars is not None:  # não cabe no teto: não vai ao modelo, logo não vira trecho recuperado
+            estimate = _estimated_passage({
+                "project_id": origin.project_id, "project_name": origin.project_name,
+                "document_id": origin.document_id, "document_name": origin.document_name,
+                "page_kind": neighbor.page_kind, "page_start": neighbor.page_start, "page_end": neighbor.page_end,
+                "text": neighbor.text, "outdated": origin.outdated, "document_absent": origin.document_absent})
+            if len(serialize_result({"found": True, "passage": estimate})) > max_result_chars:
+                return ToolRun(error_result("result_too_large", MESSAGE_RESULT_TOO_LARGE), "failed", truncated=True)
         try:
             [saved] = await store.record_passages(
                 conversation.id, message_id, [PassageInput(neighbor.id, origin.outdated, origin.document_absent)])

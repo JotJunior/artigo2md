@@ -219,11 +219,11 @@ Ref: spec.md FR-021, FR-022, FR-026, US5 cenários 1 e 5; data-model.md, "Valida
 
 Ref: spec.md FR-012, FR-031, SC-004, US6 cenários 2 e 3; contracts/chat-tools.md, "Resultado de erro" e "Teto de resultado"; research.md Decision 13
 
-- [ ] 5.3.1 Despachante na ordem validação, execução, teto: nome fora das quatro gera `unknown_tool` e ferramenta não oferecida à conversa gera `not_allowed`, ambos sem executar
-- [ ] 5.3.2 Validar os argumentos com os modelos de 3.5 ANTES de executar; falha gera `invalid_arguments` sem executar e a mensagem cita só o nome do campo
-- [ ] 5.3.3 Limite de 8 chamadas por rodada (`call_limit`, outcome `skipped_limit`) e teto `ARTIGO2MD_CHAT_MAX_TOOL_RESULT_CHARS`: corta trechos inteiros do fim, `truncated: true`, e só o que foi ao modelo vira `RetrievedPassage`
-- [ ] 5.3.4 Gravar cada chamada, válida ou não, como `ToolInvocation` com o `outcome` correto
-- [ ] 5.3.5 Testes (SC-004): em 100% dos casos de argumento inválido ou ferramenta inexistente a execução não ocorre (contador de execuções instrumentado); o modelo recebe resultado de erro e corrige na rodada seguinte; teto de resultado e aviso `tool_result_truncated`
+- [x] 5.3.1 Despachante na ordem validação, execução, teto: nome fora das quatro gera `unknown_tool` e ferramenta não oferecida à conversa gera `not_allowed`, ambos sem executar
+- [x] 5.3.2 Validar os argumentos com os modelos de 3.5 ANTES de executar; falha gera `invalid_arguments` sem executar e a mensagem cita só o nome do campo
+- [x] 5.3.3 Limite de 8 chamadas por rodada (`call_limit`, outcome `skipped_limit`) e teto `ARTIGO2MD_CHAT_MAX_TOOL_RESULT_CHARS`: corta trechos inteiros do fim, `truncated: true`, e só o que foi ao modelo vira `RetrievedPassage`
+- [x] 5.3.4 Gravar cada chamada, válida ou não, como `ToolInvocation` com o `outcome` correto
+- [x] 5.3.5 Testes (SC-004): em 100% dos casos de argumento inválido ou ferramenta inexistente a execução não ocorre (contador de execuções instrumentado); o modelo recebe resultado de erro e corrige na rodada seguinte; teto de resultado e aviso `tool_result_truncated`
 
 ### 5.4 Conteúdo não confiável e injeção indireta `[C]`
 
