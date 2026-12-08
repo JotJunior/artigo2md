@@ -4,7 +4,7 @@
   // à troca de aba e de conversa). O foco volta ao campo depois de erro, "Parar" e `message_final`, sem roubar o foco de
   // outro controle que a pessoa já escolheu.
   import type { ChatStore, ConversationView } from "../lib/chat.svelte";
-  import { chatErrorMessage } from "../lib/chat";
+  import { chatErrorMessage, chatErrorShortcut } from "../lib/chat";
   import { checkQuestion } from "../lib/chat-compose";
   import { messages } from "../lib/messages";
   import PlainText from "./PlainText.svelte";
@@ -13,9 +13,14 @@
   interface Props {
     store: ChatStore;
     view: ConversationView;
+    /** Motivo pelo qual perguntas estão bloqueadas (aviso, chave ou indisponibilidade); `null` sem bloqueio. */
+    blockText?: string | null;
+    /** Atalhos de correção depois de um erro de envio (tarefa 6.5.2). */
+    onOpenInfra?: () => void;
+    onOpenSettings?: () => void;
   }
 
-  let { store, view }: Props = $props();
+  let { store, view, blockText = null, onOpenInfra, onOpenSettings }: Props = $props();
 
   let root = $state<HTMLElement | null>(null);
   let field = $state<HTMLTextAreaElement | null>(null);
@@ -25,6 +30,9 @@
   let busy = $derived(view.generating || view.phase === "finishing");
   let readOnly = $derived(view.readOnly);
   let apiError = $derived(view.lastError === null ? null : chatErrorMessage(view.lastError));
+  let shortcut = $derived(view.lastError === null ? null : chatErrorShortcut(view.lastError));
+  /** Bloqueado por falta de chave, aviso ou disponibilidade: o rascunho fica no campo e nada é enviado. */
+  let blocked = $derived(blockText !== null);
 
   /** Devolve o foco ao campo só se ele está com a pessoa sem destino próprio: corpo, campo ou controles deste bloco. */
   function refocus(): void {
@@ -44,7 +52,7 @@
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (busy || readOnly) return;
+    if (busy || readOnly || blocked) return;
     const checked = checkQuestion(view.draft);
     if (!checked.ok) {
       localError = checked.detail;
@@ -93,15 +101,22 @@
         <span class="field-error">{localError}</span>
       {:else if apiError}
         <span class="field-error"><PlainText value={apiError} limit={TEXT_LIMITS.label} /></span>
+      {:else if blockText}
+        <span class="field-hint composer-blocked">{blockText}</span>
       {:else if busy}
         <span class="field-hint">{messages.chatSendDisabledBusy}</span>
       {/if}
     </p>
+    {#if shortcut === "infra" && onOpenInfra}
+      <button type="button" class="button button-small composer-shortcut" onclick={onOpenInfra}>{messages.chatShortcutInfra}</button>
+    {:else if shortcut === "settings" && onOpenSettings}
+      <button type="button" class="button button-small composer-shortcut" onclick={onOpenSettings}>{messages.chatShortcutSettings}</button>
+    {/if}
     {#if busy && view.phase !== "finishing"}
       <button type="button" class="button" disabled={view.stopping} onclick={() => void stop()}>
         {view.stopping ? messages.chatStopping : messages.chatStop}
       </button>
     {/if}
-    <button type="submit" class="button button-primary" disabled={busy || readOnly}>{messages.chatSend}</button>
+    <button type="submit" class="button button-primary" disabled={busy || readOnly || blocked}>{messages.chatSend}</button>
   </div>
 </form>

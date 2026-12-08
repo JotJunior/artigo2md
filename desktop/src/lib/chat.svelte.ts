@@ -9,8 +9,10 @@
 
 import { SvelteMap } from "svelte/reactivity";
 import * as chatApi from "./chat";
+import { messages } from "./messages";
 import {
   CHAT_PAGE_SIZE,
+  chatErrorMessage,
   isChatNotFound,
   isProjectArchived,
   type ActionProposal,
@@ -20,6 +22,7 @@ import {
   type Conversation,
   type Message,
   type MessageList,
+  toChatError,
 } from "./chat";
 import { asAppError, browserScheduler, type Scheduler } from "./processing.svelte";
 import type { AppError } from "./types";
@@ -33,6 +36,16 @@ export interface ChatClient {
   conversationGet(conversationId: number): Promise<Conversation>;
   chatSend(conversationId: number, content: string, onEvent: (event: ChatEvent) => void): Promise<ChatSendEnd>;
   chatStop(conversationId: number): Promise<CancelResult>;
+  /** Decisão de proposta (7.1); a API é idempotente. Opcionais para os clientes falsos que não as usam. */
+  proposalConfirm?(conversationId: number, proposalId: number): Promise<ActionProposal>;
+  proposalDecline?(conversationId: number, proposalId: number): Promise<ActionProposal>;
+}
+
+/** Proposta como a API a devolveu na última decisão, com o momento dessa leitura (7.2.1). */
+export interface DecidedProposal {
+  proposal: ActionProposal;
+  /** Instante ISO da leitura que trouxe esta representação. */
+  readAt: string;
 }
 
 /** Mensagem do assistente em geração (data-model.md, `LiveMessage`). */
@@ -93,6 +106,16 @@ export class ConversationView {
   stopping = $state(false);
   /** Projeto arquivado (409 `project_archived`): a conversa fica só para leitura. */
   readOnly = $state(false);
+  /** Instante ISO da última leitura das mensagens (rotula o status do job das propostas, 7.2.1). */
+  readAt = $state<string | null>(null);
+  /** Última representação conhecida de cada proposta decidida neste app, por `id` (prevalece sobre a da mensagem). */
+  decided = $state.raw<Record<number, DecidedProposal>>({});
+  /** Propostas com decisão em andamento: cliques repetidos são ignorados. */
+  proposalBusy = $state.raw<readonly number[]>([]);
+  /** Falha da última decisão, por `id` da proposta (texto já em português). */
+  proposalErrors = $state.raw<Record<number, string>>({});
+  /** Texto para a região `aria-live` quando o estado de uma proposta muda (decisão 1.5.5); `serial` força o anúncio. */
+  proposalAnnouncement = $state.raw<{ phrase: string; serial: number } | null>(null);
 
   /** Texto de `text_delta` retido até o próximo quadro. */
   bufferedText = "";
@@ -194,6 +217,43 @@ export class ChatStore {
     this.onGone?.(id);
   }
 
+  // ---- Propostas de ação (7.1) ----
+
+  /**
+   * Confirma ou recusa uma proposta, só depois de ação explícita da pessoa. Uma decisão em andamento da mesma proposta
+   * ignora novos cliques; a API também é idempotente. O estado devolvido substitui o da mensagem e é anunciado.
+   */
+  async decideProposal(id: number, proposalId: number, action: "confirm" | "decline"): Promise<SendOutcome> {
+    const view = this.views.get(id);
+    const call = action === "confirm" ? this.client.proposalConfirm : this.client.proposalDecline;
+    if (view === undefined || call === undefined) return { ok: false, error: { code: "io", detail: null } };
+    if (view.proposalBusy.includes(proposalId)) return { ok: true };
+    view.proposalBusy = [...view.proposalBusy, proposalId];
+    const { [proposalId]: _dropped, ...otherErrors } = view.proposalErrors;
+    view.proposalErrors = otherErrors;
+    try {
+      const proposal = await call.call(this.client, id, proposalId);
+      view.decided = { ...view.decided, [proposalId]: { proposal, readAt: new Date().toISOString() } };
+      const phrase =
+        proposal.status === "confirmed"
+          ? messages.chatProposalAnnounce_confirmed
+          : proposal.status === "declined"
+            ? messages.chatProposalAnnounce_declined
+            : proposal.status === "failed"
+              ? messages.chatProposalAnnounce_failed
+              : messages.chatProposalAnnounceError;
+      view.proposalAnnouncement = { phrase, serial: (view.proposalAnnouncement?.serial ?? 0) + 1 };
+      return { ok: true };
+    } catch (raw) {
+      const error = toChatError(raw);
+      view.proposalErrors = { ...view.proposalErrors, [proposalId]: chatErrorMessage(error) };
+      view.proposalAnnouncement = { phrase: messages.chatProposalAnnounceError, serial: (view.proposalAnnouncement?.serial ?? 0) + 1 };
+      return { ok: false, error };
+    } finally {
+      view.proposalBusy = view.proposalBusy.filter((candidate) => candidate !== proposalId);
+    }
+  }
+
   // ---- Leitura de mensagens ----
 
   /** Páginas de `CHAT_PAGE_SIZE` a partir de `offset` até uma página curta (a API não informa total, Decision 13). */
@@ -223,6 +283,7 @@ export class ChatStore {
       if (view.loadSerial !== serial || this.views.get(id) !== view) return false;
       view.messages = mergeMessages(view.messages, fetched);
       view.loaded = true;
+      view.readAt = new Date().toISOString();
       view.loadError = null;
       view.needsRefresh = false;
       this.dropAnsweredPending(view);

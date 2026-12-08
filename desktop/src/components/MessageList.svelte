@@ -13,9 +13,11 @@
     /** A aba está à vista: reaplica a posição guardada ao voltar. */
     active?: boolean;
     onOpenProject?: () => void;
+    /** Leva ao processamento do documento de uma proposta (7.2.2). */
+    onOpenProcessing?: (projectId: number, documentId: number) => void;
   }
 
-  let { store, view, active = true, onOpenProject }: Props = $props();
+  let { store, view, active = true, onOpenProject, onOpenProcessing }: Props = $props();
 
   let scroller = $state<HTMLElement | null>(null);
 
@@ -90,7 +92,15 @@
     {/if}
 
     {#each view.visibleMessages as message (message.id)}
-      <MessageView {message} projectId={view.conversation?.project_id ?? null} {onOpenProject} />
+      <MessageView
+        {message}
+        projectId={view.conversation?.project_id ?? null}
+        {onOpenProject}
+        {store}
+        {view}
+        readOnly={view.readOnly || (view.conversation?.mode ?? "full") !== "full"}
+        {onOpenProcessing}
+      />
     {/each}
     {#if view.pending !== null}
       <MessageView pending={view.pending.text} />

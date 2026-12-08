@@ -19,6 +19,26 @@
   let lastRound: number | null = null;
   const announcedNotices = new Set<number>();
 
+  // Mudança de estado de proposta (decisão 1.5.5): anuncia o texto de cada decisão uma vez; trocar de conversa não anuncia.
+  let proposalView: number | null = null;
+  let lastProposalSerial = 0;
+  $effect(() => {
+    if (view === null) {
+      proposalView = null;
+      return;
+    }
+    const announcement = view.proposalAnnouncement;
+    if (proposalView !== view.id) {
+      proposalView = view.id;
+      lastProposalSerial = announcement?.serial ?? 0;
+      return;
+    }
+    if (announcement !== null && announcement.serial !== lastProposalSerial) {
+      lastProposalSerial = announcement.serial;
+      text = announcement.phrase;
+    }
+  });
+
   const running = (value: string): boolean => value === "sending" || value === "streaming" || value === "finishing";
 
   $effect(() => {

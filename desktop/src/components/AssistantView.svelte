@@ -2,13 +2,16 @@
   // Casca da aba Assistente (FR-001, FR-002): fica sempre montada, `hidden` fora da aba. Tudo o que precisa sobreviver à
   // troca de aba (conversa selecionada, rascunho, rolagem, gerações) vive no store `chat`, não neste componente. A lista
   // de conversas (3.5) fica à esquerda; as mensagens e o campo de pergunta (3.6) entram na região da conversa.
+  import { gate as defaultGate, type AssistantGateStore } from "../lib/assistant-gate.svelte";
   import { chat as defaultChat, type ChatStore } from "../lib/chat.svelte";
   import { conversations as defaultList, type ConversationListStore } from "../lib/chat-list.svelte";
   import { conversationDisplayTitle } from "../lib/chat-format";
   import { messages } from "../lib/messages";
   import { TEXT_LIMITS } from "../lib/plain-text";
   import { projectsState } from "../lib/projects.svelte";
-  import type { ProviderStore } from "../lib/provider.svelte";
+  import { provider as defaultProvider, type ProviderStore } from "../lib/provider.svelte";
+  import AssistantNotice from "./AssistantNotice.svelte";
+  import AvailabilityNotice from "./AvailabilityNotice.svelte";
   import ChatAnnouncer from "./ChatAnnouncer.svelte";
   import Composer from "./Composer.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
@@ -25,11 +28,24 @@
     active?: boolean;
     onOpenProjects?: () => void;
     onOpenSettings?: () => void;
+    /** Atalho ao painel de infraestrutura (stack fora do ar, token, banco). */
+    onOpenInfra?: () => void;
+    /** Disponibilidade, aviso e chave (padrão: o store do app); os testes passam um com cliente falso. */
+    gateStore?: AssistantGateStore;
     /** Provedor global (padrão: o store do app); os testes passam um com cliente falso. */
     providerStore?: ProviderStore;
   }
 
-  let { store = defaultChat, list = defaultList, active = true, onOpenProjects = () => undefined, onOpenSettings, providerStore }: Props = $props();
+  let {
+    store = defaultChat,
+    list = defaultList,
+    active = true,
+    onOpenProjects = () => undefined,
+    onOpenSettings,
+    onOpenInfra,
+    gateStore = defaultGate,
+    providerStore,
+  }: Props = $props();
 
   let selected = $derived(store.selected);
   let conversation = $derived(selected?.conversation ?? null);
@@ -42,8 +58,17 @@
     if (active && !wasActive) {
       void list.loadProjects();
       void list.load();
+      void gateStore.refresh();
     }
     wasActive = active;
+  });
+
+  // Trocar o provedor muda o que falta para perguntar (chave e aviso só valem para o Claude Haiku): relê a disponibilidade.
+  let lastProvider: string | undefined;
+  $effect(() => {
+    const current = (providerStore ?? defaultProvider).settings?.provider;
+    if (current !== undefined && lastProvider !== undefined && current !== lastProvider) void gateStore.refresh();
+    lastProvider = current;
   });
 
   /** "Abrir o projeto" (aviso `empty_index`): abre o projeto da conversa na tela Projetos. */
@@ -51,6 +76,18 @@
     const id = conversation?.project_id ?? null;
     const target = id === null ? undefined : list.projects.find((candidate) => candidate.id === id);
     if (target !== undefined) projectsState.open(target);
+    onOpenProjects();
+  }
+
+  /** "Abrir o processamento" de uma proposta: abre o projeto na tela Projetos, com o painel do documento aberto (7.2.2). */
+  function openProcessing(projectId: number, documentId: number): void {
+    const target = list.projects.find((candidate) => candidate.id === projectId);
+    if (target === undefined) {
+      list.notice = messages.chatOpenProcessingUnavailable;
+      return;
+    }
+    projectsState.open(target);
+    projectsState.requestProcessing(documentId);
     onOpenProjects();
   }
 
@@ -72,6 +109,8 @@
   </aside>
   <div class="assistant-conversation" role="region" aria-label={messages.chatMessagesLabel}>
     <ProviderBar store={providerStore} inProgress={selected?.live?.provider ?? null} {onOpenSettings} />
+    <AvailabilityNotice store={gateStore} {onOpenInfra} {onOpenSettings} />
+    <AssistantNotice store={gateStore} />
     {#if list.notice}
       <div class="notice" role="status">
         <span>{list.notice}</span>
@@ -103,8 +142,8 @@
       {/if}
       {#if selected}
         {#key selected.id}
-          <MessageList {store} view={selected} {active} onOpenProject={openConversationProject} />
-          <Composer {store} view={selected} />
+          <MessageList {store} view={selected} {active} onOpenProject={openConversationProject} onOpenProcessing={openProcessing} />
+          <Composer {store} view={selected} blockText={gateStore.blockText} {onOpenInfra} {onOpenSettings} />
         {/key}
       {/if}
     {:else}

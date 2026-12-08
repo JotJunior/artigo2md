@@ -13,6 +13,8 @@
   import CitationCard from "./CitationCard.svelte";
   import Icon from "./Icon.svelte";
   import PlainText from "./PlainText.svelte";
+  import ProposalCard from "./ProposalCard.svelte";
+  import type { ChatStore, ConversationView } from "../lib/chat.svelte";
 
   interface Props {
     /** Mensagem gravada (pergunta ou resposta). */
@@ -24,9 +26,15 @@
     /** Projeto da conversa: dá o atalho "Abrir o projeto" no aviso `empty_index`. */
     projectId?: number | null;
     onOpenProject?: () => void;
+    /** Para decidir propostas de ação (7.1): sem eles o cartão não é mostrado. */
+    store?: ChatStore;
+    view?: ConversationView;
+    /** Conversa só para leitura (`mode = read_only` ou projeto arquivado): propostas sem botões. */
+    readOnly?: boolean;
+    onOpenProcessing?: (projectId: number, documentId: number) => void;
   }
 
-  let { message, live, pending, projectId = null, onOpenProject }: Props = $props();
+  let { message, live, pending, projectId = null, onOpenProject, store, view, readOnly = false, onOpenProcessing }: Props = $props();
 
   let isUser = $derived(pending !== undefined || message?.role === "user");
   let info = $derived(message !== undefined && !isUser ? messageStatusInfo(message.status) : null);
@@ -145,6 +153,11 @@
           />
         {/each}
       </section>
+    {/if}
+    {#if store && view}
+      {#each message.proposals ?? [] as proposal (proposal.id)}
+        <ProposalCard {proposal} {store} {view} {readOnly} {onOpenProcessing} />
+      {/each}
     {/if}
     {#if costInfo !== null}
       <p class="message-cost" data-kind={costInfo.kind}>{costInfo.detail}</p>

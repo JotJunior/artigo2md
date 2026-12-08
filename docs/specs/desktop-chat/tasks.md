@@ -334,31 +334,31 @@ Ref: spec US3.3, US3.4, US3.6, US3.7, FR-020 a FR-022, SC-005; `dec-064`
 
 Ref: spec US4.1, US4.2, US4.5, US4.6, FR-037, SC-008; decisão 1.4.3; research Decision 12 H3; `desktop-assistant.md`
 
-- [ ] 6.3.1 Implementar `AssistantKeySettings.svelte` (`type=password`, `autocomplete=off`, estado `present`/`suffix`, remoção com confirmação) usando `assistant_key_save`/`status`/`remove`
-- [ ] 6.3.2 Zerar o valor do estado da interface logo após salvar; o valor nunca passa por `Channel`, `AppError`, log nem área de transferência
-- [ ] 6.3.3 Mostrar "Não foi possível guardar a chave com segurança." com Keychain indisponível, sem gravar em outro lugar
-- [ ] 6.3.4 Escrever `chat-key-notice.test.ts` que procura o valor da chave em DOM, log e IPC (SC-008)
-- [ ] 6.3.5 Gate D
+- [x] 6.3.1 Implementar `AssistantKeySettings.svelte` (`type=password`, `autocomplete=off`, estado `present`/`suffix`, remoção com confirmação) usando `assistant_key_save`/`status`/`remove` — `AssistantKeySettings.svelte` (`type=password`, `autocomplete=off`, `present`/`suffix`/`delivered`, remoção com `ConfirmDialog`) na seção de Configurações do assistente
+- [x] 6.3.2 Zerar o valor do estado da interface logo após salvar; o valor nunca passa por `Channel`, `AppError`, log nem área de transferência — o valor é retirado do estado antes da chamada e zerado em sucesso e em erro; só `assistant_key_save` o recebe (nunca `Channel`, `AppError`, log nem área de transferência)
+- [x] 6.3.3 Mostrar "Não foi possível guardar a chave com segurança." com Keychain indisponível, sem gravar em outro lugar — `keychainUnavailable` mostra a mensagem do catálogo e nada é guardado em outro lugar
+- [x] 6.3.4 Escrever `chat-key-notice.test.ts` que procura o valor da chave em DOM, log e IPC (SC-008) — `tests/chat-key-notice.test.ts` (SC-008: a chave não aparece no DOM, no log, na área de transferência nem no IPC fora do comando de guardar)
+- [x] 6.3.5 Gate D — `cargo test --locked` e `npm test` verdes
 
 ### 6.4 Aviso do Princípio I e aceite por versão `[C]`
 
 Ref: spec US4.3, US4.4, FR-038, FR-048; assistant-http.md `GET /v1/assistant/notice`
 
-- [ ] 6.4.1 Implementar `AssistantNotice.svelte` exibindo `leaves_machine` e `stays_local` exatamente como a API devolve
-- [ ] 6.4.2 Registrar o aceite por `assistant_notice_accept` com a `version` exibida e pedir novo aceite quando `accepted` vier `false` numa versão nova
-- [ ] 6.4.3 Bloquear perguntas ao Claude Haiku sem chave entregue e aviso aceito, mantendo o resto do app funcionando
-- [ ] 6.4.4 Escrever testes (aceite, versão nova, sem chave, o texto do aviso não é redefinido pelo app)
-- [ ] 6.4.5 Gate D
+- [x] 6.4.1 Implementar `AssistantNotice.svelte` exibindo `leaves_machine` e `stays_local` exatamente como a API devolve — `AssistantNotice.svelte` + `assistant-gate.svelte.ts`: `leaves_machine` e `stays_local` como a API devolve (via `PlainText`), sem texto próprio do aviso
+- [x] 6.4.2 Registrar o aceite por `assistant_notice_accept` com a `version` exibida e pedir novo aceite quando `accepted` vier `false` numa versão nova — aceite por `assistant_notice_accept` com a `version` exibida; versão nova não aceita pede novo aceite e 409 relê o aviso
+- [x] 6.4.3 Bloquear perguntas ao Claude Haiku sem chave entregue e aviso aceito, mantendo o resto do app funcionando — `Composer` bloqueia o envio ao Claude Haiku sem aviso aceito ou sem chave entregue (rascunho mantido); o resto do app não depende do store
+- [x] 6.4.4 Escrever testes (aceite, versão nova, sem chave, o texto do aviso não é redefinido pelo app) — testes em `tests/chat-key-notice.test.ts` (aceite, versão nova, 409, sem chave, sem aviso, Ollama, catálogo sem o texto do aviso)
+- [x] 6.4.5 Gate D — `cargo test --locked` e `npm test` verdes
 
 ### 6.5 Disponibilidade, stack fora do ar e erros de transporte `[A]`
 
 Ref: spec Edge Cases, FR-019, FR-039, FR-044; `assistant_unavailable`, `missing`
 
-- [ ] 6.5.1 Consultar `assistant_availability_get` e, com `state = unavailable`, mostrar a `message` e o caminho de correção para cada código de `missing`, sem enviar pergunta
-- [ ] 6.5.2 Tratar `tools_not_supported`, stack fora do ar, 401 `app_token_invalid`, 503 `assistant_not_configured`, 503 `database_unavailable` e 503 `index_test_scope` com mensagens do catálogo e atalho ao painel de infraestrutura
-- [ ] 6.5.3 Manter o rascunho em qualquer erro
-- [ ] 6.5.4 Escrever testes para cada código de `missing` e cada erro de transporte
-- [ ] 6.5.5 Gate D
+- [x] 6.5.1 Consultar `assistant_availability_get` e, com `state = unavailable`, mostrar a `message` e o caminho de correção para cada código de `missing`, sem enviar pergunta — `AvailabilityNotice.svelte`: `message` da API e caminho de correção para cada código de `missing`, sem liberar o envio
+- [x] 6.5.2 Tratar `tools_not_supported`, stack fora do ar, 401 `app_token_invalid`, 503 `assistant_not_configured`, 503 `database_unavailable` e 503 `index_test_scope` com mensagens do catálogo e atalho ao painel de infraestrutura — `chatErrorShortcut` e fallbacks do catálogo em `chat.ts`; atalhos à infraestrutura e às Configurações no `Composer` e no `AvailabilityNotice`
+- [x] 6.5.3 Manter o rascunho em qualquer erro — o rascunho fica no campo em qualquer erro (testado)
+- [x] 6.5.4 Escrever testes para cada código de `missing` e cada erro de transporte — `tests/chat-availability.test.ts` (cada código de `missing` e cada erro de transporte)
+- [x] 6.5.5 Gate D — `cargo test --locked` e `npm test` verdes
 
 ---
 
@@ -370,20 +370,20 @@ Ref: plan "Ordem de entrega" 6; spec FR-030 a FR-032, SC-010; research Decision 
 
 Ref: spec US5.1 a US5.5; chat-http.md `ActionProposal`; decisão 1.5.5
 
-- [ ] 7.1.1 Implementar `ProposalCard.svelte` com tipo, `document_name`, `engine`, `reason` e estado em português; `reason` em bloco rotulado "texto do assistente, não validado" e dados de decisão só dos campos estruturados
-- [ ] 7.1.2 Oferecer "Confirmar"/"Recusar" só para `pending` em conversa `full`, sempre após ação explícita; cliques repetidos tratados como idempotentes
-- [ ] 7.1.3 Mostrar `failure.message` quando `failed` e anunciar a mudança de estado conforme 1.5.5
-- [ ] 7.1.4 Escrever `chat-proposals.test.ts` (confirmar, recusar, `read_only` sem botão, clique repetido)
-- [ ] 7.1.5 Gate D
+- [x] 7.1.1 Implementar `ProposalCard.svelte` com tipo, `document_name`, `engine`, `reason` e estado em português; `reason` em bloco rotulado "texto do assistente, não validado" e dados de decisão só dos campos estruturados — `ProposalCard.svelte`: tipo, `document_name`, `engine`, estado em português; `reason` como texto simples no bloco "Texto do assistente, não validado"
+- [x] 7.1.2 Oferecer "Confirmar"/"Recusar" só para `pending` em conversa `full`, sempre após ação explícita; cliques repetidos tratados como idempotentes — "Confirmar"/"Recusar" só para `pending` em conversa `full` (`read_only` ou projeto arquivado: sem botão), por clique explícito; `ChatStore.decideProposal` ignora cliques durante a decisão e a API é idempotente
+- [x] 7.1.3 Mostrar `failure.message` quando `failed` e anunciar a mudança de estado conforme 1.5.5 — `failure.message` quando `failed`; anúncio `aria-live` da mudança de estado pelo `ChatAnnouncer` (`proposalAnnouncement`, decisão 1.5.5)
+- [x] 7.1.4 Escrever `chat-proposals.test.ts` (confirmar, recusar, `read_only` sem botão, clique repetido) — `tests/chat-proposals.test.ts` (confirmar, recusar, `read_only` sem botão, clique repetido, 409, falha, anúncio)
+- [x] 7.1.5 Gate D — `cargo test --locked` e `npm test` verdes
 
 ### 7.2 Status do job sem polling e ida ao processamento `[M]`
 
 Ref: spec US5.2, US5.6, FR-032; research Decision 8; `ProjectDetail.svelte`, `App.svelte`
 
-- [ ] 7.2.1 Mostrar o status do `job` da resposta da confirmação e relê-lo ao reabrir a conversa, rotulado com o momento da última leitura
-- [ ] 7.2.2 Elevar `panelOpen` de `ProjectDetail.svelte` ao store e implementar `onOpenProcessing` para levar à área de processamento do documento
-- [ ] 7.2.3 Garantir por teste que não há polling nem assinatura de eventos ao vivo por causa do cartão
-- [ ] 7.2.4 Gate D
+- [x] 7.2.1 Mostrar o status do `job` da resposta da confirmação e relê-lo ao reabrir a conversa, rotulado com o momento da última leitura — status do `job` da resposta da confirmação e da leitura da conversa, rotulado com "status lido às HH:MM:SS" (`view.readAt` / `decided[id].readAt`)
+- [x] 7.2.2 Elevar `panelOpen` de `ProjectDetail.svelte` ao store e implementar `onOpenProcessing` para levar à área de processamento do documento — `panelOpen` elevado para `projectsState.panelOpen`; `requestProcessing`/`focusDocumentId` consumidos pelo `ProjectDetail` quando a árvore carrega; `AssistantView.openProcessing` leva ao projeto e ao documento
+- [x] 7.2.3 Garantir por teste que não há polling nem assinatura de eventos ao vivo por causa do cartão — teste sem `setInterval`/`setTimeout`/assinatura de eventos por causa do cartão (relógio simulado e varredura do fonte)
+- [x] 7.2.4 Gate D — `cargo test --locked` e `npm test` verdes
 
 ---
 

@@ -139,7 +139,7 @@
         </div>
         <!-- Sempre montada: a conversa selecionada, o rascunho e a rolagem sobrevivem à troca de aba (FR-002). -->
         <div class="view" hidden={view !== "assistant"}>
-          <AssistantView active={view === "assistant"} onOpenProjects={() => (view = "projects")} onOpenSettings={() => (view = "settings")} />
+          <AssistantView active={view === "assistant"} onOpenProjects={() => (view = "projects")} onOpenSettings={() => (view = "settings")} onOpenInfra={() => (view = "infra")} />
         </div>
         {#if view === "projects"}
           <div class="view">

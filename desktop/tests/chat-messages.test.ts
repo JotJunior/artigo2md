@@ -13,7 +13,7 @@ import { chatToolRoundText } from "../src/lib/messages";
 import type { Scheduler } from "../src/lib/processing.svelte";
 import type { AppError } from "../src/lib/types";
 import fixtures from "./fixtures/chat-contract.json";
-import { Harness, tick, until } from "./ui-helpers";
+import { Harness, readyGate, tick, until } from "./ui-helpers";
 
 const conversation = fixtures.conversation as unknown as Conversation;
 
@@ -124,7 +124,7 @@ beforeEach(() => h.setup());
 afterEach(() => h.teardown());
 
 async function open(s: Setup, props: Record<string, unknown> = {}): Promise<HTMLElement> {
-  h.render(AssistantView, { store: s.store, list: s.list, active: true, ...props });
+  h.render(AssistantView, { store: s.store, list: s.list, active: true, gateStore: readyGate(), ...props });
   await tick();
   s.store.select(1, conversation);
   await tick();

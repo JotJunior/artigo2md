@@ -302,6 +302,39 @@ export function isConversationBusy(error: AppError): boolean {
   return error.code === "conversationBusy" || (error.code === "apiError" && error.api?.code === "conversation_busy");
 }
 
+/** Mensagens do catálogo para os códigos da API que dependem da infraestrutura ou das Configurações. */
+const CHAT_ERROR_FALLBACKS: Record<string, string> = {
+  app_token_invalid: messages.chatErrorFallback_app_token_invalid,
+  assistant_not_configured: messages.chatErrorFallback_assistant_not_configured,
+  database_unavailable: messages.chatErrorFallback_database_unavailable,
+  index_test_scope: messages.chatErrorFallback_index_test_scope,
+  assistant_unavailable: messages.chatErrorFallback_assistant_unavailable,
+};
+
+/** Para onde levar a pessoa depois de um erro de envio: o painel de infraestrutura ou as Configurações do assistente. */
+export type ChatErrorShortcut = "infra" | "settings";
+
+/**
+ * Atalho de correção de um erro de chat (tarefa 6.5.2): stack fora do ar, 401 `app_token_invalid`, 503
+ * `assistant_not_configured`, `database_unavailable` e `index_test_scope` levam à infraestrutura; 503
+ * `assistant_unavailable` (inclui `tools_not_supported`: escolher outro modelo) leva às Configurações.
+ */
+export function chatErrorShortcut(error: AppError): ChatErrorShortcut | null {
+  if (error.code === "apiUnavailable") return "infra";
+  if (error.code !== "apiError" || !error.api) return null;
+  switch (error.api.code) {
+    case "app_token_invalid":
+    case "assistant_not_configured":
+    case "database_unavailable":
+    case "index_test_scope":
+      return "infra";
+    case "assistant_unavailable":
+      return "settings";
+    default:
+      return null;
+  }
+}
+
 /** Mensagem em português para um erro de comando do chat; a `message` da API só para códigos do contrato. */
 export function chatErrorMessage(error: AppError): string {
   if (error.code === "apiError") {
@@ -309,7 +342,9 @@ export function chatErrorMessage(error: AppError): string {
     if (api && (CHAT_API_CODES as readonly string[]).includes(api.code) && api.message.trim() !== "") {
       return api.message;
     }
-    return messages.apiGenericError;
+    // Sem a `message` da API, o catálogo cobre os códigos de infraestrutura e de disponibilidade (tarefa 6.5.2).
+    const fallback = api ? CHAT_ERROR_FALLBACKS[api.code] : undefined;
+    return fallback ?? messages.apiGenericError;
   }
   if (error.code === "apiUnavailable") return messages.chatApiUnavailable;
   return errorMessage(error.code, "settings");
@@ -377,6 +412,16 @@ export async function chatSend(
 
 export function chatStop(conversationId: number): Promise<CancelResult> {
   return call<CancelResult>("chat_stop", { conversationId });
+}
+
+// ---- Propostas de ação (confirmar e recusar são idempotentes na API) ----
+
+export function proposalConfirm(conversationId: number, proposalId: number): Promise<ActionProposal> {
+  return call<ActionProposal>("proposal_confirm", { conversationId, proposalId });
+}
+
+export function proposalDecline(conversationId: number, proposalId: number): Promise<ActionProposal> {
+  return call<ActionProposal>("proposal_decline", { conversationId, proposalId });
 }
 
 // ---- Assistente ----

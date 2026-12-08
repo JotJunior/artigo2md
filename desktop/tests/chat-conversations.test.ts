@@ -11,7 +11,7 @@ import { ConversationListStore, sortConversations, type ConversationListClient }
 import { projectsState } from "../src/lib/projects.svelte";
 import type { AppError, ProjectSummary } from "../src/lib/types";
 import fixtures from "./fixtures/chat-contract.json";
-import { Harness, tick } from "./ui-helpers";
+import { Harness, readyGate, tick } from "./ui-helpers";
 
 const modelsPy = readFileSync("../src/artigo2md/store/models.py", "utf8");
 
@@ -84,7 +84,7 @@ beforeEach(() => {
 afterEach(() => h.teardown());
 
 async function open(w: World, extra: Record<string, unknown> = {}): Promise<HTMLElement> {
-  const root = h.render(AssistantView, { store: w.chat, list: w.list, active: true, onOpenProjects: vi.fn(), ...extra });
+  const root = h.render(AssistantView, { store: w.chat, list: w.list, active: true, gateStore: readyGate(), onOpenProjects: vi.fn(), ...extra });
   await tick();
   return root;
 }
