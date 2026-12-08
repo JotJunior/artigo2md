@@ -95,6 +95,8 @@
         return projectsState.openProject
           ? `${messages.navProjects} › ${projectsState.openProject.name}`
           : `${messages.navProjects} · ${messages.statusNoProject}`;
+      case "assistant":
+        return messages.navAssistant;
       case "infra":
         return messages.navInfra;
       case "settings":

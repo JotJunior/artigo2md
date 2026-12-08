@@ -1,0 +1,67 @@
+{
+  "conversation": {
+    "id": 1, "project_id": 3, "project_name": "Artigos", "title": "Nova conversa", "mode": "full",
+    "created_at": "2026-12-08T10:00:00+00:00", "updated_at": "2026-12-08T10:05:00+00:00", "generating": false,
+    "cost": {"computed_usd": "0", "computed_messages": 0, "local_zero_messages": 0, "unknown_messages": 0, "unavailable_messages": 0}
+  },
+  "conversationAllProjects": {
+    "id": 2, "project_id": null, "project_name": null, "title": "Visão geral", "mode": "full",
+    "created_at": "2026-12-08T10:00:00+00:00", "updated_at": "2026-12-08T10:05:00+00:00", "generating": true,
+    "cost": {"computed_usd": "0.0001", "computed_messages": 1, "local_zero_messages": 0, "unknown_messages": 0, "unavailable_messages": 0}
+  },
+  "userMessage": {
+    "id": 9, "conversation_id": 1, "role": "user", "content": "Quantos documentos?", "status": "completed",
+    "status_reason": null, "error": null, "provider": null, "model": null, "usage": null, "cost": null,
+    "annotations": null, "notices": [], "proposals": [],
+    "created_at": "2026-12-08T10:00:00+00:00", "finished_at": "2026-12-08T10:00:00+00:00"
+  },
+  "assistantMessage": {
+    "id": 10, "conversation_id": 1, "role": "assistant", "content": "Veja [3] e o número 42.", "status": "completed",
+    "status_reason": null, "error": null, "provider": "anthropic", "model": "claude-haiku",
+    "usage": [{"completeness": "complete", "input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": null, "service_tier": "standard"}],
+    "cost": {"status": "computed", "amount_usd": "0.0001", "calls": [{
+      "status": "computed", "amount_usd": "0.0001",
+      "breakdown": [{"category": "input", "tokens": 10, "usd_per_mtok": "1", "amount_usd": "0.00001"}],
+      "price_source_url": "https://exemplo.test/preco", "price_recorded_on": "2026-12-02", "price_tier": "prompt_up_to_100000"}]},
+    "annotations": {
+      "citations": [
+        {"ref": 3, "start": 6, "end": 9, "status": "verified", "passage": {
+          "ref": 3, "project_id": 1, "project_name": "P", "document_id": 7, "document_name": "a.pdf", "page_kind": "page",
+          "page_start": 4, "page_end": 4, "text": "trecho", "outdated": false, "document_absent": false, "document_state": "current"}},
+        {"ref": 8, "start": 0, "end": 1, "status": "unverified", "passage": null}
+      ],
+      "numbers": [{"start": 20, "end": 22, "text": "42", "status": "unverified"}],
+      "rejected_citations": 1, "unverified_numbers": 1
+    },
+    "notices": [{"code": "partial_coverage", "message": "Parte do acervo não foi indexada."}],
+    "proposals": [{
+      "id": 5, "conversation_id": 1, "message_id": 10, "kind": "convert", "document_id": 7, "document_name": "a.pdf",
+      "project_id": 1, "engine": "auto", "reason": "porque sim", "status": "pending", "failure": null, "job": null,
+      "created_at": "2026-12-08T10:00:00+00:00", "decided_at": null}],
+    "created_at": "2026-12-08T10:00:00+00:00", "finished_at": "2026-12-08T10:00:05+00:00"
+  },
+  "errorMessage": {
+    "id": 11, "conversation_id": 1, "role": "assistant", "content": "Resposta parcial", "status": "error",
+    "status_reason": "max_tokens", "error": {"code": "max_tokens", "message": "A resposta foi cortada."},
+    "provider": "anthropic", "model": "claude-haiku", "usage": null, "cost": null, "annotations": null,
+    "notices": [], "proposals": [], "created_at": "2026-12-08T10:00:00+00:00", "finished_at": "2026-12-08T10:00:05+00:00"
+  },
+  "events": {
+    "message_started": {"kind": "message_started", "conversation_id": 1, "user_message_id": 9, "message_id": 10, "provider": "anthropic", "model": "claude-haiku"},
+    "text_delta": {"kind": "text_delta", "message_id": 10, "text": "Veja"},
+    "tool_round": {"kind": "tool_round", "message_id": 10, "round": 1, "calls": [{"name": "search_passages", "outcome": "ok"}]},
+    "proposal_created": {"kind": "proposal_created", "proposal": {
+      "id": 5, "conversation_id": 1, "message_id": 10, "kind": "convert", "document_id": 7, "document_name": "a.pdf",
+      "project_id": 1, "engine": "auto", "reason": "porque sim", "status": "pending", "failure": null, "job": null,
+      "created_at": "2026-12-08T10:00:00+00:00", "decided_at": null}},
+    "transport_lost": {"kind": "transport_lost", "reason": "connection_lost"}
+  },
+  "cancelResult": {"cancelled": true, "message_id": 10},
+  "cancelIdle": {"cancelled": false, "message_id": null},
+  "availability": {
+    "provider": "anthropic", "state": "unavailable", "missing": ["credential_not_delivered"], "message": "Falta entregar a chave.",
+    "remote": {"credential_present": true, "notice_accepted": false}, "local": {"reachable": null, "model_present": null}
+  },
+  "notice": {"version": 1, "leaves_machine": ["a"], "stays_local": ["b"], "accepted": false, "accepted_at": null},
+  "providerChoice": {"provider": "ollama", "remote_model": "claude-haiku", "local_model": null}
+}

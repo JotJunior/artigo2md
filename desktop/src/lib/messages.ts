@@ -459,12 +459,87 @@ export const messages = {
   assistantCopied: "Copiado.",
   assistantCopyFailed: "Não foi possível copiar; selecione o texto e use Cmd+C.",
   assistantReadyNote: "Nada a fazer: o modo local está pronto.",
+
+  // Assistente do acervo (chat): aba, conversas e mensagens (feature desktop-chat; research Decision 13 a 17)
+  navAssistant: "Assistente",
+  chatTitle: "Assistente do acervo",
+  chatConversationsLabel: "Conversas",
+  chatMessagesLabel: "Mensagens da conversa",
+  chatNewConversation: "Nova conversa",
+  chatNoConversations: "Nenhuma conversa ainda. Crie uma para perguntar sobre os seus documentos.",
+  chatNoActiveProject: "Nenhum projeto ativo. Crie um projeto e adicione documentos para conversar com o acervo.",
+  chatOpenProjects: "Abrir Projetos",
+  chatOpenProject: "Abrir o projeto",
+  chatNoSelection: "Escolha uma conversa na lista ou crie uma nova.",
+  chatScopeAll: "Todos os projetos",
+  chatScopeLabel: "Escopo",
+  chatTitleLabel: "Título (opcional)",
+  chatTitleInvalid: "O título precisa ter de 1 a 200 caracteres.",
+  chatCreate: "Criar conversa",
+  chatCreating: "Criando…",
+  chatFilterLabel: "Filtrar por projeto",
+  chatFilterAll: "Todos os projetos",
+  chatLoadMoreConversations: "Carregar mais conversas",
+  chatLoadEarlier: "Carregar anteriores",
+  chatLoadingEarlier: "Carregando…",
+  chatGoToEnd: "Ir para o fim",
+  chatConversationGone: "Esta conversa não existe mais.",
+  chatGeneratingBadge: "gerando",
+  chatGeneratingAria: "Gerando resposta",
+  chatStatusGenerating: "Assistente gerando",
+  chatStatusGeneratingAria: "O assistente está gerando uma resposta",
+  chatProviderInProgress: "Em andamento com",
+  chatLoading: "Carregando…",
+  chatListError: "Não foi possível carregar as conversas.",
+  chatMessagesError: "Não foi possível carregar as mensagens.",
+  chatRetryRefresh: "Tentar atualizar",
+  chatApiUnavailable: "Os serviços locais não estão acessíveis. Suba a infraestrutura e tente de novo.",
+  chatReadOnlyArchived: "Este projeto está arquivado: a conversa fica só para leitura.",
+
+  // Apagar conversa
+  chatDeleteTitle: "Apagar conversa",
+  chatDeleteConfirm: "Apagar",
+  chatDeleteCancel: "Cancelar",
+  chatDeleteBody: "A conversa e as suas mensagens serão apagadas. Os jobs de conversão já iniciados continuam.",
+  chatDeleteBusy: "Esta conversa está gerando uma resposta. Pare a geração antes de apagar.",
+
+  // Campo de pergunta (FR-009)
+  chatComposerLabel: "Pergunta ao assistente",
+  chatComposerPlaceholder: "Pergunte sobre os documentos do acervo",
+  chatSend: "Enviar",
+  chatStop: "Parar",
+  chatStopping: "Parando…",
+  chatQuestionEmpty: "Escreva uma pergunta antes de enviar.",
+  chatQuestionTooLong: "A pergunta passa de 4000 caracteres. Encurte o texto e envie de novo.",
+  chatQuestionControlChars: "A pergunta tem caracteres de controle que não são aceitos. Remova-os e envie de novo.",
+  chatSendDisabledBusy: "Esta conversa está gerando uma resposta.",
+
+  // Estado da mensagem (FR-015)
+  chatRoleUser: "Você",
+  chatRoleAssistant: "Assistente",
+  chatMessageGenerating: "Gerando a resposta…",
+  chatMessageCompleted: "Resposta concluída",
+  chatMessageInterrupted: "Resposta interrompida: o texto abaixo é parcial.",
+  chatMessageError: "A resposta terminou com erro.",
+  chatMessageIncomplete: "Resposta incompleta: o texto abaixo pode estar cortado.",
+  chatMessageUnknownStatus: "Estado da resposta desconhecido.",
+  chatConnectionInterrupted: "Conexão interrompida",
+  chatConnectionInterruptedHint: "A conexão com a resposta foi interrompida. O texto parcial continua visível até a conversa ser atualizada.",
+  chatAnnouncementStarted: "O assistente começou a responder.",
+  chatAnnouncementFinished: "O assistente terminou a resposta.",
+  chatAnnouncementStopped: "A resposta foi interrompida.",
+  chatAnnouncementFailed: "A resposta terminou com erro.",
 } as const;
 
 /** Texto de `apiUnavailable`: cita a porta em uso quando conhecida (project-api-usage.md). */
 export function apiUnavailableAt(port?: number): string {
   const where = port !== undefined ? ` em 127.0.0.1:${port}` : "";
   return `Os serviços locais não estão acessíveis${where}. ${messages.apiUnavailableHint}`;
+}
+
+/** Indicação de progresso do `tool_round` (FR-011): só o número da rodada, nunca argumentos nem resultados. */
+export function chatToolRoundText(round: number): string {
+  return `Consultando o acervo, rodada ${round}`;
 }
 
 /** Progresso de uma operação de adicionar: "Copiando: 3 de 10"; sem total (listagem), só a contagem. */

@@ -140,7 +140,7 @@ export type ImageStatus =
   | "projectUnavailable";
 
 /** Telas da barra lateral. */
-export type View = "files" | "projects" | "settings" | "infra";
+export type View = "files" | "projects" | "assistant" | "settings" | "infra";
 
 // ---- desktop-projects: modelos IPC (espelho de src-tauri/src/project_model.rs) ----
 

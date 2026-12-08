@@ -156,11 +156,11 @@ Ref: plan "Ordem de entrega" 2; spec FR-001 a FR-016, FR-041 a FR-046; research 
 
 Ref: contracts/tauri-commands.md "Tipos da ponte"; plan "Convenções de Borda"; `desktop/src/lib/{types,messages}.ts`
 
-- [ ] 3.1.1 Criar `desktop/src/lib/chat.ts` como único módulo que invoca os comandos de chat, com DTOs em `snake_case` e argumentos em `camelCase`
-- [ ] 3.1.2 Acrescentar `View "assistant"`, `ERROR_CODES` novos em `types.ts` e o ícone em `icons.ts`
-- [ ] 3.1.3 Acrescentar ao catálogo `messages.ts` os textos do chat em português (erros, estados, vazios, limites FR-009)
-- [ ] 3.1.4 Estender `contract.test.ts` e `messages.test.ts` com as fixtures do contrato (sem `ARTIGO2MD_STACK=1`) e a paridade com os `ErrorCode` do núcleo
-- [ ] 3.1.5 Gate D
+- [x] 3.1.1 Criar `desktop/src/lib/chat.ts` como único módulo que invoca os comandos de chat, com DTOs em `snake_case` e argumentos em `camelCase` — `desktop/src/lib/chat.ts` (tipos da API, `ChatEvent`, wrappers dos 11 comandos já implementados no núcleo, `chatSend` cria o `Channel`; `document_pdf_*` e `proposal_*` entram nas tarefas dos comandos correspondentes); teste `chat.test.ts` confere nomes e parâmetros contra `chat/commands.rs` e `lib.rs`
+- [x] 3.1.2 Acrescentar `View "assistant"`, `ERROR_CODES` novos em `types.ts` e o ícone em `icons.ts` — `View "assistant"`, ícones `chat`, `pulse`, `linkSolid`, `linkBroken` (forma própria por estado); os `ERROR_CODES` `conversationBusy`/`generationLimit`/`validationFailed` já existiam desde a 2.1; `App.svelte` ganhou só o rótulo de contexto da barra de status
+- [x] 3.1.3 Acrescentar ao catálogo `messages.ts` os textos do chat em português (erros, estados, vazios, limites FR-009) — bloco "Assistente do acervo (chat)" em `messages.ts` e `chatToolRoundText`
+- [x] 3.1.4 Estender `contract.test.ts` e `messages.test.ts` com as fixtures do contrato (sem `ARTIGO2MD_STACK=1`) e a paridade com os `ErrorCode` do núcleo — `tests/fixtures/chat-contract.json` + `contract.test.ts` (campos iguais aos structs Rust, `kind` dos eventos, limites 4000/200 lidos do Python) e `messages.test.ts`; a paridade de `ErrorCode` já é o teste Rust `code_set_matches_error_codes_in_types_ts`
+- [x] 3.1.5 Gate D — `cargo test --locked` 695 ok, `npm test` 616 ok
 
 ### 3.2 Helper único de exibição de texto e regra anti `{@html}` `[C]`
 
