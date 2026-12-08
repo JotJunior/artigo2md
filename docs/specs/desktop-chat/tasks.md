@@ -27,67 +27,67 @@ Cada resolução é registrada como "Decision 13+" em `docs/specs/desktop-chat/r
 
 Ref: checklists/ux.md CHK003, CHK004, CHK005, CHK022, CHK024; spec FR-004, FR-010, FR-033; chat-http.md (paginação `limit`/`offset`)
 
-- [ ] 1.1.1 Definir a rolagem durante o streaming (acompanha o fim enquanto a pessoa está no fim; para de acompanhar ao rolar para cima; botão "ir para o fim") e registrar em research (CHK003)
-- [ ] 1.1.2 Definir a interface de mensagens antigas (botão "Carregar anteriores" com indicador, página padrão do app dentro de 1..500) e registrar (CHK004)
-- [ ] 1.1.3 Definir os estados vazios: nenhuma conversa, nenhum projeto ativo para escolher escopo, projeto sem documentos indexados (`empty_index`), com texto em português e atalho (CHK005)
-- [ ] 1.1.4 Definir o que a barra do assistente mostra quando o provedor global muda enquanto outra conversa gera (a geração em curso mantém o `provider` do `message_started`; a nova escolha vale para a próxima pergunta) (CHK022)
-- [ ] 1.1.5 Definir tamanho mínimo de janela, largura da lista e do painel de PDF ao lado (valores como metas de projeto, não dado externo) (CHK024)
-- [ ] 1.1.6 Marcar os cinco itens `[x]` em `checklists/ux.md` citando a decisão e conferir que nenhum valor foi tratado como dado de sistema externo
+- [x] 1.1.1 Definir a rolagem durante o streaming (acompanha o fim enquanto a pessoa está no fim; para de acompanhar ao rolar para cima; botão "ir para o fim") e registrar em research (CHK003)
+- [x] 1.1.2 Definir a interface de mensagens antigas (botão "Carregar anteriores" com indicador, página padrão do app dentro de 1..500) e registrar (CHK004)
+- [x] 1.1.3 Definir os estados vazios: nenhuma conversa, nenhum projeto ativo para escolher escopo, projeto sem documentos indexados (`empty_index`), com texto em português e atalho (CHK005)
+- [x] 1.1.4 Definir o que a barra do assistente mostra quando o provedor global muda enquanto outra conversa gera (a geração em curso mantém o `provider` do `message_started`; a nova escolha vale para a próxima pergunta) (CHK022)
+- [x] 1.1.5 Definir tamanho mínimo de janela, largura da lista e do painel de PDF ao lado (valores como metas de projeto, não dado externo) (CHK024)
+- [x] 1.1.6 Marcar os cinco itens `[x]` em `checklists/ux.md` citando a decisão e conferir que nenhum valor foi tratado como dado de sistema externo
 
 ### 1.2 Registrar decisões de UX (Ambiguity) `[A]`
 
 Ref: checklists/ux.md CHK011, CHK012, CHK015, CHK021; spec Edge Cases, US2.3, "Lacunas conhecidas" 1; plan "Riscos"
 
-- [ ] 1.2.1 Decidir a troca de conversa com o PDF aberto (o painel fecha ao trocar para conversa cujo documento não pertence a ela; permanece só se o documento é citado na conversa visível) e registrar (CHK011)
-- [ ] 1.2.2 Decidir a forma da indicação de geração em segundo plano na lista (ícone com forma própria mais texto "gerando" e `aria-label`, nunca só cor) (CHK012)
-- [ ] 1.2.3 Decidir o critério `verified` x `unverified` sem depender de cor (texto, forma de ícone e borda distintos; termo "referência", nunca "verificada") (CHK015)
-- [ ] 1.2.4 Decidir a regra de detecção de "sem título" ao reabrir (título igual à constante `DEFAULT_CHAT_TITLE` da API, lida de `src/artigo2md/store/models.py` e protegida por teste) e registrar o risco de acoplamento (CHK021)
-- [ ] 1.2.5 Marcar CHK011, CHK012, CHK015 e CHK021 `[x]` em `checklists/ux.md` com a citação das decisões
+- [x] 1.2.1 Decidir a troca de conversa com o PDF aberto (o painel fecha ao trocar para conversa cujo documento não pertence a ela; permanece só se o documento é citado na conversa visível) e registrar (CHK011)
+- [x] 1.2.2 Decidir a forma da indicação de geração em segundo plano na lista (ícone com forma própria mais texto "gerando" e `aria-label`, nunca só cor) (CHK012)
+- [x] 1.2.3 Decidir o critério `verified` x `unverified` sem depender de cor (texto, forma de ícone e borda distintos; termo "referência", nunca "verificada") (CHK015)
+- [x] 1.2.4 Decidir a regra de detecção de "sem título" ao reabrir (título igual à constante `DEFAULT_CHAT_TITLE` da API, lida de `src/artigo2md/store/models.py` e protegida por teste) e registrar o risco de acoplamento (CHK021)
+- [x] 1.2.5 Marcar CHK011, CHK012, CHK015 e CHK021 `[x]` em `checklists/ux.md` com a citação das decisões
 
 ### 1.3 Definir gaps e decisões de API/transporte `[A]`
 
 Ref: checklists/api.md CHK004, CHK009, CHK010, CHK013, CHK014, CHK015, CHK024; chat-http.md; `src/artigo2md/api/routes/conversations.py`; contracts/tauri-commands.md
 
-- [ ] 1.3.1 Conferir no código real (`src/artigo2md/api/routes/conversations.py` e modelos) o limite de `title` (1 a 200) e registrar a fonte; se não houver constante, registrar que o valor segue o contrato `[PROPOSTA]` e que o servidor é a autoridade (CHK004)
-- [ ] 1.3.2 Definir o tratamento de 422 `validation_failed` com validação local aprovada (mostrar a `message` da API em português, manter o rascunho, sem repetir o envio) (CHK009)
-- [ ] 1.3.3 Definir o tratamento de 404 `not_found` (conversa apagada fora do app ou projeto removido): remover da lista, mensagem em português, sem erro fatal (CHK010)
-- [ ] 1.3.4 Decidir o que fazer quando o fluxo acaba sem `message_final` (`transport_lost`): reler `GET .../messages` da conversa e mostrar a mensagem como a API a gravou (`interrupted`), mantendo o texto parcial visível até a releitura (CHK013)
-- [ ] 1.3.5 Definir o tamanho de página padrão da lista de conversas e de mensagens do app (CHK024)
-- [ ] 1.3.6 Resolver o conflito entre "o app permite várias conversas gerando" e o teto local do plan: registrar o teto local como requisito do app (não é teto de custo; FR-022 intacto) e a mensagem em português ao atingi-lo (CHK015)
-- [ ] 1.3.7 Marcar os itens `[x]` em `checklists/api.md` com a citação das decisões (os de limites numéricos ficam para a 1.6)
+- [x] 1.3.1 Conferir no código real (`src/artigo2md/api/routes/conversations.py` e modelos) o limite de `title` (1 a 200) e registrar a fonte; se não houver constante, registrar que o valor segue o contrato `[PROPOSTA]` e que o servidor é a autoridade (CHK004)
+- [x] 1.3.2 Definir o tratamento de 422 `validation_failed` com validação local aprovada (mostrar a `message` da API em português, manter o rascunho, sem repetir o envio) (CHK009)
+- [x] 1.3.3 Definir o tratamento de 404 `not_found` (conversa apagada fora do app ou projeto removido): remover da lista, mensagem em português, sem erro fatal (CHK010)
+- [x] 1.3.4 Decidir o que fazer quando o fluxo acaba sem `message_final` (`transport_lost`): reler `GET .../messages` da conversa e mostrar a mensagem como a API a gravou (`interrupted`), mantendo o texto parcial visível até a releitura (CHK013)
+- [x] 1.3.5 Definir o tamanho de página padrão da lista de conversas e de mensagens do app (CHK024)
+- [x] 1.3.6 Resolver o conflito entre "o app permite várias conversas gerando" e o teto local do plan: registrar o teto local como requisito do app (não é teto de custo; FR-022 intacto) e a mensagem em português ao atingi-lo (CHK015)
+- [x] 1.3.7 Marcar os itens `[x]` em `checklists/api.md` com a citação das decisões (os de limites numéricos ficam para a 1.6)
 
 ### 1.4 Definir requisitos de segurança ainda abertos `[C]`
 
 Ref: checklists/security.md CHK006, CHK010, CHK017, CHK018, CHK022; spec FR-041, FR-043; research Decision 12 (F1, F3, F4, H3)
 
-- [ ] 1.4.1 Definir o requisito testável de que o Ollama só é acessado em `host.docker.internal`/loopback e nada dele sai (fonte: `src/artigo2md/llm/`; teste com guarda de rede da API, sem provedor real) (CHK006)
-- [ ] 1.4.2 Declarar que `document_name`, `project_name`, `title`, `error.message` e `failure.message` também passam pelo helper único de texto, ampliando a lista de quatro campos de FR-041 (CHK010)
-- [ ] 1.4.3 Definir o critério verificável de limpeza do campo da chave (`type=password`, `autocomplete=off`, valor zerado do estado após `assistant_key_save`) (CHK017)
-- [ ] 1.4.4 Definir o requisito de que o caminho local do PDF nunca aparece em erro, log, retorno de probe ou mensagem da interface, com teste (CHK018)
-- [ ] 1.4.5 Definir o comportamento para PDF malicioso (MediaBox gigante, JavaScript embutido, XFA, recurso remoto): limite de área de canvas, sem script, sem rede, falha segura com mensagem em português (CHK022)
-- [ ] 1.4.6 Marcar os itens `[x]` em `checklists/security.md` com a citação das decisões
+- [x] 1.4.1 Definir o requisito testável de que o Ollama só é acessado em `host.docker.internal`/loopback e nada dele sai (fonte: `src/artigo2md/llm/`; teste com guarda de rede da API, sem provedor real) (CHK006)
+- [x] 1.4.2 Declarar que `document_name`, `project_name`, `title`, `error.message` e `failure.message` também passam pelo helper único de texto, ampliando a lista de quatro campos de FR-041 (CHK010)
+- [x] 1.4.3 Definir o critério verificável de limpeza do campo da chave (`type=password`, `autocomplete=off`, valor zerado do estado após `assistant_key_save`) (CHK017)
+- [x] 1.4.4 Definir o requisito de que o caminho local do PDF nunca aparece em erro, log, retorno de probe ou mensagem da interface, com teste (CHK018)
+- [x] 1.4.5 Definir o comportamento para PDF malicioso (MediaBox gigante, JavaScript embutido, XFA, recurso remoto): limite de área de canvas, sem script, sem rede, falha segura com mensagem em português (CHK022)
+- [x] 1.4.6 Marcar os itens `[x]` em `checklists/security.md` com a citação das decisões
 
 ### 1.5 Definir requisitos de acessibilidade abertos `[A]`
 
 Ref: checklists/a11y.md CHK003, CHK004, CHK005, CHK008, CHK009, CHK011, CHK012, CHK013, CHK014; spec FR-046
 
-- [ ] 1.5.1 Definir os atalhos do visualizador (próxima/anterior, zoom mais/menos/ajustar, fechar com Esc) sem conflito com atalhos do sistema (CHK003)
-- [ ] 1.5.2 Definir o gerenciamento de foco: ao abrir o painel de PDF, ao fechar (retorna ao cartão de origem) e ao abrir o diálogo de apagar (armadilha de foco, Esc) (CHK004)
-- [ ] 1.5.3 Definir para onde vai o foco do campo de pergunta após erro, "Parar" e `message_final`, com o rascunho preservado (CHK005)
-- [ ] 1.5.4 Definir a navegação por teclado e leitor de tela da marca de citação até o cartão e de volta (CHK008)
-- [ ] 1.5.5 Definir os anúncios `aria-live="polite"` para erros, avisos do servidor e mudança de estado de proposta (CHK009)
-- [ ] 1.5.6 Definir o nível alvo de contraste, a dependência de cor (CHK012, decisão da 1.2.3), o zoom do visualizador/texto do sistema e o respeito a "reduzir movimento" (CHK011, CHK013, CHK014)
-- [ ] 1.5.7 Marcar os itens `[x]` em `checklists/a11y.md` com a citação das decisões; CHK017 e CHK018 seguem na FASE 9 (humano)
+- [x] 1.5.1 Definir os atalhos do visualizador (próxima/anterior, zoom mais/menos/ajustar, fechar com Esc) sem conflito com atalhos do sistema (CHK003)
+- [x] 1.5.2 Definir o gerenciamento de foco: ao abrir o painel de PDF, ao fechar (retorna ao cartão de origem) e ao abrir o diálogo de apagar (armadilha de foco, Esc) (CHK004)
+- [x] 1.5.3 Definir para onde vai o foco do campo de pergunta após erro, "Parar" e `message_final`, com o rascunho preservado (CHK005)
+- [x] 1.5.4 Definir a navegação por teclado e leitor de tela da marca de citação até o cartão e de volta (CHK008)
+- [x] 1.5.5 Definir os anúncios `aria-live="polite"` para erros, avisos do servidor e mudança de estado de proposta (CHK009)
+- [x] 1.5.6 Definir o nível alvo de contraste, a dependência de cor (CHK012, decisão da 1.2.3), o zoom do visualizador/texto do sistema e o respeito a "reduzir movimento" (CHK011, CHK013, CHK014)
+- [x] 1.5.7 Marcar os itens `[x]` em `checklists/a11y.md` com a citação das decisões; CHK017 e CHK018 seguem na FASE 9 (humano)
 
 ### 1.6 Fixar limites numéricos e teto local de gerações `[C]`
 
 Ref: checklists/security.md CHK020; checklists/api.md CHK014, CHK015, CHK023; research Decision 4, Decision 12 (F4, F5, F6)
 
-- [ ] 1.6.1 Fixar `MAX_PDF_BYTES` (ponto de partida 50 MB, a confirmar com PDF real no spike 5.2) e registrar a justificativa e o critério de teste (CHK023)
-- [ ] 1.6.2 Fixar os limites do SSE: tamanho máximo de quadro, tamanho máximo de buffer, `read_timeout` (3 x 15 s, `chat-http.md` keep-alive de 15 s), prazo absoluto por geração e agrupamento de `text_delta` (CHK014)
-- [ ] 1.6.3 Fixar o teto local de gerações simultâneas (ponto de partida 4) e a mensagem em português, sem teto de custo (CHK015, CHK020)
-- [ ] 1.6.4 Fixar a área máxima de canvas e o limite de zoom efetivo do visualizador (a confirmar no spike 5.2)
-- [ ] 1.6.5 Registrar cada valor como constante nomeada prevista (`limits.rs`, módulo `chat`) com o teste que a verifica, e marcar CHK014, CHK015, CHK020 e CHK023 conforme o que ficou fechado
+- [x] 1.6.1 Fixar `MAX_PDF_BYTES` (ponto de partida 50 MB, a confirmar com PDF real no spike 5.2) e registrar a justificativa e o critério de teste (CHK023)
+- [x] 1.6.2 Fixar os limites do SSE: tamanho máximo de quadro, tamanho máximo de buffer, `read_timeout` (3 x 15 s, `chat-http.md` keep-alive de 15 s), prazo absoluto por geração e agrupamento de `text_delta` (CHK014)
+- [x] 1.6.3 Fixar o teto local de gerações simultâneas (ponto de partida 4) e a mensagem em português, sem teto de custo (CHK015, CHK020)
+- [x] 1.6.4 Fixar a área máxima de canvas e o limite de zoom efetivo do visualizador (a confirmar no spike 5.2)
+- [x] 1.6.5 Registrar cada valor como constante nomeada prevista (`limits.rs`, módulo `chat`) com o teste que a verifica, e marcar CHK014, CHK015, CHK020 e CHK023 conforme o que ficou fechado
 
 ---
 
