@@ -166,11 +166,11 @@ Ref: contracts/tauri-commands.md "Tipos da ponte"; plan "Convenções de Borda";
 
 Ref: research Decision 12 F1; spec FR-041, FR-042; checklists/security.md CHK010
 
-- [ ] 3.2.1 Criar o helper de texto simples (remove controles bidirecionais e invisíveis, limita tamanho, preserva quebras de linha) em `desktop/src/lib/`
-- [ ] 3.2.2 Aplicar o helper a todos os campos listados em 1.4.2 em componentes novos; links aparecem como texto, nunca como âncora
-- [ ] 3.2.3 Escrever o teste que falha se `{@html}` aparecer em qualquer componente do chat
-- [ ] 3.2.4 Escrever testes do helper com HTML, script, imagem remota, iframe, link, controles bidi e texto que imita rótulos ("Verificado", "Confirmado pelo sistema")
-- [ ] 3.2.5 Gate D
+- [x] 3.2.1 Criar o helper de texto simples (remove controles bidirecionais e invisíveis, limita tamanho, preserva quebras de linha) em `desktop/src/lib/` — `desktop/src/lib/plain-text.ts` (`plainText`, `TEXT_LIMITS`); remove C0/C1, bidi, invisíveis e caracteres de tag, troca substituto isolado por U+FFFD, normaliza quebras e corta em code points; U+200C/U+200D ficam (emoji composto e escrita persa; exceção documentada); sem lookbehind (piso Safari 14)
+- [x] 3.2.2 Aplicar o helper a todos os campos listados em 1.4.2 em componentes novos; links aparecem como texto, nunca como âncora — componente `PlainText.svelte` é o caminho de exibição (nó de texto, `pre-wrap`, sem âncora); como os componentes do chat ainda não existem, a aplicação aos campos de 1.4.2 é imposta pelo teste de varredura (interpolação direta de `content`, `reason`, `document_name`, `project_name`, `title`, `text`, `message` em componente do chat falha) e cada componente das tarefas 3.5, 3.6 e 4.2 o usa
+- [x] 3.2.3 Escrever o teste que falha se `{@html}` aparecer em qualquer componente do chat — `plain-text.test.ts`: nenhum `{@html}` em `src/components` e sem `innerHTML`/âncora dinâmica nos componentes do chat
+- [x] 3.2.4 Escrever testes do helper com HTML, script, imagem remota, iframe, link, controles bidi e texto que imita rótulos ("Verificado", "Confirmado pelo sistema") — `plain-text.test.ts` (HTML, script, imagem remota, iframe, link, bidi, rótulos imitados; helper e componente)
+- [x] 3.2.5 Gate D — `cargo test --locked` 695 ok, `npm test` 641 ok
 
 ### 3.3 Store do assistente `[A]`
 
