@@ -1,10 +1,13 @@
-"""Medição de SC-006 (chat-engine, tarefas 8.2.1 e 8.2.2; spec SC-006, research Decision 19).
+"""Medição e teste de regressão de SC-006 (chat-engine, tarefas 8.2.1, 8.2.2, 10.1; spec SC-006, research Decision 19).
 
-As metas de 500 ms até o primeiro pedaço e de 2 s para o cancelamento são `[PROPOSTA]` (checklists/api.md CHK012 é
-decisão do dono do produto). Este teste MEDE, não aprova: roda a API real (`create_app`, `FakeStore`) sob o uvicorn num
+As metas de 500 ms até o primeiro pedaço e de 2 s para o cancelamento são requisito fechado pelo dono do produto
+(decisão `dec-061`, checklists/api.md CHK012). O teste roda a API real (`create_app`, `FakeStore`) sob o uvicorn num
 socket de loopback, com o provedor simulado de `tests/fake_llm.py` e um cliente `httpx` de verdade, e imprime os valores
-medidos (`pytest -s`). As únicas asserções são de comportamento (o primeiro pedaço chega ANTES de o provedor emitir o
-seguinte, isto é, o fluxo não é represado; a gravação `interrupted` acontece) com tetos largos para não ficar instável.
+medidos (`pytest -s`). Asserções: (a) de comportamento (o primeiro pedaço chega ANTES de o provedor emitir o seguinte,
+isto é, o fluxo não é represado; a gravação `interrupted` acontece); (b) de regressão (tarefa 10.1): TODA amostra fica
+dentro da meta, `GOAL_FIRST_CHUNK_SECONDS` e `GOAL_CANCEL_SECONDS`. Sem flakiness: os dois instantes vêm do mesmo
+`time.perf_counter()` do processo de teste, o provedor é simulado (sem rede nem relógio externo) e a margem medida é de
+mais de mil vezes (research Decision 19); o valor da meta nunca é afrouxado para o teste passar.
 
 - 8.2.1: `t_cliente - t_provedor`: do instante em que o provedor entrega o primeiro `TextDelta` ao instante em que o
   quadro `text_delta` correspondente chega ao cliente.
@@ -37,6 +40,8 @@ TOKEN = "tok-do-app-ABCDEF0123456789"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 SAMPLES = 25
 HOLD_SECONDS = 1.0  # o provedor segura o 2º pedaço por este tempo: o 1º tem de chegar antes
+GOAL_FIRST_CHUNK_SECONDS = 0.5  # SC-006 (requisito fechado, dec-061): provedor entrega o 1º pedaço -> cliente o recebe
+GOAL_CANCEL_SECONDS = 2.0  # SC-006 (requisito fechado, dec-061): desconexão -> gravação `interrupted`
 CEILING_SECONDS = 5.0  # teto largo só para o teste não pendurar; NÃO é a meta de SC-006
 SILENT_SAMPLES = 3
 SILENT_CEILING_SECONDS = 30.0
@@ -187,6 +192,8 @@ def test_8_2_1_first_text_delta_reaches_the_client_before_the_provider_emits_the
                 assert arrived < provider.delta_times[0] + HOLD_SECONDS, "o primeiro pedaço foi represado até o seguinte"
                 latencies.append(arrived - provider.delta_times[0])
     assert len(latencies) == SAMPLES and max(latencies) < CEILING_SECONDS
+    assert max(latencies) <= GOAL_FIRST_CHUNK_SECONDS, (
+        f"SC-006: o primeiro pedaço levou {max(latencies) * 1000:.1f} ms; a meta é {GOAL_FIRST_CHUNK_SECONDS * 1000:.0f} ms")
     print(f"\n[SC-006 / 8.2.1] provedor -> quadro text_delta no cliente: {_summary(latencies)}")
 
 
@@ -221,6 +228,12 @@ def _disconnect_samples(server: Server, script, samples: int, ceiling: float) ->
     return elapsed
 
 
+def _assert_cancel_goal(elapsed: list[float]) -> None:
+    """SC-006: o cancelamento por desconexão encerra a geração em até `GOAL_CANCEL_SECONDS` em TODA amostra."""
+    assert elapsed and max(elapsed) <= GOAL_CANCEL_SECONDS, (
+        f"SC-006: o cancelamento levou {max(elapsed) * 1000:.1f} ms; a meta é {GOAL_CANCEL_SECONDS * 1000:.0f} ms")
+
+
 def _streaming_script():
     """Modelo que segue emitindo texto (um pedaço a cada 50 ms) quando o cliente sai."""
     return [TextDelta("parte 1 "), *[x for _ in range(400) for x in (Pause(0.05), TextDelta("."))]]
@@ -233,9 +246,11 @@ def _silent_script():
 
 def test_8_2_2_client_disconnect_while_the_model_is_streaming_is_stored_as_interrupted(server):
     elapsed = _disconnect_samples(server, _streaming_script, SAMPLES, CEILING_SECONDS)
+    _assert_cancel_goal(elapsed)
     print(f"\n[SC-006 / 8.2.2] desconexão com o modelo emitindo texto -> gravação interrupted: {_summary(elapsed)}")
 
 
 def test_8_2_2_client_disconnect_while_the_model_is_silent_is_stored_as_interrupted(server):
     elapsed = _disconnect_samples(server, _silent_script, SILENT_SAMPLES, SILENT_CEILING_SECONDS)
+    _assert_cancel_goal(elapsed)
     print(f"\n[SC-006 / 8.2.2] desconexão com o modelo em silêncio -> gravação interrupted: {_summary(elapsed)}")

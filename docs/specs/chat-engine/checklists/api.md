@@ -20,7 +20,7 @@
 - [x] CHK009 - Os tipos de evento SSE, o payload de cada um e a garantia de "exatamente um `message_final`, por último" estão definidos? [Completude, Spec §FR-005; contracts/chat-http.md, tabela de eventos] {auto}
 - [x] CHK010 - O comportamento em falha depois de aberto o fluxo (erro do provedor, limite de rodadas, cancelamento, desconexão) está definido sem status HTTP de erro? [Cobertura, Spec §FR-006, §FR-013; contracts/chat-http.md; research.md, Decision 16] {auto}
 - [x] CHK011 - A relação entre texto transmitido, texto gravado e anotações finais é inequívoca (o texto não é reescrito; a conferência vai só em `message_final`)? [Consistência, Spec §FR-005, §FR-016; contracts/chat-http.md, "O texto final gravado é a concatenação dos `text_delta`"] {auto}
-- [ ] CHK012 - As metas de latência do primeiro pedaço (500 ms) e do cancelamento (2 s) são requisitos fechados? Estão marcadas como "propostas, a confirmar", e o método de medição só está na research. [Assumption, Spec §SC-006; research.md, Decision 19] {humano}
+- [x] CHK012 - As metas de latência do primeiro pedaço (500 ms) e do cancelamento (2 s) são requisitos fechados? Estão marcadas como "propostas, a confirmar", e o método de medição só está na research. [Assumption, Spec §SC-006; research.md, Decision 19] {humano} — resolvido pela decisão `dec-061` (`block-001`, tarefa 9.2; opção recomendada aceita pelo dono do produto): as metas viram requisito fechado em SC-006, com teste de regressão nas tarefas 10.1 e 10.2
 - [x] CHK013 - A recuperação de uma geração órfã (queda da API no meio) tem estado final e aviso definidos? [Cobertura, research.md, Decision 15; contracts/chat-http.md, aviso `api_restarted`] {auto}
 
 ## Ferramentas e ciclo
@@ -45,5 +45,5 @@
 ## Notes
 
 - Items `{auto}` resolvidos pelo agente contra spec, plan, research, data-model e contratos; `[x]` cita a seção que sustenta.
-- Items `{humano}` ficam `[ ]` aguardando decisão do dono do produto.
-- Gaps abertos: CHK008 e CHK019 (`[Ambiguity]`, vão a `/clarify`) e CHK014 (`[Conflict]`, vai a `/clarify`); CHK012 é decisão do dono do produto.
+- Item `{humano}` (CHK012) resolvido pelo dono do produto: `dec-061`.
+- Gaps, ambiguidades e conflito deste checklist (CHK008, CHK014, CHK019) resolvidos pelas decisões `dec-035` a `dec-037`; nenhum aberto.

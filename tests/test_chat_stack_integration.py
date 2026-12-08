@@ -319,8 +319,9 @@ def _summary(values: list[float]) -> str:
 
 
 def test_8_2_latency_through_the_container_api_and_the_real_database(rig):
-    """SC-006 medido na API REAL em container (Postgres real, Docker Desktop entre o host e o container). Só imprime os
-    valores (`pytest -s`); as metas de 500 ms e de 2 s seguem `[PROPOSTA]` (checklists/api.md CHK012)."""
+    """SC-006 medido na API REAL em container (Postgres real, Docker Desktop entre o host e o container). Imprime os
+    valores (`pytest -s`) e reprova se alguma amostra passar das metas fechadas de 500 ms e de 2 s (dec-061,
+    checklists/api.md CHK012; tarefa 10.2). Opt-in: só roda com `ARTIGO2MD_STACK=1` na stack isolada."""
     samples, hold = 15, 1.0
     assert rig.http.put("/v1/assistant/settings", json={"provider": "ollama", "remote_model": "claude-haiku-4-5",
                                                        "local_model": MODEL}).status_code == 200
@@ -346,6 +347,7 @@ def test_8_2_latency_through_the_container_api_and_the_real_database(rig):
         first_delta.append(arrived - emitted)
     print(f"\n[SC-006 / 8.2.1 container] provedor (Ollama falso no host) -> quadro text_delta no cliente: "
           f"{_summary(first_delta)}")
+    assert max(first_delta) <= 0.5, f"SC-006: o primeiro pedaço levou {max(first_delta) * 1000:.1f} ms; a meta é 500 ms"
 
     interrupted: list[float] = []
     for _ in range(samples):
@@ -372,6 +374,8 @@ def test_8_2_latency_through_the_container_api_and_the_real_database(rig):
         assert messages[1]["content"] == "parte 1 "
     print(f"\n[SC-006 / 8.2.2 container] desconexão do cliente -> `interrupted` visível por GET (Postgres real): "
           f"{_summary(interrupted)}")
+    # a medida inclui uma ida e volta HTTP de confirmação, então é um limite superior do cancelamento
+    assert max(interrupted) <= 2.0, f"SC-006: o cancelamento levou {max(interrupted) * 1000:.1f} ms; a meta é 2000 ms"
 
 
 def test_8_1_4_deleting_a_conversation_and_a_project_has_the_documented_effects(rig, seeded):

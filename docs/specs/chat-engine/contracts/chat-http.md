@@ -320,8 +320,8 @@ Recusa a proposta (FR-025). Sem corpo. `pending` → `declined`; `declined` → 
 ## Obrigações do consumidor
 
 Resumo do que as rotas acima exigem de quem as consome (`desktop-chat`, `chat-gateway`); cada linha cita onde a regra
-nasce e onde está detalhada neste contrato. Nenhuma obrigação nova nasce aqui: a tabela só reúne o que a spec e o plan
-já registram.
+nasce e onde está detalhada neste contrato. Nenhuma obrigação nova nasce aqui: a tabela só reúne o que a spec, o plan e as decisões
+do dono do produto (tarefa 9.2) já registram.
 
 | Obrigação do consumidor | Origem | Detalhe neste contrato |
 |-------------------------|--------|------------------------|
@@ -329,17 +329,27 @@ já registram.
 | Não apresentar `status = verified` como "fato confirmado" e mostrar o trecho citado ao lado, para o usuário conferir; não apresentar os numerais de `numbers[]` como conferidos | plan.md, CE-SEC-09 (ASI09/LLM09); spec.md, FR-016 e FR-018 | `Annotations` |
 | A `chat-gateway` MUST NOT usar o token do app do desktop: credencial própria, restrita a conversas `read_only` (com o token do app ela teria o poder de confirmar propostas de conversas `full`) | plan.md, CE-SEC-10 (ASI03); spec.md, FR-026 | `POST /v1/conversations` (`mode` imutável) e `POST .../proposals/{proposal_id}/confirm` |
 | Ignorar campos desconhecidos nas respostas | convenção herdada de `http-api.md` | texto de abertura |
+| `desktop-chat`: oferecer ao usuário apagar conversas (`DELETE /v1/conversations/{id}`); retenção, tamanho e criptografia em repouso de `chat_*` ficam fora de escopo | decisão `dec-063` (security CHK019) | `DELETE /v1/conversations/{conversation_id}` |
+| `desktop-chat`: mostrar o custo acumulado da conversa (`Conversation.cost`), sem somar `unknown`, `unavailable` nem `local_zero` como valor; a API não impõe teto de custo nem de gerações simultâneas entre conversas | decisão `dec-064` (security CHK020); spec.md, FR-020 | `Conversation.cost` |
+| `desktop-chat`: mostrar o evento `tool_round` como indicação de progresso enquanto a resposta está em ferramentas, com critério de aceite na spec dela | decisão `dec-065` (ux CHK010) | evento `tool_round` |
+| `desktop-chat`: a spec dela MUST ter critérios de aceite para "mostrar o trecho citado ao lado" e "não apresentar `verified` como fato confirmado" | decisão `dec-066` (ux CHK015) | `Annotations` |
+| `chat-gateway`: teto de custo por token e limite de requisições são dela (a API não os impõe) | decisão `dec-064`; `docs/roadmap.md`, item 15 | fora deste contrato |
 
-**Pendências humanas anotadas, sem decisão** (dono do produto; respostas pela tarefa 9.2 de `tasks.md`; nenhuma altera o
-que o contrato já diz):
+**Decisões do dono do produto sobre os itens `{humano}` dos checklists** (tarefa 9.2 de `tasks.md`; todas escolheram a
+opção recomendada pelo agente):
 
-- **CHK005 (`checklists/security.md`)**: a obrigação da credencial própria da `chat-gateway` está atribuída só no plan
-  (CE-SEC-10) como obrigação futura; falta o dono do produto confirmar a quem ela é atribuída.
-- **CHK010 (`checklists/ux.md`)**: o evento `tool_round` existe, mas nenhum requisito diz que o consumidor deve
-  mostrá-lo como indicação de progresso enquanto a resposta está em ferramentas.
-- **CHK015 (`checklists/ux.md`)**: "mostrar o trecho citado ao lado" e "não apresentar `verified` como fato confirmado"
-  são obrigações do cliente aqui, mas nenhum critério de aceite da `desktop-chat` as referencia ainda (a spec dela não
-  existe).
+- **CHK012 (`checklists/api.md`)**: as metas de SC-006 viram requisito fechado, com teste de regressão nesta feature
+  (`dec-061`; tarefas 10.1 e 10.2).
+- **CHK005 (`checklists/security.md`)**: a credencial própria da `chat-gateway` (restrita a conversas `read_only`, sem o
+  token do app) é obrigação da feature `chat-gateway`, registrada em `docs/roadmap.md`, item 15; nada a implementar aqui
+  (`dec-062`).
+- **CHK019 (`checklists/security.md`)**: retenção, limite de tamanho e criptografia em repouso de `chat_*` ficam fora de
+  escopo; a `desktop-chat` tem a obrigação de oferecer apagar conversas (`dec-063`).
+- **CHK020 (`checklists/security.md`)**: sem teto de custo nem de gerações simultâneas agora; a `desktop-chat` mostra o
+  custo acumulado e o teto de custo fica com a `chat-gateway` (`dec-064`).
+- **CHK010 (`checklists/ux.md`)**: `tool_round` é obrigação da `desktop-chat` como indicação de progresso, com critério
+  de aceite (`dec-065`).
+- **CHK015 (`checklists/ux.md`)**: critérios de aceite obrigatórios na spec da `desktop-chat` (`dec-066`).
 
 ## Fora deste contrato
 

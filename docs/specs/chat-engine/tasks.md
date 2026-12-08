@@ -15,7 +15,7 @@ Escopo: backlog completo da feature `chat-engine` (spec.md, plan.md, research.md
 
 **Convenções de teste (CLAUDE.md e constitution, Princípio IV):** `uv run pytest` é o gate do projeto e deve passar sem rede e sem Docker (fakes: `tests/fake_store.py`, `tests/fake_llm.py`, guarda de rede `tests/network_guard.py`); testes com banco temporário atrás de `ARTIGO2MD_DB_TESTS=1`; testes com a stack atrás de `ARTIGO2MD_STACK=1`, só no projeto Compose isolado de `tests/stack_isolation.py` (nunca `stack/up.sh`/`down.sh` do repositório, a imagem `artigo2md-api:local` nem as portas 5432, 5672, 8778 e 15672 da stack do usuário). Toda tarefa de implementação tem subtarefa de teste. Valores numéricos novos continuam rotulados `[PROPOSTA]` até a medição da tarefa 8.2. Nenhum dado factual de sistema externo é inventado: nomes de campos, rotas e ferramentas vêm dos contratos desta feature e do código citado.
 
-**Tarefas com decisão ou pendência humana (nunca presumir a resposta):** 2.1 (security CHK019), 5.6 (security CHK020), 7.1 (security CHK005, ux CHK010, ux CHK015), 8.2 (api CHK012) e, como ponto de decisão, 9.2. As tarefas de implementação não esperam essas respostas: cada uma implementa só o que a spec já exige e deixa a pendência registrada.
+**Tarefas com decisão ou pendência humana (nunca presumir a resposta):** 2.1 (security CHK019), 5.6 (security CHK020), 7.1 (security CHK005, ux CHK010, ux CHK015), 8.2 (api CHK012) e, como ponto de decisão, 9.2. As tarefas de implementação não esperam essas respostas: cada uma implementa só o que a spec já exige e deixa a pendência registrada. **Atualização (tarefa 9.2):** as seis pendências foram respondidas pelo dono do produto (`dec-061` a `dec-066`, todas na opção recomendada); só a de api CHK012 criou trabalho (FASE 10).
 
 ---
 
@@ -349,7 +349,7 @@ Ref: quickstart.md cenários 4 e 12; spec.md SC-005; tests/stack_isolation.py; t
 
 ### 8.2 Medição de SC-006 `[M]`
 
-Ref: spec.md SC-006; research.md Decision 19; plan.md, Performance Goals. Pendência humana: checklists/api.md CHK012 {humano} — as metas de 500 ms até o primeiro pedaço e de 2 s para o cancelamento seguem "propostas, a confirmar"; esta tarefa mede e registra, não fecha o requisito
+Ref: spec.md SC-006; research.md Decision 19; plan.md, Performance Goals. Pendência humana (resolvida depois por `dec-061`): checklists/api.md CHK012 — as metas de 500 ms e de 2 s eram "propostas, a confirmar"; esta tarefa mediu e registrou, e a FASE 10 as transforma em teste de regressão
 
 - [x] 8.2.1 Teste com `tests/fake_llm.py` que registra o instante em que o provedor entrega o primeiro `TextDelta` e o instante em que o quadro `text_delta` chega ao cliente de teste
 - [x] 8.2.2 Medir o tempo entre a desconexão do cliente e a gravação `interrupted`
@@ -372,9 +372,30 @@ Ref: CLAUDE.md, "mapa do repositório"; plan.md, Structure Decision; constitutio
 Ref: checklists/api.md CHK012; checklists/security.md CHK005, CHK019, CHK020; checklists/ux.md CHK010, CHK015. Itens: (1) api CHK012, metas de latência de SC-006 como requisito fechado; (2) security CHK005, credencial própria da `chat-gateway` (obrigação futura registrada no plan, CE-SEC-10); (3) security CHK019, retenção, tamanho e criptografia em repouso do que fica em `chat_*`; (4) security CHK020, teto de custo ou de gerações simultâneas entre conversas no app desktop; (5) ux CHK010, `tool_round` como indicação de progresso; (6) ux CHK015, critério de aceite da `desktop-chat` para o trecho citado
 
 - [x] 9.2.1 Apresentar os seis itens ao dono do produto, um por um, com a evidência do checklist, as opções e a recomendação do agente, por bloqueio humano (`bloqueios.sh register`); nenhuma resposta é presumida — apresentados em 2026-12-08 como `block-001` a `block-006` (state do feature-00c), cada um com contexto, opções e recomendação; **aguardando a resposta do dono do produto** (nenhuma presumida)
-- [ ] 9.2.2 Para cada resposta, aplicar o que ela determina: requisito novo na spec com tarefa derivada nesta feature, obrigação registrada para `desktop-chat` ou `chat-gateway`, ou aceite explícito como fora de escopo, sempre citando a Decisão
-- [ ] 9.2.3 Marcar os seis checks como `[x]` nos checklists correspondentes, citando a resposta do dono do produto e a Decisão
-- [ ] 9.2.4 Se alguma resposta criar trabalho de implementação (por exemplo, limite de tamanho por conversa ou teto de gerações simultâneas), acrescentar a fase correspondente a este arquivo antes de dar a feature por concluída
+- [x] 9.2.2 Para cada resposta, aplicar o que ela determina: requisito novo na spec com tarefa derivada nesta feature, obrigação registrada para `desktop-chat` ou `chat-gateway`, ou aceite explícito como fora de escopo, sempre citando a Decisão — aplicado (2026-12-08; respostas do dono do produto às opções recomendadas): CHK012 (`dec-061`) virou requisito fechado em SC-006 (spec.md, plan.md, research.md Decision 19) com a fase 10; CHK005 (`dec-062`) obrigação da `chat-gateway` (roadmap item 15, contrato "Obrigações do consumidor"); CHK019 (`dec-063`) fora de escopo (spec.md, "Decisões de infraestrutura") e obrigação da `desktop-chat` de apagar conversas (roadmap item 14); CHK020 (`dec-064`) sem teto, `desktop-chat` mostra o custo acumulado e o teto de custo fica com a `chat-gateway`; CHK010 (`dec-065`) e CHK015 (`dec-066`) obrigações da `desktop-chat` com critério de aceite (roadmap item 14, contrato)
+- [x] 9.2.3 Marcar os seis checks como `[x]` nos checklists correspondentes, citando a resposta do dono do produto e a Decisão — feito: api CHK012; security CHK005, CHK019, CHK020; ux CHK010, CHK015 marcados `[x]` com a Decisão `dec-061` a `dec-066` (nenhum `[ ]` restante nos três checklists)
+- [x] 9.2.4 Se alguma resposta criar trabalho de implementação (por exemplo, limite de tamanho por conversa ou teto de gerações simultâneas), acrescentar a fase correspondente a este arquivo antes de dar a feature por concluída — a resposta de CHK012 (`dec-061`) criou trabalho: FASE 10 abaixo (teste de regressão das metas de SC-006); as demais respostas não criam implementação nesta feature
+
+---
+
+## FASE 10 - Regressão das metas de SC-006
+
+### 10.1 Teste de regressão das metas de latência com o provedor simulado `[A]`
+
+Ref: spec.md SC-006; research.md Decision 19; checklists/api.md CHK012 (decisão `dec-061`, `block-001`); tests/test_chat_latency.py (instrumentos da tarefa 8.2). Alteração de teste existente registrada como Decisão: as asserções novas só acrescentam comparação com as metas, sem enfraquecer nenhuma anterior
+
+- [x] 10.1.1 Declarar as metas fechadas como constantes nomeadas (`GOAL_FIRST_CHUNK_SECONDS = 0.5`, `GOAL_CANCEL_SECONDS = 2.0`), separadas dos tetos largos que só evitam teste pendurado
+- [x] 10.1.2 Reprovar o teste do primeiro pedaço (8.2.1) se qualquer amostra passar de 500 ms entre o provedor entregar o `TextDelta` e o quadro `text_delta` chegar ao cliente
+- [x] 10.1.3 Reprovar os testes de desconexão (8.2.2, modelo emitindo texto e modelo em silêncio) se qualquer amostra passar de 2 s até a gravação `interrupted`
+- [x] 10.1.4 Garantir ausência de flakiness: mesmo `time.perf_counter()` do processo, provedor simulado, sem rede; margem medida de mais de mil vezes; conferir que o teste reprova de fato com metas artificialmente baixas e passa em execuções repetidas
+
+### 10.2 Regressão das metas na stack isolada (opt-in) `[A]`
+
+Ref: tests/test_chat_stack_integration.py, `test_8_2_latency_through_the_container_api_and_the_real_database`; research.md Decision 19. Roda só com `ARTIGO2MD_STACK=1` e `ARTIGO2MD_DB_TESTS=1`, no projeto Compose isolado
+
+- [x] 10.2.1 Acrescentar ao teste de medição em container a asserção de que toda amostra do primeiro pedaço fica em até 500 ms
+- [x] 10.2.2 Acrescentar a asserção de que toda amostra de cancelamento (`interrupted` visível por `GET`, que inclui uma ida e volta HTTP, portanto limite superior) fica em até 2 s
+- [x] 10.2.3 Rodar o teste na stack isolada e registrar o resultado; derrubar o projeto Compose isolado ao fim sem tocar a stack do operador — resultado (2026-12-08): `ARTIGO2MD_STACK=1 ARTIGO2MD_DB_TESTS=1 uv run pytest tests/test_chat_stack_integration.py -k 8_2` 1 passed (primeiro pedaço máx 0,5 ms; `interrupted` visível máx 16,9 ms, ambos bem abaixo de 500 ms e 2 s); nenhum container, volume, rede nem imagem `artigo2md-it-*` restou e a imagem `artigo2md-api:local` seguiu intacta
 
 ---
 
@@ -391,6 +412,7 @@ flowchart TD
     F7[Fase 7 - Contrato e cobertura]
     F8[Fase 8 - Integracao e medicao]
     F9[Fase 9 - Fechamento e pendencias humanas]
+    F10[Fase 10 - Regressao das metas de SC-006]
 
     F1 --> F2
     F1 --> F3
@@ -405,6 +427,8 @@ flowchart TD
     F7 --> F8
     F7 --> F9
     F8 --> F9
+    F8 --> F10
+    F9 --> F10
 ```
 
 ## Resumo Quantitativo
@@ -420,7 +444,8 @@ flowchart TD
 | 7 - Contrato publicado e cobertura | 2 | 8 | A |
 | 8 - Integração com a stack isolada e medição | 2 | 8 | A, M |
 | 9 - Fechamento e pendências humanas | 2 | 7 | A, M |
-| **Total** | **33** | **158** | - |
+| 10 - Regressão das metas de SC-006 | 2 | 6 | A |
+| **Total** | **35** | **164** | - |
 
 ## Escopo Coberto
 
@@ -439,8 +464,8 @@ flowchart TD
 | FR-030, FR-032 | Recorte determinístico do histórico e mapeamento de erros da camada de LLM | 3, 5 |
 | FR-035, SC-009 | Contrato publicado e teste de cobertura rotas x contrato | 7 |
 | SC-001 a SC-005, SC-007, SC-008, SC-010 | Lotes de citações e números, injeção, laço, persistência, custo, limitação informada, modo só leitura | 3, 5, 6, 7, 8 |
-| SC-006 | Medição de latência do primeiro pedaço e do cancelamento (pendência humana api CHK012) | 8 |
-| Pendências humanas | api CHK012; security CHK005, CHK019, CHK020; ux CHK010, CHK015 | 9 |
+| SC-006 | Medição de latência do primeiro pedaço e do cancelamento; metas fechadas pelo dono do produto (`dec-061`) com teste de regressão | 8, 10 |
+| Pendências humanas | api CHK012; security CHK005, CHK019, CHK020; ux CHK010, CHK015 (respondidas: `dec-061` a `dec-066`) | 9, 10 |
 
 ## Escopo Excluido
 
@@ -450,5 +475,5 @@ flowchart TD
 | chat-gateway | Acesso externo por token, escopo de tokens, teto de custo por token, limite de requisições | Feature própria (roadmap item 15); aqui só o modo `read_only` |
 | Novo provedor, embeddings, mudança no índice ou na busca | Qualquer alteração fora do consumo da `llm-providers` e da `document-index` | Fora de escopo da spec |
 | Edição de documentos e ações além de converter e reprocessar | Qualquer outra proposta de ação | Fora de escopo da spec (FR-021) |
-| Política de retenção, limite de tamanho e criptografia das conversas; teto de custo e de gerações simultâneas entre conversas | Itens security CHK019 e CHK020 | Pendência humana não decidida; nenhuma tarefa de implementação até a resposta (9.2) |
+| Política de retenção, limite de tamanho e criptografia das conversas; teto de custo e de gerações simultâneas entre conversas | Itens security CHK019 e CHK020 | Decididos pelo dono do produto como fora de escopo (`dec-063`, `dec-064`); nenhuma tarefa de implementação |
 | Tier de entrega usado na geração deste backlog | Não informado nos `args` da invocação; backlog gerado completo, sem omissão de fases de infraestrutura de produção | Divisão por tier só se aplica quando o tier vem nos `args` |

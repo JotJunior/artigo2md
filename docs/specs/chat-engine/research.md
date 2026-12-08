@@ -279,13 +279,14 @@ recebe só pergunta, histórico e trechos (Exceção A); nenhuma ferramenta lê 
 **Decision**: as metas de SC-006 (500 ms até o primeiro pedaço; cancelamento em 2 s) são medidas com o provedor simulado
 (`tests/fake_llm.py`) num teste que registra o instante em que o provedor entrega o primeiro `TextDelta` e o instante em
 que o quadro `text_delta` chega ao cliente de teste, e o tempo entre a desconexão e a gravação `interrupted`. A medição
-fica como tarefa da implementação; até lá as metas seguem propostas, como diz a spec.
+fica como tarefa da implementação. As metas viraram requisito fechado (`dec-061`, `block-001`, CHK012) e o teste de regressão das tarefas 10.1 e 10.2 reprova a execução que as exceder.
 
 ### Valores medidos (tarefas 8.2.1 a 8.2.3)
 
-Medição, não aprovação: as metas de 500 ms e de 2 s seguem **`[PROPOSTA]`** até a resposta do dono do produto
-(`checklists/api.md`, CHK012, tarefa 9.2); só os números abaixo são medidos. Todos saem de execuções reais dos testes
-citados, com a saída impressa por `pytest -s`.
+Os números abaixo são medidos, não estimados: saem de execuções reais dos testes citados, com a saída impressa por
+`pytest -s`. As metas de 500 ms e de 2 s foram fechadas como requisito pelo dono do produto (`dec-061`,
+`checklists/api.md`, CHK012); o teste de regressão das tarefas 10.1 e 10.2 usa os mesmos instrumentos e compara cada
+amostra com a meta (margem medida: mais de mil vezes, neste ambiente).
 
 **Ambiente** (uma máquina, sem carga de fundo controlada): Apple M5 Max, 18 núcleos, 64 GiB, macOS 27.2.1, Python 3.12.16,
 uvicorn 0.54.0, Starlette 1.10.0, FastAPI 0.165.0, httpx 0.28.1; Docker 29.10.1 (Docker Desktop, contexto `desktop-linux`,
@@ -335,5 +336,6 @@ Leitura e limites, sem extrapolar:
   banco com lista, mensagens e ordem iguais (SC-005); `DELETE` de conversa e exclusão de projetos com os efeitos de US2,
   cenários 4 e 5 (inclusive `document_state = deleted` na citação da conversa de "todos"); o log do container sem pergunta,
   trecho nem token (FR-036).
+- **Regressão das metas** (tarefa 10.2, 2026-12-08): o mesmo teste de medição em container passou a reprovar se alguma amostra passar de 500 ms (primeiro pedaço) ou 2 s (`interrupted` visível); execução na stack isolada: 15 amostras, primeiro pedaço máx 0,5 ms, `interrupted` máx 16,9 ms.
 - **Achado de contrato corrigido**: o exemplo de `Conversation` mostrava `project_id` como inteiro; o texto já dizia que é
   nulo no escopo "todos os projetos" e a API real o devolve nulo. O exemplo agora diz `"int | null"`.

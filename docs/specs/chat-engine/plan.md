@@ -26,7 +26,7 @@ só pela API). Nenhuma dependência nova (research, Decision 18)
 **Target Platform**: container da API em `stack/` (loopback `127.0.0.1`), consumida pelo app desktop (cliente nativo) (fonte: `docs/briefing.md` e `docs/constitution.md`, Princípio I; `CLAUDE.md`, mapa do repositório)
 **Project Type**: web-service (API local existente)
 **Performance Goals**: SC-006 — primeiro pedaço ao cliente em até 500 ms depois de chegar do provedor; cancelamento em
-até 2 s (metas propostas pela spec; valores medidos em research Decision 19, "Valores medidos"; a aprovação das metas é do dono do produto, CHK012)
+até 2 s (requisito fechado pelo dono do produto, `dec-061`, CHK012, com teste de regressão nas tarefas 10.1 e 10.2; valores medidos em research Decision 19, "Valores medidos")
 **Constraints**: só pergunta, histórico e trechos saem da máquina (Princípio I, Exceção A); teto do pedido
 `ARTIGO2MD_LLM_MAX_REQUEST_CHARS` (200 000); limites novos `[PROPOSTA]` na research, Decision 13; nada de conteúdo em
 log (FR-028); uma geração por conversa; um único processo da API (premissa existente, research Decision 2)
@@ -138,7 +138,7 @@ campos serializados contra `chat-http.md`, como `test_api_contract_coverage.py` 
 | CE-SEC-06 | Acesso indevido às conversas (A01) | Token do app em todas as rotas (comparação em tempo constante, `tokens_match`); escrita recusa `Origin`; `HostGuard`/`OriginGuard`/`BodyGuard` |
 | CE-SEC-07 | Exibição de conteúdo não confiável (XSS na `desktop-chat`) e exfiltração por recurso remoto montado pelo modelo (imagem Markdown com o conteúdo na URL; LLM01/LLM05, Princípio I) | Contrato marca `passage.text`, `reason` **e o texto da resposta** (`content`, `text_delta`) como não confiáveis para tela: sem HTML/script e sem carregar recurso remoto (dever do consumidor, mesma regra de `http-index.md`; gate owasp-security da onda-003) |
 | CE-SEC-09 | Citação `verified` lida como "fato confirmado" (ASI09/LLM09) | Contrato define `verified` = trecho recuperado na conversa; cliente mostra o trecho para conferência |
-| CE-SEC-10 | `chat-gateway` com o token do app teria poder de confirmar propostas de conversas `full` (ASI03) | Fora desta feature: registrado como obrigação da `chat-gateway` — não usar o token do app do desktop; usar credencial própria restrita a conversas `read_only` |
+| CE-SEC-10 | `chat-gateway` com o token do app teria poder de confirmar propostas de conversas `full` (ASI03) | Fora desta feature: registrado como obrigação da `chat-gateway` — não usar o token do app do desktop; usar credencial própria restrita a conversas `read_only` (atribuída à `chat-gateway` pelo dono do produto, `dec-062`) |
 | CE-SEC-08 | Banco de teste servindo o app | `require_real_index` na pergunta e na confirmação (research D14) |
 
 ## Fases de implementação (para o `create-tasks`)
