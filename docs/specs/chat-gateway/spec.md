@@ -23,7 +23,8 @@
 
 ### Session 2026-12-08
 
-Nenhuma sessão de clarify ainda. As perguntas em aberto são os marcadores `[NEEDS CLARIFICATION]` desta spec (FR-017 e FR-024).
+- Q: FR-024 — o túnel é nomeado (conta Cloudflare do usuário, token do túnel, endereço estável) ou rápido (sem conta, endereço efêmero)? → A: **túnel nomeado, ligado à conta Cloudflare do usuário e com token do túnel**. Derivado de FR-022 (a credencial do túnel vem do usuário e não pode ser versionada, embutida em imagem, registrada em log nem devolvida em resposta), que só tem objeto num túnel autenticado; o túnel rápido não tem credencial. A constitution 2.0.0 (Princípio I, Exceção B) não fixa o modo. Evidência indireta: o operador pode revisar esta decisão antes do `plan`.
+- Q: FR-017 — regra para respostas do token sem custo calculado (`unknown`/`unavailable`)? → A: **opção C: bloquear o token depois de N respostas sem custo calculado; N configurável, com valor padrão pequeno definido no `plan` com fonte**. Resposta literal do operador (bloqueio humano `block-001`, 2026-12-08): "C: bloquear o token apos N respostas sem custo calculado (unknown/unavailable); N configuravel, com valor padrao pequeno definido no plan com fonte". As opções A (só contar à parte) e B (falha fechada na primeira ocorrência) não foram adotadas. O valor padrão de N não é fixado nesta spec: o `plan` o define citando fonte; sem fonte, o `plan` registra bloqueio humano em vez de inventar.
 
 Premissas adotadas por padrão, sem pergunta ao operador (registradas para o `clarify`, o `plan` e a revisão do operador):
 
@@ -114,7 +115,7 @@ O dono do acervo paga o LLM com a própria chave. Um token tem teto de custo; ao
 3. **Given** o limite de requisições do token numa janela de tempo, **When** o cliente excede o limite, **Then** os pedidos excedentes são recusados em português com erro de limite e indicação de quando tentar de novo, sem tocar o motor.
 4. **Given** o limite de gerações simultâneas do token, **When** o cliente inicia uma geração além do limite, **Then** a excedente é recusada e as em andamento não são afetadas.
 5. **Given** pedidos concorrentes de um mesmo token no limiar do teto, **When** são tratados ao mesmo tempo, **Then** a soma dos custos aceitos ultrapassa o teto em no máximo o custo das gerações já em andamento no instante da checagem.
-6. **Given** o custo de uma resposta que ficou `unknown` ou `unavailable`, **When** o token a recebe, **Then** o acumulado trata a ocorrência conforme a regra decidida em FR-017.
+6. **Given** o custo de uma resposta que ficou `unknown` ou `unavailable`, **When** o token a recebe, **Then** o gateway conta a ocorrência por token e, ao atingir N ocorrências (N configurável, FR-017), recusa novas perguntas do token com erro distinguível do erro de teto de custo.
 
 ---
 
@@ -203,7 +204,7 @@ O acesso de fora só existe se o usuário ligar o túnel. Subir a stack normalme
 
 - **FR-015**: O sistema MUST acumular por token o custo calculado das respostas das conversas dele, usando o custo por mensagem da `chat-engine`, sem somar `unknown`, `unavailable` nem `local_zero` como valor calculado e contando à parte quantas mensagens ficaram sem custo calculado.
 - **FR-016**: Antes de iniciar qualquer geração, o gateway MUST recusar a pergunta quando o custo acumulado do token já atingiu o teto, com erro próprio em português e sem contatar o provedor.
-- **FR-017**: Quando o custo de uma resposta do token ficar sem valor calculado (`unknown` ou `unavailable`), o sistema MUST tratar o teto de forma que um token não possa gastar sem limite por meio de respostas sem custo calculado. [NEEDS CLARIFICATION: qual regra vale para respostas sem custo calculado (fonte: `docs/specs/chat-engine/spec.md`, FR-020)? A) só contar à parte e seguir; B) bloquear novas perguntas do token a partir da primeira resposta sem custo calculado (falha fechada); C) bloquear depois de um número configurável de respostas sem custo calculado]
+- **FR-017**: Quando o custo de uma resposta do token ficar sem valor calculado (`unknown` ou `unavailable`), o sistema MUST contar essas respostas por token e MUST bloquear novas perguntas do token depois de N respostas sem custo calculado, de modo que um token não possa gastar sem limite por meio de respostas sem custo calculado. N MUST ser configurável, com valor padrão pequeno definido no `plan` com fonte citável (conforme a sessão de clarify de 2026-12-08, opção C; fonte do conceito: `docs/specs/chat-engine/spec.md`, FR-020). O bloqueio por esse motivo MUST ser distinguível do bloqueio por teto de custo atingido.
 - **FR-018**: O sistema MUST limitar as gerações simultâneas por token, com limite configurável e valor padrão definido no `plan`; a pergunta excedente MUST ser recusada sem afetar as gerações em andamento. A checagem do teto e do limite MUST valer sob pedidos concorrentes do mesmo token.
 - **FR-019**: O sistema MUST limitar as requisições por token numa janela de tempo, com limite e janela configuráveis e valores padrão definidos no `plan`; o excedente MUST ser recusado em português, com indicação de quando tentar de novo, sem tocar o motor. Pedidos com credencial inválida MUST também ter limite por origem, para não permitir adivinhar tokens por tentativa.
 
@@ -216,7 +217,7 @@ O acesso de fora só existe se o usuário ligar o túnel. Subir a stack normalme
 
 - **FR-022**: O `cloudflared` MUST entrar como perfil opcional do compose, desligado por padrão (sem escolher perfil, nada de túnel sobe), encaminhando só para o gateway; a credencial do túnel MUST vir do usuário e MUST NOT ser versionada, embutida em imagem, registrada em log nem devolvida em resposta.
 - **FR-023**: A licença do `cloudflared` MUST ser confirmada em fonte oficial no `plan` antes de adotá-lo (Princípio II); sem confirmação de compatibilidade, o perfil não é adotado e o plan registra bloqueio humano.
-- **FR-024**: O perfil do túnel MUST suportar o modo de túnel escolhido para o produto. [NEEDS CLARIFICATION: o túnel é nomeado, ligado à conta Cloudflare do usuário com token do túnel (endereço estável), ou túnel rápido sem conta (endereço aleatório e efêmero)? A decisão define o que o usuário precisa configurar e o que a `desktop-sharing` mostra]
+- **FR-024**: O perfil do túnel MUST suportar o **túnel nomeado**, ligado à conta Cloudflare do usuário e autenticado por token do túnel (endereço estável), conforme a sessão de clarify de 2026-12-08. O usuário MUST fornecer o token do túnel (FR-022); o túnel rápido sem conta (endereço aleatório e efêmero) não é suportado por esta feature. O que a `desktop-sharing` mostra (por exemplo, o endereço estável do túnel) depende do que o contrato desta feature de fato expõe.
 
 **Transversais**
 
