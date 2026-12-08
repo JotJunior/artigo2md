@@ -345,6 +345,7 @@ Responsável: o operador. Participantes: 5 pessoas reais, não técnicas, que nu
 ## Pendências humanas (o agente não decide)
 
 - **Aprovação do texto final do aviso** (CHK028): o operador aprova o texto exibido pelo app e usado no README; sem aprovação a feature não fecha (FR-048).
+  - **APROVADO pelo operador em 2026-12-08**: o texto do aviso fica como está (`NOTICE_VERSION = 1`, `src/artigo2md/llm/notice.py`), sem mudança de redação e sem subir `NOTICE_VERSION`. O README (FR-047) MUST usar a mesma redação.
 - **Execução do teste de usabilidade com 5 pessoas** (CHK012, CHK078): o operador executa o protocolo e preenche o registro (FR-049).
 - **Conferência manual contra os provedores reais** (Claude Haiku com chave real e Ollama real): por conferência do operador, como nas features anteriores; os testes automatizados usam servidores falsos.
 
