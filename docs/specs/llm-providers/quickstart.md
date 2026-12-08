@@ -115,7 +115,7 @@ biblioteca (mais 2 e 14 passed e 1 ignored nos binários e testes de integraçã
 | 10 | Disponibilidade e escolha | passa | `tests/test_llm_availability.py` (`test_removed_key_with_remote_chosen_is_unavailable_and_does_not_fall_back_to_local`, `test_choice_persists_across_restarts_and_is_never_changed_by_availability`) |
 | 11 | Nada muda fora do assistente | passa | `tests/test_llm_isolation.py`; `tests/test_api_assistant.py::test_importing_the_api_or_serving_other_routes_does_not_load_the_llm_layer`; `uv run artigo2md doctor` com saída no formato anterior (`cli.py` sem alteração); as alterações em testes preexistentes só ampliam listas (ids do fake store, contrato do assistente, códigos de erro, nomes proibidos em log, migração 0004), nenhuma asserção foi afrouxada |
 | 12 | Roundtrip ponta a ponta (`ARTIGO2MD_STACK=1`) | passa (2026-12-03) | `tests/test_api_assistant.py::test_real_stack_roundtrip_matches_the_contract_and_the_container_log_has_no_key` contra a stack real (Docker Desktop 29.9.2, imagem da API reconstruída com `stack/up.sh --atualizar-imagens`, migrações 0001 a 0004 aplicadas): 1 passed |
-| 13 | Provedores reais (opt-in) | **manual - operador** | nenhum teste automatizado lê `ARTIGO2MD_ANTHROPIC` nem `ARTIGO2MD_OLLAMA`; ver 7.2.1 e 7.2.2 de `tasks.md` |
+| 13 | Provedores reais (opt-in) | **manual - operador** | `ARTIGO2MD_ANTHROPIC=1 uv run pytest -s tests/test_llm_anthropic_real.py` com a chave do operador em `ANTHROPIC_API_KEY` (7.2.1); nenhum teste lê `ARTIGO2MD_OLLAMA` (7.2.2) |
 
 Critérios de sucesso: SC-001 (cenário 2), SC-002 (cenário 3 e 7.5.4), SC-003 (cenário 5), SC-004 (cenário 7),
 SC-005 (`tests/test_llm_contract.py`, o fixture `backend` roda a mesma suíte para o provedor remoto e o local

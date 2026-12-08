@@ -377,9 +377,11 @@ runtime de containers não alcançar o Ollama, o modo local fica indisponível, 
 `ARTIGO2MD_LLM_READ_TIMEOUT_S` (60), `ARTIGO2MD_LLM_MAX_REQUEST_CHARS` (200000) e `ARTIGO2MD_LLM_MAX_TOKENS_CAP`
 (teto de `max_tokens`: padrão e máximo 16384, a variável só pode baixá-lo; o `max_tokens` padrão do pedido é 4096). Opt-in de testes que exigem recursos reais: `ARTIGO2MD_STACK=1` (stack no ar, inclusive o
 roundtrip das rotas do assistente em `tests/test_api_assistant.py`) e, em `desktop/src-tauri`,
-`ARTIGO2MD_KEYCHAIN=1` (teste do Keychain real, pede acesso ao Keychain). As variáveis `ARTIGO2MD_ANTHROPIC=1` e
-`ARTIGO2MD_OLLAMA=1` descritas em `docs/specs/llm-providers/quickstart.md` (cenário 13) são para a conferência
-manual do operador; nenhum teste automatizado as lê hoje.
+`ARTIGO2MD_KEYCHAIN=1` (teste do Keychain real, pede acesso ao Keychain). `ARTIGO2MD_ANTHROPIC=1` com a chave do
+operador em `ANTHROPIC_API_KEY` roda `tests/test_llm_anthropic_real.py` contra a API real (pedido simples, streaming e
+ferramenta; só `api.anthropic.com`; com `-s`, imprime o `usage` e o custo). `ARTIGO2MD_OLLAMA=1`, descrita em
+`docs/specs/llm-providers/quickstart.md` (cenário 13), é para a conferência manual do operador; nenhum teste
+automatizado a lê hoje.
 
 **Aviso sobre diagnóstico.** `ARTIGO2MD_LLM_DEBUG=1` liga o logger `artigo2md.llm.debug`, que **grava o conteúdo**
 dos pedidos e das respostas (com a chave sempre mascarada) no log do container, e o runtime de containers guarda

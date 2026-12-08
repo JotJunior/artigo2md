@@ -165,6 +165,17 @@ Regras de segurança (lacunas sem fonte literal):
   que o roteamento global é o padrão com preço padrão; a correspondência entre os dois é a única inferência desta
   regra e o valor é isolado em uma constante para ajuste). Qualquer outro valor (`priority`, `batch`, `fast`, região
   específica) resulta em custo "desconhecido". Assim, nenhum custo errado é mostrado como certo.
+- Conferência em campo (tarefa 7.2.1, 2026-12-08): `ARTIGO2MD_ANTHROPIC=1 uv run pytest -s
+  tests/test_llm_anthropic_real.py` com a chave do operador, modelo `claude-haiku-5-5`, `3 passed in 3.19s`. Os valores
+  abaixo são o `TokenUsage` montado pelo adaptador (o JSON bruto da API não foi capturado). Nos quatro pedidos, `usage`
+  veio `complete`, com `service_tier: "standard"`, `speed: "standard"`, `inference_geo: "global"`,
+  `cache_read_input_tokens: 0`, `cache_creation_input_tokens: 0` e a divisão `cache_creation` presente com 5 min = 0 e
+  1 h = 0. O adaptador só preenche a divisão quando o objeto vem na resposta. Tokens (entrada/saída): 20/4 no pedido simples sem
+  streaming (`end_turn`); 27/15 no streaming (`end_turn`, 3 pedaços de texto); 442/57 na chamada de ferramenta
+  (`tool_use`, argumentos `{"file_name": "relatorio.pdf"}`); 505/24 na resposta com o resultado da ferramenta
+  (`end_turn`). O custo saiu `computed` nos quatro, na faixa `prompt_up_to_100000` (US$ 0,10 e 0,50 por milhão), por
+  exemplo US$ 0,000004 no pedido simples (20 × 0,10 / 10⁶ + 4 × 0,50 / 10⁶). Assim, o valor `global` em
+  `inference_geo`, antes visto só no exemplo de S4, foi observado em campo, e a regra de custo o trata como preço padrão.
 - Modelo fora da tabela: "desconhecido" (FR-017). Sem `message_delta` final (cancelamento ou queda): "indisponível",
   com uso "parcial" (só os números já recebidos em `message_start` e no último `message_delta`) ou "ausente" (FR-017).
 - Modo local: zero marcado `local` (FR-018).
