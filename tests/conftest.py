@@ -170,10 +170,15 @@ def _is_loopback(address) -> bool:
 @pytest.fixture(autouse=True)
 def _no_outbound_network(request, monkeypatch):
     """Sem `ARTIGO2MD_STACK=1`, nenhum teste conecta fora de loopback; os testes da fila (`test_jobqueue_*`
-    e `test_fake_amqp`) não conectam a nada: usam o corretor AMQP falso (`tests/fake_amqp.py`)."""
+    e `test_fake_amqp`) não conectam a nada: usam o corretor AMQP falso (`tests/fake_amqp.py`). Com
+    `ARTIGO2MD_ANTHROPIC=1`, só `test_llm_anthropic_real` sai da máquina, e o próprio módulo limita o destino a
+    `api.anthropic.com`."""
     if os.environ.get("ARTIGO2MD_STACK"):
         return
-    queue_test = request.module.__name__.rsplit(".", 1)[-1].startswith(("test_jobqueue_", "test_fake_amqp"))
+    module_name = request.module.__name__.rsplit(".", 1)[-1]
+    if module_name == "test_llm_anthropic_real" and os.environ.get("ARTIGO2MD_ANTHROPIC"):
+        return
+    queue_test = module_name.startswith(("test_jobqueue_", "test_fake_amqp"))
     real_connect, real_connect_ex = socket.socket.connect, socket.socket.connect_ex
 
     def _allowed(address) -> bool:
