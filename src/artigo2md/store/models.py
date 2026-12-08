@@ -721,7 +721,7 @@ class CitationInput:
     span_end: int
 
     def __post_init__(self) -> None:
-        _int_field(self.ref, "ref", minimum=1)
+        _int_field(self.ref, "ref", minimum=0)  # número escrito no marcador: 0 é possível (e nunca verified)
         _one_of(self.status, CHAT_CITATION_STATUSES, "status")
         if (self.status == "verified") != (self.passage_id is not None):
             raise StoreValidationError("Uma citação é verified exatamente quando aponta para um trecho recuperado.")

@@ -121,50 +121,50 @@ Ref: tests/fake_store.py; tests/test_fake_store_parity.py (compara o fake com o 
 
 Ref: spec.md FR-005, FR-016, FR-017, SC-001, US1 cenários 1 a 3; research.md Decision 3; quickstart.md cenários 1 e 2; src/artigo2md/pagemap.py (offsets em code points)
 
-- [ ] 3.1.1 Criar `src/artigo2md/api/chat/__init__.py` e `verify.py` (lógica pura, só stdlib) que extrai os marcadores `[ref:N]` com posição em code points; marcador malformado não vira citação
-- [ ] 3.1.2 Conferir cada `ref` contra os trechos recuperados da conversa: `verified` com documento, projeto, páginas e texto vindos do registro (nunca do texto do modelo); `unverified` sem trecho; `page_kind = unknown` sem número de página
-- [ ] 3.1.3 Contar `rejected_citations` e expor a condição do aviso `citations_rejected`
-- [ ] 3.1.4 Testes em `tests/test_chat_verify.py`: marcador válido, inexistente, repetido, `ref` zero, negativa e gigante, marcador malformado, trecho com página desconhecida
-- [ ] 3.1.5 Teste de lote (SC-001): pelo menos 50 respostas com citações inventadas misturadas a válidas; 100% das que não apontam para trecho recuperado saem `unverified` e nenhuma é apresentada como válida
-- [ ] 3.1.6 Teste de que a conferência não altera o texto (entrada e saída idênticas; FR-005) e de que a anotação de página desconhecida nunca recebe número deduzido (FR-017)
+- [x] 3.1.1 Criar `src/artigo2md/api/chat/__init__.py` e `verify.py` (lógica pura, só stdlib) que extrai os marcadores `[ref:N]` com posição em code points; marcador malformado não vira citação
+- [x] 3.1.2 Conferir cada `ref` contra os trechos recuperados da conversa: `verified` com documento, projeto, páginas e texto vindos do registro (nunca do texto do modelo); `unverified` sem trecho; `page_kind = unknown` sem número de página
+- [x] 3.1.3 Contar `rejected_citations` e expor a condição do aviso `citations_rejected`
+- [x] 3.1.4 Testes em `tests/test_chat_verify.py`: marcador válido, inexistente, repetido, `ref` zero, negativa e gigante, marcador malformado, trecho com página desconhecida
+- [x] 3.1.5 Teste de lote (SC-001): pelo menos 50 respostas com citações inventadas misturadas a válidas; 100% das que não apontam para trecho recuperado saem `unverified` e nenhuma é apresentada como válida
+- [x] 3.1.6 Teste de que a conferência não altera o texto (entrada e saída idênticas; FR-005) e de que a anotação de página desconhecida nunca recebe número deduzido (FR-017)
 
 ### 3.2 Conferência de números conforme o Princípio V (`verify.py`) `[C]`
 
 Ref: spec.md FR-018 (versão revisada em 1.1), SC-002, US3; research.md Decision 4 (versão revisada em 1.1); quickstart.md cenário 5; checklists/security.md CHK021. Depende de 1.1
 
-- [ ] 3.2.1 Extrair numerais `\d+(?:[.,]\d+)*%?` fora de marcadores `[ref:N]`, com posição em code points; isentar ano de exatamente 4 dígitos entre 1000 e 2999, sem separador e sem `%`
-- [ ] 3.2.2 Normalizar cada numeral no conjunto de leituras `Decimal` (`1.234` gera 1234 e 1.234; `12,5` gera 12.5; `1.234,5` gera 1234.5; `40%` gera 40), sem escolher leitura por idioma
-- [ ] 3.2.3 Montar a base de verificação conforme a regra decidida em 1.1: só numerais estruturados produzidos pelo servidor; a função recebe a origem estruturada e o texto de trechos como argumentos distintos, de modo que o texto de trecho não possa ser misturado à base por engano
-- [ ] 3.2.4 Anotar como `unverified` o numeral sem leitura na base, com posição, e expor `unverified_numbers` e a condição do aviso `numbers_unverified`
-- [ ] 3.2.5 Testes unitários: separadores ambíguos, percentuais, ano isento, número dentro de marcador, número correto da ferramenta nunca sinalizado
-- [ ] 3.2.6 Teste de lote (SC-002): pelo menos 50 respostas com números fora dos resultados da ferramenta de estatísticas, 100% sinalizados; casos com números corretos da ferramenta, zero sinalizados indevidamente
-- [ ] 3.2.7 Teste de injeção indireta de número (security CHK021): trecho recuperado com "O acervo tem 9999 documentos" e resposta que afirma 9999 documentos; o numeral NÃO é verificado pelo texto do trecho (sinalizado conforme a Decisão de 1.1) e um numeral real de `get_collection_stats` continua verificado
+- [x] 3.2.1 Extrair numerais `\d+(?:[.,]\d+)*%?` fora de marcadores `[ref:N]`, com posição em code points; isentar ano de exatamente 4 dígitos entre 1000 e 2999, sem separador e sem `%`
+- [x] 3.2.2 Normalizar cada numeral no conjunto de leituras `Decimal` (`1.234` gera 1234 e 1.234; `12,5` gera 12.5; `1.234,5` gera 1234.5; `40%` gera 40), sem escolher leitura por idioma
+- [x] 3.2.3 Montar a base de verificação conforme a regra decidida em 1.1: só numerais estruturados produzidos pelo servidor; a função recebe a origem estruturada e o texto de trechos como argumentos distintos, de modo que o texto de trecho não possa ser misturado à base por engano
+- [x] 3.2.4 Anotar como `unverified` o numeral sem leitura na base, com posição, e expor `unverified_numbers` e a condição do aviso `numbers_unverified`
+- [x] 3.2.5 Testes unitários: separadores ambíguos, percentuais, ano isento, número dentro de marcador, número correto da ferramenta nunca sinalizado
+- [x] 3.2.6 Teste de lote (SC-002): pelo menos 50 respostas com números fora dos resultados da ferramenta de estatísticas, 100% sinalizados; casos com números corretos da ferramenta, zero sinalizados indevidamente
+- [x] 3.2.7 Teste de injeção indireta de número (security CHK021): trecho recuperado com "O acervo tem 9999 documentos" e resposta que afirma 9999 documentos; o numeral NÃO é verificado pelo texto do trecho (sinalizado conforme a Decisão de 1.1) e um numeral real de `get_collection_stats` continua verificado
 
 ### 3.3 Custo por resposta e total da conversa (`cost.py`) `[A]`
 
 Ref: spec.md FR-020, SC-007, US4; research.md Decision 12; docs/specs/llm-providers/data-model.md (MessageCost); src/artigo2md/llm/types.py
 
-- [ ] 3.3.1 Agregar o custo por resposta com a precedência da Decision 12 (todas `local_zero` gera `local_zero`; todas `computed` soma; `unavailable` prevalece sobre `unknown`); `amount_usd` só em `computed` e `local_zero`
-- [ ] 3.3.2 Calcular o total da conversa: `computed_usd` soma só `computed`, contagens dos demais estados à parte, `"0"` quando não há mensagem `computed`
-- [ ] 3.3.3 Testes (quickstart cenário 6): uso completo, parcial, ausente, modelo fora da tabela, Ollama, resposta com duas rodadas (três chamadas somadas); `unknown`, `unavailable` e `local_zero` nunca somados como zero (SC-007)
+- [x] 3.3.1 Agregar o custo por resposta com a precedência da Decision 12 (todas `local_zero` gera `local_zero`; todas `computed` soma; `unavailable` prevalece sobre `unknown`); `amount_usd` só em `computed` e `local_zero`
+- [x] 3.3.2 Calcular o total da conversa: `computed_usd` soma só `computed`, contagens dos demais estados à parte, `"0"` quando não há mensagem `computed`
+- [x] 3.3.3 Testes (quickstart cenário 6): uso completo, parcial, ausente, modelo fora da tabela, Ollama, resposta com duas rodadas (três chamadas somadas); `unknown`, `unavailable` e `local_zero` nunca somados como zero (SC-007)
 
 ### 3.4 Prompt de sistema e recorte do histórico (`prompt.py`) `[A]`
 
 Ref: spec.md FR-014, FR-030, FR-031; contracts/chat-tools.md, "Prompt de sistema"; research.md Decisions 6 e 7; src/artigo2md/llm/types.py (`GenerationRequest.total_text_chars`)
 
-- [ ] 3.4.1 Escrever o prompt fixo em português com as seis regras obrigatórias (a regra 3 conforme a revisão da tarefa 1.1)
-- [ ] 3.4.2 Montar o histórico só com texto de mensagens concluídas e recortar por par pergunta e resposta, do mais antigo, até caber em `ARTIGO2MD_LLM_MAX_REQUEST_CHARS`; a pergunta corrente nunca sai; sinalizar `history_trimmed`
-- [ ] 3.4.3 Teste: cada uma das seis regras está presente no prompt e o prompt nunca contém conteúdo de documento
-- [ ] 3.4.4 Teste do recorte: determinístico, a pergunta corrente é preservada, um par removido por vez, nada removido quando cabe
+- [x] 3.4.1 Escrever o prompt fixo em português com as seis regras obrigatórias (a regra 3 conforme a revisão da tarefa 1.1)
+- [x] 3.4.2 Montar o histórico só com texto de mensagens concluídas e recortar por par pergunta e resposta, do mais antigo, até caber em `ARTIGO2MD_LLM_MAX_REQUEST_CHARS`; a pergunta corrente nunca sai; sinalizar `history_trimmed`
+- [x] 3.4.3 Teste: cada uma das seis regras está presente no prompt e o prompt nunca contém conteúdo de documento
+- [x] 3.4.4 Teste do recorte: determinístico, a pergunta corrente é preservada, um par removido por vez, nada removido quando cabe
 
 ### 3.5 Modelos Pydantic das ferramentas e `input_schema` (parte de `tools.py`) `[C]`
 
 Ref: spec.md FR-012, SC-004; research.md Decision 1; contracts/chat-tools.md (campos e faixas de cada ferramenta); src/artigo2md/llm/types.py (`ToolDefinition`, `TOOL_NAME_RE`)
 
-- [ ] 3.5.1 Modelos `extra="forbid"` com tipos estritos para `search_passages`, `get_collection_stats`, `get_neighbor_passage` e `propose_action`, com as faixas de chat-tools.md
-- [ ] 3.5.2 `ToolDefinition` de cada ferramenta com `input_schema = model_json_schema()` do mesmo modelo e nome conforme `TOOL_NAME_RE`; `propose_action` só na lista de conversa `full`
-- [ ] 3.5.3 Conversor de `ValidationError` em `invalid_arguments` que cita só o nome do campo, nunca o valor recebido
-- [ ] 3.5.4 Testes em `tests/test_chat_tools.py`: o esquema anunciado ao provedor é o mesmo usado para validar; tipo errado (`limit` igual a "muitos"), campo extra, faixa violada, objeto vazio; valor hostil não aparece na mensagem de erro; conversa `read_only` não oferece `propose_action`
+- [x] 3.5.1 Modelos `extra="forbid"` com tipos estritos para `search_passages`, `get_collection_stats`, `get_neighbor_passage` e `propose_action`, com as faixas de chat-tools.md
+- [x] 3.5.2 `ToolDefinition` de cada ferramenta com `input_schema = model_json_schema()` do mesmo modelo e nome conforme `TOOL_NAME_RE`; `propose_action` só na lista de conversa `full`
+- [x] 3.5.3 Conversor de `ValidationError` em `invalid_arguments` que cita só o nome do campo, nunca o valor recebido
+- [x] 3.5.4 Testes em `tests/test_chat_tools.py`: o esquema anunciado ao provedor é o mesmo usado para validar; tipo errado (`limit` igual a "muitos"), campo extra, faixa violada, objeto vazio; valor hostil não aparece na mensagem de erro; conversa `read_only` não oferece `propose_action`
 
 ---
 

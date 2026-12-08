@@ -165,10 +165,12 @@ def test_retrieved_passage_never_carries_pages_when_unknown():
 def test_citation_input_requires_passage_exactly_when_verified():
     assert models.CitationInput(ref=1, passage_id=7, status="verified", span_start=0, span_end=7).ref == 1
     assert models.CitationInput(ref=99, passage_id=None, status="unverified", span_start=3, span_end=12).passage_id is None
+    assert models.CitationInput(ref=0, passage_id=None, status="unverified", span_start=3, span_end=12).ref == 0
     for bad in (
         dict(ref=1, passage_id=None, status="verified", span_start=0, span_end=7),
         dict(ref=1, passage_id=7, status="unverified", span_start=0, span_end=7),
-        dict(ref=0, passage_id=None, status="unverified", span_start=0, span_end=7),
+        dict(ref=-1, passage_id=None, status="unverified", span_start=0, span_end=7),
+        dict(ref=2**31, passage_id=None, status="unverified", span_start=0, span_end=7),
         dict(ref=1, passage_id=None, status="unverified", span_start=7, span_end=7),
         dict(ref=1, passage_id=None, status="unverified", span_start=-1, span_end=7),
         dict(ref=1, passage_id=None, status="maybe", span_start=0, span_end=7),

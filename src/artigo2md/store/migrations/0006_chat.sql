@@ -126,7 +126,8 @@ CREATE TABLE chat_citations (
     status      text NOT NULL,
     span_start  integer NOT NULL,
     span_end    integer NOT NULL,
-    CONSTRAINT chat_citations_ref_check CHECK (ref >= 1),
+    -- `ref` é o número ESCRITO no marcador `[ref:N]`: pode ser 0 (inventado pelo modelo; nunca `verified`).
+    CONSTRAINT chat_citations_ref_check CHECK (ref >= 0),
     CONSTRAINT chat_citations_status_check CHECK (status IN ('verified', 'unverified')),
     CONSTRAINT chat_citations_verified_check CHECK ((status = 'verified') = (passage_id IS NOT NULL)),
     CONSTRAINT chat_citations_span_check CHECK (span_start >= 0 AND span_start < span_end)
