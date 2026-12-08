@@ -4,4 +4,7 @@
 //! canal. Os nomes dos comandos moram em `commands` (lista fechada, Decision 3 de `research.md`).
 
 pub mod commands;
+pub mod events;
+pub mod send;
+pub mod state;
 pub mod types;

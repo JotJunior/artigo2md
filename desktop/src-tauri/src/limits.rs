@@ -44,6 +44,10 @@ pub const CHAT_SSE_READ_TIMEOUT: std::time::Duration = std::time::Duration::from
 /// Prazo absoluto por geração (15 min): teto contra um fluxo que só envia `: keep-alive`.
 pub const CHAT_GENERATION_DEADLINE: std::time::Duration = std::time::Duration::from_secs(900);
 
+/// Gerações simultâneas no núcleo (várias conversas podem gerar ao mesmo tempo). Protege memória e conexões do app;
+/// **não** é teto de custo (FR-022).
+pub const CHAT_MAX_CONCURRENT_GENERATIONS: usize = 4;
+
 #[cfg(test)]
 mod chat_limits_tests {
     use super::*;
@@ -54,6 +58,7 @@ mod chat_limits_tests {
         assert_eq!(CHAT_SSE_MAX_FRAME_BYTES, 1_048_576);
         assert_eq!(CHAT_SSE_READ_TIMEOUT, Duration::from_secs(3 * 15));
         assert_eq!(CHAT_GENERATION_DEADLINE, Duration::from_secs(900));
+        assert_eq!(CHAT_MAX_CONCURRENT_GENERATIONS, 4);
         // O silêncio tolerado cobre pelo menos três `: keep-alive` perdidos e cabe no prazo da geração.
         assert!(CHAT_SSE_READ_TIMEOUT < CHAT_GENERATION_DEADLINE);
     }

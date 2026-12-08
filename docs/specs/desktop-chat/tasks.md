@@ -129,12 +129,12 @@ Ref: research Decision 2 e Decision 12 F5; checklists/api.md CHK013, CHK014; `de
 
 Ref: contracts/tauri-commands.md "Comportamento de `chat_send`"; spec FR-002, FR-010, FR-012, FR-013; chat-http.md SSE
 
-- [ ] 2.4.1 Implementar `chat/state.rs` (`ChatState` com `JoinHandle` por `conversation_id` e teto local fixado em 1.6; segunda `chat_send` na mesma conversa recusada)
-- [ ] 2.4.2 Implementar `conversation_list`, `conversation_create` (sempre `mode = "full"`, `title` omitido em branco), `conversation_get`, `conversation_messages`, `conversation_drop`
-- [ ] 2.4.3 Implementar `chat_send` (validação FR-009 no núcleo, `Channel<ChatEvent>`, agrupamento de `text_delta`, continua lendo se o `channel.send` falhar, `transport_lost` sem `message_final`) e `chat_stop`
-- [ ] 2.4.4 Garantir que o fechamento do app encerra as conexões sem enviar `cancel`
-- [ ] 2.4.5 Escrever testes de unidade para o ciclo completo (eventos na ordem, parar, teto, 409), com SSE falso
-- [ ] 2.4.6 Gate D
+- [x] 2.4.1 Implementar `chat/state.rs` (`ChatState` com `JoinHandle` por `conversation_id` e teto local fixado em 1.6; segunda `chat_send` na mesma conversa recusada) — `chat/state.rs`: `ChatState` com vaga reservada antes de abrir a conexão (a 5ª recusa não abre conexão), `JoinHandle` por conversa e recusa local `conversationBusy`/`generationLimit` (mensagens em português no catálogo `messages.ts`)
+- [x] 2.4.2 Implementar `conversation_list`, `conversation_create` (sempre `mode = "full"`, `title` omitido em branco), `conversation_get`, `conversation_messages`, `conversation_drop` — `chat/commands.rs`; `title` em branco omitido (`normalize_title`), `mode = "full"` sempre (cliente da 2.2); registrados em `lib.rs`
+- [x] 2.4.3 Implementar `chat_send` (validação FR-009 no núcleo, `Channel<ChatEvent>`, agrupamento de `text_delta`, continua lendo se o `channel.send` falhar, `transport_lost` sem `message_final`) e `chat_stop` — `chat/send.rs` (`chat_send_with`, `validate_content`), `chat/events.rs` (`ChatEvent`, agrupamento de `text_delta` por pedaço de rede — Decision 18 ajustada, sem temporizador); falha do `channel.send` não interrompe a leitura; fim sem `message_final` emite `transport_lost`; `chat_stop` pela rota de cancelamento da API
+- [x] 2.4.4 Garantir que o fechamento do app encerra as conexões sem enviar `cancel` — `RunEvent::Exit` chama `ChatState::abort_all` (aborta as tarefas, as conexões caem, nenhum `cancel` é enviado)
+- [x] 2.4.5 Escrever testes de unidade para o ciclo completo (eventos na ordem, parar, teto, 409), com SSE falso — testes em `chat/send.rs`, `chat/events.rs`, `chat/state.rs` contra o SSE falso (ordem, final `interrupted`, `transport_lost` por corte, silêncio e quadro sem fim, canal que falha, recusas 409/422/503, teto, fechamento sem `cancel`)
+- [x] 2.4.6 Gate D
 
 ### 2.5 Constante do título padrão e comandos de provedor, aviso e disponibilidade `[A]`
 
