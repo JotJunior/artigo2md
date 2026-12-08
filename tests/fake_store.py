@@ -19,29 +19,43 @@ import re
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any
 
 from artigo2md.store import errors
 from artigo2md.store.models import (
     ASSISTANT_PROVIDERS,
+    CHAT_COST_STATUSES,
+    CHAT_MODES,
+    CHAT_TOOL_OUTCOMES,
     DEFAULT_ASSISTANT_PROVIDER,
+    DEFAULT_CHAT_MODE,
     DEFAULT_REMOTE_MODEL,
     EMBEDDING_DIMENSION,
     EVENT_TYPES,
+    FINAL_CHAT_MESSAGE_STATUSES,
     INDEX_DOCUMENT_STATES,
     INDEX_ORIGINS,
     INDEX_REMOVAL_OPERATIONS,
     INDEX_REQUEST_KINDS,
+    MAX_PROPOSAL_REASON_CHARS,
+    PROPOSAL_KINDS,
     REMOVAL_OPERATIONS,
     NOT_PROCESSED,
     REQUESTED_ENGINES,
     SOURCE_KINDS,
     SOURCE_MODES,
     AbsentSync,
+    ActionProposal,
     ArchiveOutcome,
     AssistantSettings,
     Attempt,
+    ChatCostTotals,
+    ChatMessage,
     ChunkInput,
+    Citation,
+    CitationInput,
+    Conversation,
     Document,
     DocumentStatus,
     EmbeddingModel,
@@ -66,13 +80,17 @@ from artigo2md.store.models import (
     Job,
     PageMapRecord,
     NoticeAcceptance,
+    PassageInput,
     Project,
+    ProposalConfirmation,
     ProjectDeletionAudit,
     QualityRecord,
     Result,
     ResultSummary,
+    RetrievedPassage,
     Source,
     TextHit,
+    ToolInvocation,
     VectorHit,
     VectorWriteOutcome,
     is_test_database_name,
@@ -80,7 +98,9 @@ from artigo2md.store.models import (
 from artigo2md.store.repository import (
     _OPERATIONS,
     _TRANSITIONS,
+    API_RESTARTED_MESSAGE,
     INDEX_CANDIDATES,
+    MAX_CHAT_PAGE,
     MAX_EVENTS_PAGE,
     MAX_INDEX_DOCUMENTS_PAGE,
     INDEX_SCOPE_NAME_NOT_TEST,
@@ -89,7 +109,17 @@ from artigo2md.store.repository import (
     MAX_UNPUBLISHED_PAGE,
     PAGE_MAP_STORE_FAILED_WARNING,
     REMOVAL_LABELS,
+    _MODEL_ID,
     _candidate_limit,
+    _chat_title,
+    _cost_amount,
+    _document_name,
+    _from_json,
+    _json,
+    _json_or_none,
+    _optional_text,
+    _page_limit,
+    _page_offset,
     _search_document_ids,
     _statement_timeout,
     _check_page_map_record,
@@ -165,6 +195,8 @@ class _State:
             "project": 0, "source": 0, "document": 0, "job": 0, "attempt": 0, "event": 0, "notice": 0,
             "embedding_model": 0, "index_request": 0, "index_run": 0, "chunk": 0,
             "removal_confirmation": 0, "index_removal": 0, "deletion_audit": 0,
+            "conversation": 0, "chat_message": 0, "chat_passage": 0, "chat_citation": 0, "chat_tool_call": 0,
+            "chat_proposal": 0,
         }
         self.projects: dict[int, Project] = {}
         self.name_keys: dict[int, str] = {}
@@ -186,6 +218,13 @@ class _State:
         self.removal_confirmations: dict[int, IndexRemovalConfirmation] = {}
         self.index_removals: dict[int, IndexRemoval] = {}
         self.deletion_audit: list[ProjectDeletionAudit] = []  # sem FK: sobrevive à exclusão do projeto
+        # Assistente do acervo (migração 0006). Citação = (id, message_id, ref, passage_id, status, start, end).
+        self.conversations: dict[int, Conversation] = {}
+        self.chat_messages: dict[int, ChatMessage] = {}
+        self.chat_passages: dict[int, RetrievedPassage] = {}
+        self.chat_citations: dict[int, tuple] = {}
+        self.chat_tool_calls: dict[int, ToolInvocation] = {}
+        self.chat_proposals: dict[int, ActionProposal] = {}
         # Marca do índice (FR-033): `None` = linha ausente; qualquer valor fora de ('real', 'test') = ilegível.
         self.database_name = "artigo2md_test_0000000000000000"
         self.index_scope: str | None = "real"
@@ -333,6 +372,10 @@ class FakeStoreSession:
             k: v for k, v in self._s.removal_confirmations.items() if v.project_id != pid
         }
         self._s.index_removals = {k: v for k, v in self._s.index_removals.items() if v.project_id != pid}
+        # Cascata das conversas do projeto (migração 0006); as de escopo "todos" ficam, com os retratos dos trechos.
+        scoped = {k for k, v in self._s.conversations.items() if v.project_id == pid}
+        self._s.conversations = {k: v for k, v in self._s.conversations.items() if k not in scoped}
+        self._drop_conversation_data(scoped)
 
     # -- Fontes e documentos --
 
@@ -1439,6 +1482,521 @@ class FakeStoreSession:
         if not hits[:limit]:
             self._project(project_id)
         return hits[:limit]
+
+
+    # -- Assistente do acervo (migração 0006, feature chat-engine) --
+
+    def _conversation_view(self, conversation: Conversation) -> Conversation:
+        project = self._s.projects.get(conversation.project_id) if conversation.project_id is not None else None
+        return replace(conversation, project_name=None if project is None else project.name)
+
+    def _conversation(self, conversation_id: int) -> Conversation:
+        conversation = self._s.conversations.get(conversation_id)
+        if conversation is None:
+            raise errors.ConversationNotFoundError("Conversa não encontrada.")
+        return conversation
+
+    def _touch_conversation(self, conversation_id: int) -> None:
+        self._s.conversations[conversation_id] = replace(
+            self._s.conversations[conversation_id], updated_at=self._s.now()
+        )
+
+    def _drop_conversation_data(self, conversation_ids: set[int]) -> None:
+        """Cascata de `chat_conversations`: mensagens, trechos, citações, chamadas e propostas."""
+        message_ids = {m.id for m in self._s.chat_messages.values() if m.conversation_id in conversation_ids}
+        self._s.chat_messages = {k: v for k, v in self._s.chat_messages.items() if k not in message_ids}
+        self._s.chat_passages = {
+            k: v for k, v in self._s.chat_passages.items() if v.conversation_id not in conversation_ids
+        }
+        self._s.chat_citations = {k: v for k, v in self._s.chat_citations.items() if v[1] not in message_ids}
+        self._s.chat_tool_calls = {k: v for k, v in self._s.chat_tool_calls.items() if v.message_id not in message_ids}
+        self._s.chat_proposals = {
+            k: v for k, v in self._s.chat_proposals.items() if v.conversation_id not in conversation_ids
+        }
+
+    async def create_conversation(
+        self, project_id: int | None, title: str | None = None, mode: str = DEFAULT_CHAT_MODE
+    ) -> Conversation:
+        _choice(mode, CHAT_MODES, "mode")
+        clean = _chat_title(title)
+        if project_id is not None:
+            project = self._s.projects.get(_id(project_id, "project_id"))
+            if project is None:
+                raise errors.ProjectNotFoundError("Projeto não encontrado.")
+            if project.status == "archived":
+                raise errors.ProjectArchivedError("O projeto está arquivado; desarquive para abrir uma conversa.")
+        now = self._s.now()
+        conversation = Conversation(
+            id=self._s.next_id("conversation"), project_id=project_id, title=clean, mode=mode, created_at=now,
+            updated_at=now,
+        )
+        self._s.conversations[conversation.id] = conversation
+        return self._conversation_view(conversation)
+
+    async def get_conversation(self, conversation_id: int) -> Conversation:
+        return self._conversation_view(self._conversation(_id(conversation_id, "conversation_id")))
+
+    async def list_conversations(
+        self, project_id: int | None = None, include_all_scope: bool = False, limit: int = 100, offset: int = 0
+    ) -> list[Conversation]:
+        limit = _page_limit(limit, MAX_CHAT_PAGE)
+        offset = _page_offset(offset)
+        if project_id is not None:
+            project_id = _id(project_id, "project_id")
+        selected = [
+            c for c in self._s.conversations.values()
+            if project_id is None or c.project_id == project_id or (bool(include_all_scope) and c.project_id is None)
+        ]
+        selected.sort(key=lambda c: (c.updated_at, c.id), reverse=True)
+        return [self._conversation_view(c) for c in selected[offset : offset + limit]]
+
+    async def delete_conversation(self, conversation_id: int) -> None:
+        conversation = self._conversation(_id(conversation_id, "conversation_id"))
+        self._s.conversations.pop(conversation.id)
+        self._drop_conversation_data({conversation.id})
+
+    def _new_message(self, conversation_id: int, **fields: Any) -> ChatMessage:
+        message = ChatMessage(
+            id=self._s.next_id("chat_message"), conversation_id=conversation_id, created_at=self._s.now(),
+            usage=None, cost_status=None, cost_amount_usd=None, cost_calls=None, annotations=None, notices=[],
+            tool_rounds=0, status_reason=None, error_message=None, finish_reason=None,
+            provider_finish_reason=None, provider=None, model=None, finished_at=None, **fields,
+        )
+        self._s.chat_messages[message.id] = message
+        return message
+
+    async def add_user_message(self, conversation_id: int, content: str) -> ChatMessage:
+        conversation_id = _id(conversation_id, "conversation_id")
+        text = _text(content, "content")
+        if conversation_id not in self._s.conversations:
+            self._s.next_id("chat_message")  # o INSERT que viola a chave estrangeira consome a sequência
+            raise errors.ConversationNotFoundError("Conversa não encontrada.")
+        message = self._new_message(conversation_id, role="user", content=text, status="completed")
+        message = replace(message, finished_at=self._s.now())
+        self._s.chat_messages[message.id] = message
+        self._touch_conversation(conversation_id)
+        return message
+
+    async def start_assistant_message(
+        self, conversation_id: int, provider: str | None = None, model: str | None = None
+    ) -> ChatMessage:
+        conversation_id = _id(conversation_id, "conversation_id")
+        if provider is not None:
+            _choice(provider, ASSISTANT_PROVIDERS, "provider")
+        if model is not None and not _MODEL_ID.fullmatch(model):
+            raise errors.StoreValidationError("O campo model precisa ter de 1 a 128 caracteres de [A-Za-z0-9._:-].")
+        generating = any(
+            m.conversation_id == conversation_id and m.status == "generating" for m in self._s.chat_messages.values()
+        )
+        if generating:
+            self._s.next_id("chat_message")  # o INSERT recusado pelo índice único consome a sequência
+            raise errors.GenerationActiveError("A conversa já tem uma resposta em geração.")
+        if conversation_id not in self._s.conversations:
+            self._s.next_id("chat_message")
+            raise errors.ConversationNotFoundError("Conversa não encontrada.")
+        message = self._new_message(
+            conversation_id, role="assistant", content="", status="generating"
+        )
+        message = replace(message, provider=provider, model=model)
+        self._s.chat_messages[message.id] = message
+        self._touch_conversation(conversation_id)
+        return message
+
+    async def finish_assistant_message(
+        self,
+        message_id: int,
+        *,
+        status: str,
+        content: str,
+        status_reason: str | None = None,
+        error_message: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        finish_reason: str | None = None,
+        provider_finish_reason: str | None = None,
+        usage: Sequence[Any] | None = None,
+        cost_status: str | None = None,
+        cost_amount_usd: Any = None,
+        cost_calls: Sequence[Any] | None = None,
+        annotations: Any = None,
+        notices: Sequence[Any] = (),
+        tool_rounds: int = 0,
+    ) -> ChatMessage:
+        message_id = _id(message_id, "message_id")
+        _choice(status, FINAL_CHAT_MESSAGE_STATUSES, "status")
+        text = _text(content, "content", allow_empty=status != "completed")
+        if provider is not None:
+            _choice(provider, ASSISTANT_PROVIDERS, "provider")
+        if model is not None and not _MODEL_ID.fullmatch(model):
+            raise errors.StoreValidationError("O campo model precisa ter de 1 a 128 caracteres de [A-Za-z0-9._:-].")
+        if cost_status is not None:
+            _choice(cost_status, CHAT_COST_STATUSES, "cost_status")
+        amount = _cost_amount(cost_amount_usd)
+        if amount is not None and cost_status not in ("computed", "local_zero"):
+            raise errors.StoreValidationError("O valor do custo só existe em computed e local_zero.")
+        if not isinstance(tool_rounds, int) or isinstance(tool_rounds, bool) or tool_rounds < 0:
+            raise errors.StoreValidationError("O campo tool_rounds precisa ser um inteiro maior ou igual a 0.")
+        reason = _optional_text(status_reason, "status_reason")
+        error_text = _optional_text(error_message, "error_message")
+        finish = _optional_text(finish_reason, "finish_reason")
+        provider_finish = _optional_text(provider_finish_reason, "provider_finish_reason")
+        usage_json, calls_json, annotations_json = _json_or_none(usage), _json_or_none(cost_calls), _json_or_none(annotations)
+        notices_json = _json(list(notices))
+        message = self._s.chat_messages.get(message_id)
+        if message is None or message.role != "assistant":
+            raise errors.ChatMessageNotFoundError("Mensagem não encontrada.")
+        if message.status != "generating":
+            raise errors.ChatMessageStateError("A resposta já está em estado final e não pode mais ser alterada.")
+        message = replace(
+            message, status=status, content=text, status_reason=reason, error_message=error_text,
+            provider=message.provider if provider is None else provider, model=message.model if model is None else model,
+            finish_reason=finish, provider_finish_reason=provider_finish,
+            usage=_from_json(usage_json), cost_status=cost_status, cost_amount_usd=amount,
+            cost_calls=_from_json(calls_json), annotations=_from_json(annotations_json),
+            notices=_from_json(notices_json), tool_rounds=tool_rounds, finished_at=self._s.now(),
+        )
+        self._s.chat_messages[message.id] = message
+        self._touch_conversation(message.conversation_id)
+        return message
+
+    async def get_message(self, message_id: int) -> ChatMessage:
+        message = self._s.chat_messages.get(_id(message_id, "message_id"))
+        if message is None:
+            raise errors.ChatMessageNotFoundError("Mensagem não encontrada.")
+        return message
+
+    async def interrupt_stale_generations(self, exclude_message_ids: Sequence[int] = ()) -> list[ChatMessage]:
+        excluded = {_id(item, "exclude_message_ids") for item in exclude_message_ids}
+        notice = _from_json(_json([{"code": "api_restarted", "message": API_RESTARTED_MESSAGE}]))
+        stale = sorted(
+            (m for m in self._s.chat_messages.values() if m.status == "generating" and m.id not in excluded),
+            key=lambda m: m.id,
+        )
+        updated = []
+        for message in stale:
+            message = replace(
+                message, status="interrupted", status_reason="api_restarted", cost_status="unavailable",
+                cost_amount_usd=None, notices=[*message.notices, *notice], finished_at=self._s.now(),
+            )
+            self._s.chat_messages[message.id] = message
+            updated.append(message)
+        for conversation_id in sorted({m.conversation_id for m in updated}):
+            self._touch_conversation(conversation_id)
+        return updated
+
+    def _passage_view(self, passage: RetrievedPassage) -> RetrievedPassage:
+        if passage.document_id not in self._s.documents:
+            state = "deleted"
+        else:
+            index_document = self._s.index_documents.get(passage.document_id)
+            if index_document is not None and index_document.absent_at is not None:
+                state = "absent"
+            elif index_document is None or index_document.active_run_id != passage.run_id:
+                state = "changed"
+            else:
+                state = "current"
+        return replace(passage, document_state=state)
+
+    def _citations_of(self, message_ids: Sequence[int]) -> dict[int, list[Citation]]:
+        grouped: dict[int, list[Citation]] = {}
+        rows = sorted(
+            (c for c in self._s.chat_citations.values() if c[1] in set(message_ids)), key=lambda c: (c[1], c[5], c[0])
+        )
+        for citation_id, message_id, ref, passage_id, status, span_start, span_end in rows:
+            passage = None if passage_id is None else self._passage_view(self._s.chat_passages[passage_id])
+            grouped.setdefault(message_id, []).append(
+                Citation(
+                    id=citation_id, message_id=message_id, ref=ref, status=status, span_start=span_start,
+                    span_end=span_end, passage=passage,
+                )
+            )
+        return grouped
+
+    async def list_messages(self, conversation_id: int, limit: int = 100, offset: int = 0) -> list[ChatMessage]:
+        conversation_id = _id(conversation_id, "conversation_id")
+        limit = _page_limit(limit, MAX_CHAT_PAGE)
+        offset = _page_offset(offset)
+        rows = sorted((m for m in self._s.chat_messages.values() if m.conversation_id == conversation_id),
+                      key=lambda m: m.id)[offset : offset + limit]
+        if not rows:
+            self._conversation(conversation_id)
+            return []
+        citations = self._citations_of([m.id for m in rows])
+        return [replace(m, citations=tuple(citations.get(m.id, ()))) for m in rows]
+
+    async def record_passages(
+        self, conversation_id: int, message_id: int, passages: Sequence[PassageInput]
+    ) -> list[RetrievedPassage]:
+        conversation_id = _id(conversation_id, "conversation_id")
+        message_id = _id(message_id, "message_id")
+        items = list(passages)
+        for item in items:
+            if not isinstance(item, PassageInput):
+                raise errors.StoreValidationError("Os trechos a registrar precisam ser PassageInput.")
+        self._conversation(conversation_id)
+        message = self._s.chat_messages.get(message_id)
+        if message is None or message.conversation_id != conversation_id:
+            raise errors.ChatMessageNotFoundError("Mensagem não encontrada.")
+        wanted = list(dict.fromkeys(item.chunk_id for item in items))
+        existing = {
+            p.chunk_id: p.ref for p in self._s.chat_passages.values()
+            if p.conversation_id == conversation_id and p.chunk_id in wanted
+        }
+        fresh = [chunk_id for chunk_id in wanted if chunk_id not in existing]
+        if any(chunk_id not in self._s.chunks for chunk_id in fresh):
+            raise errors.StoreValidationError("Algum trecho a registrar não existe no índice.")
+        flags = {item.chunk_id: item for item in items}
+        next_ref = max(
+            (p.ref for p in self._s.chat_passages.values() if p.conversation_id == conversation_id), default=0
+        ) + 1
+        for chunk_id in fresh:
+            chunk = self._s.chunks[chunk_id].chunk
+            document = self._s.documents[chunk.document_id]
+            passage = RetrievedPassage(
+                id=self._s.next_id("chat_passage"), conversation_id=conversation_id, ref=next_ref, chunk_id=chunk_id,
+                run_id=chunk.run_id, ordinal=chunk.ordinal, project_id=chunk.project_id,
+                project_name=self._s.projects[chunk.project_id].name, document_id=chunk.document_id,
+                document_name=_document_name(document.path), page_kind=chunk.page_kind, page_start=chunk.page_start,
+                page_end=chunk.page_end, text=chunk.text, outdated=flags[chunk_id].outdated,
+                document_absent=flags[chunk_id].document_absent, source_message_id=message_id,
+                retrieved_at=self._s.now(),
+            )
+            self._s.chat_passages[passage.id] = passage
+            existing[chunk_id] = next_ref
+            next_ref += 1
+        by_ref = {
+            p.ref: self._passage_view(p) for p in self._s.chat_passages.values() if p.conversation_id == conversation_id
+        }
+        return [by_ref[existing[item.chunk_id]] for item in items]
+
+    async def list_passages(
+        self, conversation_id: int, refs: Sequence[int] | None = None
+    ) -> list[RetrievedPassage]:
+        conversation_id = _id(conversation_id, "conversation_id")
+        wanted = None if refs is None else {_id(ref, "ref") for ref in refs}
+        rows = [
+            p for p in self._s.chat_passages.values()
+            if p.conversation_id == conversation_id and (wanted is None or p.ref in wanted)
+        ]
+        return [self._passage_view(p) for p in sorted(rows, key=lambda p: p.ref)]
+
+    async def get_passage_by_ref(self, conversation_id: int, ref: int) -> RetrievedPassage | None:
+        if isinstance(ref, bool) or not isinstance(ref, int) or not 0 < ref < 2**31:
+            return None
+        conversation_id = _id(conversation_id, "conversation_id")
+        for passage in self._s.chat_passages.values():
+            if passage.conversation_id == conversation_id and passage.ref == ref:
+                return self._passage_view(passage)
+        return None
+
+    async def get_neighbor_chunk(self, run_id: int, ordinal: int, direction: str) -> IndexChunk | None:
+        _choice(direction, ("previous", "next"), "direction")
+        target = _count(ordinal, "ordinal") + (1 if direction == "next" else -1)
+        if target < 0:
+            return None
+        run_id = _id(run_id, "run_id")
+        for stored in self._s.chunks.values():
+            if stored.chunk.run_id == run_id and stored.chunk.ordinal == target:
+                return stored.chunk
+        return None
+
+    async def record_tool_call(
+        self,
+        message_id: int,
+        round: int,
+        call_id: str,
+        name: str,
+        arguments: dict[str, Any],
+        outcome: str,
+        result: dict[str, Any] | None = None,
+        truncated: bool = False,
+    ) -> ToolInvocation:
+        message_id = _id(message_id, "message_id")
+        _count(round, "round", minimum=1)
+        _choice(outcome, CHAT_TOOL_OUTCOMES, "outcome")
+        if not isinstance(arguments, dict):
+            raise errors.StoreValidationError("Os argumentos da chamada precisam ser um objeto.")
+        if result is not None and not isinstance(result, dict):
+            raise errors.StoreValidationError("O resultado da chamada precisa ser um objeto.")
+        call = _text(call_id, "call_id")
+        tool_name = _text(name, "name")
+        arguments_json = _json(arguments)
+        result_json = _json_or_none(result)
+        if message_id not in self._s.chat_messages:
+            self._s.next_id("chat_tool_call")
+            raise errors.ChatMessageNotFoundError("Mensagem não encontrada.")
+        invocation = ToolInvocation(
+            id=self._s.next_id("chat_tool_call"), message_id=message_id, round=round, call_id=call, name=tool_name,
+            arguments=_from_json(arguments_json), outcome=outcome, result=_from_json(result_json),
+            truncated=bool(truncated), created_at=self._s.now(),
+        )
+        self._s.chat_tool_calls[invocation.id] = invocation
+        return invocation
+
+    async def list_tool_results(
+        self, conversation_id: int, message_id: int | None = None
+    ) -> list[ToolInvocation]:
+        conversation_id = _id(conversation_id, "conversation_id")
+        if message_id is not None:
+            message_id = _id(message_id, "message_id")
+        rows = [
+            t for t in self._s.chat_tool_calls.values()
+            if self._s.chat_messages[t.message_id].conversation_id == conversation_id
+            and (message_id is None or t.message_id == message_id) and t.result is not None
+        ]
+        return sorted(rows, key=lambda t: t.id)
+
+    async def record_citations(self, message_id: int, citations: Sequence[CitationInput]) -> list[Citation]:
+        message_id = _id(message_id, "message_id")
+        items = list(citations)
+        for item in items:
+            if not isinstance(item, CitationInput):
+                raise errors.StoreValidationError("As citações a gravar precisam ser CitationInput.")
+        message = self._s.chat_messages.get(message_id)
+        if message is None or message.role != "assistant":
+            raise errors.ChatMessageNotFoundError("Mensagem não encontrada.")
+        passage_ids = sorted({item.passage_id for item in items if item.passage_id is not None})
+        if passage_ids:
+            found = sum(
+                1 for pid in passage_ids
+                if pid in self._s.chat_passages and self._s.chat_passages[pid].conversation_id == message.conversation_id
+            )
+            if found != len(passage_ids):
+                raise errors.StoreValidationError("Alguma citação aponta para um trecho que não é desta conversa.")
+        self._s.chat_citations = {k: v for k, v in self._s.chat_citations.items() if v[1] != message_id}
+        for item in items:
+            citation_id = self._s.next_id("chat_citation")
+            self._s.chat_citations[citation_id] = (
+                citation_id, message_id, item.ref, item.passage_id, item.status, item.span_start, item.span_end
+            )
+        return self._citations_of([message_id]).get(message_id, [])
+
+    async def create_proposal(
+        self,
+        conversation_id: int,
+        message_id: int,
+        kind: str,
+        document_id: int,
+        document_name: str,
+        project_id: int,
+        reason: str,
+        engine: str = "auto",
+    ) -> ActionProposal:
+        _choice(kind, PROPOSAL_KINDS, "kind")
+        _choice(engine, REQUESTED_ENGINES, "engine")
+        clean_reason = _text(reason, "reason").strip()
+        if not 1 <= len(clean_reason) <= MAX_PROPOSAL_REASON_CHARS:
+            raise errors.StoreValidationError(
+                f"O campo reason precisa ter de 1 a {MAX_PROPOSAL_REASON_CHARS} caracteres."
+            )
+        conversation_id = _id(conversation_id, "conversation_id")
+        message_id = _id(message_id, "message_id")
+        document_id = _id(document_id, "document_id")
+        name = _text(document_name, "document_name")
+        project_id = _id(project_id, "project_id")
+        message = self._s.chat_messages.get(message_id)
+        if message is None or message.conversation_id != conversation_id or message.role != "assistant":
+            raise errors.ChatMessageNotFoundError("Mensagem não encontrada.")
+        proposal = ActionProposal(
+            id=self._s.next_id("chat_proposal"), conversation_id=conversation_id, message_id=message_id, kind=kind,
+            document_id=document_id, document_name=name, project_id=project_id, engine=engine, reason=clean_reason,
+            status="pending", job_id=None, failure_code=None, failure_message=None, created_at=self._s.now(),
+            decided_at=None,
+        )
+        self._s.chat_proposals[proposal.id] = proposal
+        return proposal
+
+    async def get_proposal(self, conversation_id: int, proposal_id: int) -> ActionProposal:
+        proposal_id = _id(proposal_id, "proposal_id")
+        conversation_id = _id(conversation_id, "conversation_id")
+        proposal = self._s.chat_proposals.get(proposal_id)
+        if proposal is None or proposal.conversation_id != conversation_id:
+            raise errors.ProposalNotFoundError("Proposta não encontrada.")
+        return proposal
+
+    async def list_proposals(self, conversation_id: int, message_id: int | None = None) -> list[ActionProposal]:
+        if message_id is not None:
+            message_id = _id(message_id, "message_id")
+        conversation_id = _id(conversation_id, "conversation_id")
+        rows = [
+            p for p in self._s.chat_proposals.values()
+            if p.conversation_id == conversation_id and (message_id is None or p.message_id == message_id)
+        ]
+        return sorted(rows, key=lambda p: p.id)
+
+    async def decline_proposal(self, conversation_id: int, proposal_id: int) -> ActionProposal:
+        proposal_id = _id(proposal_id, "proposal_id")
+        conversation_id = _id(conversation_id, "conversation_id")
+        proposal = self._s.chat_proposals.get(proposal_id)
+        if proposal is None or proposal.conversation_id != conversation_id:
+            raise errors.ProposalNotFoundError("Proposta não encontrada.")
+        if proposal.status == "declined":
+            return proposal
+        if proposal.status != "pending":
+            raise errors.ProposalStateError("Uma proposta já confirmada ou que falhou não pode ser recusada.")
+        proposal = replace(proposal, status="declined", decided_at=self._s.now())
+        self._s.chat_proposals[proposal.id] = proposal
+        return proposal
+
+    async def confirm_proposal(self, conversation_id: int, proposal_id: int) -> ProposalConfirmation:
+        proposal_id = _id(proposal_id, "proposal_id")
+        conversation_id = _id(conversation_id, "conversation_id")
+        proposal = self._s.chat_proposals.get(proposal_id)
+        if proposal is None or proposal.conversation_id != conversation_id:
+            raise errors.ProposalNotFoundError("Proposta não encontrada.")
+        conversation = self._conversation(conversation_id)
+        if conversation.mode != "full":
+            raise errors.ProposalStateError("Uma conversa só de leitura não confirma propostas.")
+        if proposal.status in ("declined", "failed"):
+            raise errors.ProposalStateError("Uma proposta recusada ou que falhou não pode ser confirmada.")
+        if proposal.status == "confirmed":
+            return ProposalConfirmation(proposal, self._s.jobs.get(proposal.job_id) if proposal.job_id else None)
+        document = self._s.documents.get(proposal.document_id)
+        refusal: tuple[str, str] | None = None
+        if document is None:
+            refusal = "not_found", "O documento da proposta não existe mais; nada foi executado."
+        elif conversation.project_id is not None and document.project_id != conversation.project_id:
+            refusal = "out_of_scope", "O documento não pertence ao escopo desta conversa; nada foi executado."
+        elif self._s.projects[document.project_id].status != "active":
+            refusal = "project_archived", "O projeto do documento está arquivado; nada foi executado."
+        job: Job | None = None
+        if refusal is None:
+            try:
+                job = await self.create_job(document.id, proposal.engine)
+            except errors.ActiveJobExistsError:
+                refusal = (
+                    "active_job_exists",
+                    "O documento já tem um job pendente ou em andamento; nada foi executado.",
+                )
+        if refusal is not None:
+            proposal = replace(
+                proposal, status="failed", failure_code=refusal[0], failure_message=refusal[1],
+                decided_at=self._s.now(),
+            )
+            self._s.chat_proposals[proposal.id] = proposal
+            return ProposalConfirmation(proposal, None)
+        proposal = replace(proposal, status="confirmed", job_id=job.id, decided_at=self._s.now())
+        self._s.chat_proposals[proposal.id] = proposal
+        return ProposalConfirmation(proposal, job, True, document.path)
+
+    async def conversation_cost_totals(self, conversation_id: int) -> ChatCostTotals:
+        conversation_id = _id(conversation_id, "conversation_id")
+        self._conversation(conversation_id)
+        messages = [
+            m for m in self._s.chat_messages.values() if m.conversation_id == conversation_id and m.role == "assistant"
+        ]
+
+        def count(status: str) -> int:
+            return sum(1 for m in messages if m.cost_status == status)
+
+        return ChatCostTotals(
+            computed_usd=sum(
+                (m.cost_amount_usd for m in messages if m.cost_status == "computed" and m.cost_amount_usd is not None),
+                Decimal(0),
+            ),
+            computed_messages=count("computed"), local_zero_messages=count("local_zero"),
+            unknown_messages=count("unknown"), unavailable_messages=count("unavailable"),
+        )
 
 
 class FakeStore:

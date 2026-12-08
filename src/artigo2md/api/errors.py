@@ -92,9 +92,15 @@ ERRORS: dict[str, ErrorSpec] = {
         503, "A fila de indexação não está disponível. Suba a stack com: sh stack/up.sh"
     ),
     "search_busy": ErrorSpec(503, "Há buscas demais em andamento. Tente de novo em instantes."),  # [PROPOSTA]
+    # Conversas do assistente (feature chat-engine, contracts/chat-http.md §Códigos de erro novos; FR-004, FR-007).
+    "conversation_busy": ErrorSpec(
+        409, "Esta conversa já está gerando uma resposta. Aguarde ou cancele antes de perguntar de novo."
+    ),
+    "assistant_unavailable": ErrorSpec(503, "O assistente não está disponível agora."),
     "internal_error": ErrorSpec(500, "Erro interno da API. Tente de novo; se persistir, consulte o log."),
 }
 
+CHAT_ERROR_CODES = frozenset({"conversation_busy", "assistant_unavailable"})  # contrato: docs/specs/chat-engine/contracts/chat-http.md
 ASSISTANT_ERROR_CODES = frozenset({"app_token_invalid", "assistant_not_configured", "credential_invalid"})
 # Códigos do índice de busca: a tabela do contrato deles é docs/specs/document-index/contracts/http-index.md.
 INDEX_ERROR_CODES = frozenset({
@@ -160,6 +166,12 @@ def translate_store_error(exc: BaseException) -> ApiError | None:
         return ApiError("active_job_exists", str(exc))
     if isinstance(exc, store_errors.InvalidJobTransitionError):
         return ApiError("invalid_transition", str(exc))
+    if isinstance(exc, store_errors.GenerationActiveError):
+        return ApiError("conversation_busy")  # a mensagem do store é interna; vale a do contrato
+    if isinstance(exc, store_errors.ProposalStateError):
+        return ApiError("invalid_transition", str(exc))
+    if isinstance(exc, store_errors.ProjectArchivedError):
+        return ApiError("project_archived", str(exc))
     if isinstance(exc, store_errors.IndexScopeError):
         return ApiError("database_unavailable")  # marca do índice ausente/ilegível: falha fechada, sem texto do store
     if isinstance(exc, store_errors.StoreNotFoundError):

@@ -6,6 +6,9 @@ estourado) -> `fail_job` com motivo em português. O job nunca fica `pending` se
 janela de uma queda da própria API, e essa janela é fechada na partida/reconexão seguinte (`list_unpublished_jobs`,
 tarefa 7.6).
 
+A criação, a publicação e o desfecho do job vivem em `api/job_requests.py` (compartilhadas com a confirmação de
+proposta do assistente, `chat-engine`, tarefa 4.1); este módulo só traduz o pedido HTTP.
+
 `pdf_path` da mensagem é o caminho ABSOLUTO DO HOST gravado no documento (FR-011; o worker é nativo e lê o disco do
 host). A conversão host -> container (`to_container_path`) vale só para ler o `markdown_path` devolvido pelo worker.
 
@@ -17,7 +20,6 @@ emite `job_state failed`; o cancelamento emite `job_state cancelled`. Sempre DEP
 """
 from __future__ import annotations
 
-import logging
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -25,15 +27,11 @@ from fastapi import APIRouter, Depends, Path
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
-from ...jobqueue import schema
 from ...store import errors as store_errors
-from ...store.models import REQUESTED_ENGINES
-from ..broker import PublishBatch, PublishFailed
+from ..broker import PublishBatch
 from ..deps import Services, get_services
 from ..errors import ApiError, error_body
-from ..live import MSG_JOB_CREATED
-
-logger = logging.getLogger("artigo2md.api")
+from ..job_requests import check_engine, finalize_publish, publisher_of, request_document_job
 
 MAX_ID = 2**63 - 1  # bigint do banco
 MAX_DOCUMENT_IDS = 10_000  # FR-010 (block-001/dec-023)
@@ -44,10 +42,6 @@ ProjectId = Annotated[int, Path(gt=0, le=MAX_ID)]
 
 router = APIRouter(tags=["jobs"])
 
-FAILED_SUMMARY = "Não foi possível enviar o job para a fila. O documento pode ser enfileirado de novo."
-FAILED_MESSAGE = "Falha ao enviar o job para a fila."
-_BROKER_DOWN = "A fila de conversão não está disponível no momento."
-STACK_HINT = "Se a fila estiver fora do ar, suba a stack com: sh stack/up.sh"  # FR-032
 ACTIVE_JOB_SKIPPED = "O documento já tem um job pendente ou em andamento."
 
 
@@ -113,60 +107,6 @@ def attempt_to_json(attempt: Any) -> dict[str, Any]:
 CANCEL_MESSAGE = "Job cancelado pelo usuário."
 
 
-# ── regras de pedido ────────────────────────────────────────────────────────────
-def check_engine(engine: str) -> None:
-    if engine not in REQUESTED_ENGINES:
-        raise ApiError("validation_failed", f"O motor precisa ser um de: {', '.join(REQUESTED_ENGINES)}.")
-
-
-class _Unavailable:
-    """Publicadora ausente (ainda não iniciada): toda publicação falha na hora, como a publicadora desconectada."""
-
-    async def publish(self, message: dict[str, Any]) -> None:
-        raise PublishFailed(_BROKER_DOWN)
-
-
-def _publisher(services: Services) -> Any:
-    return services.broker if services.broker is not None else _Unavailable()
-
-
-async def _finalize_publish(
-    services: Services, store: Any, job: Any, publisher: Any, document_path: str, engine: str
-) -> tuple[Any, bool]:
-    """Enquanto publica, o job fica em `services.inflight` (a republicação de fundo o pula); ver `_publish_outcome`."""
-    services.inflight.add(job.id)
-    services.live.job_state(job.project_id, job.id, job.document_id, "pending", MSG_JOB_CREATED)
-    try:
-        outcome, published = await _publish_outcome(store, job, publisher, document_path, engine)
-    finally:
-        services.inflight.discard(job.id)
-    if not published and outcome.status == "failed":
-        services.live.job_state(outcome.project_id, outcome.id, outcome.document_id, "failed", FAILED_MESSAGE)
-    return outcome, published
-
-
-async def _publish_outcome(store: Any, job: Any, publisher: Any, document_path: str, engine: str) -> tuple[Any, bool]:
-    """Publica o job e grava o desfecho. Devolve `(job, publicado)`. Erro do banco ao gravar o desfecho NÃO desfaz a
-    publicação (a mensagem já está na fila) e, se a publicação falhou, o job `pending` sem `published_at` é republicado
-    na reconexão (R-06)."""
-    message = schema.build_job(str(job.id), document_path, engine, 1)
-    try:
-        await publisher.publish(message)
-    except PublishFailed as failure:
-        try:
-            summary = f"{FAILED_SUMMARY} Motivo: {failure.reason} {STACK_HINT}"
-            failed, _event = await store.fail_job(job.id, summary, FAILED_MESSAGE)
-        except (store_errors.InvalidJobTransitionError, store_errors.JobNotFoundError):
-            failed = await store.get_job(job.id)  # cancelado/excluído no intervalo: devolve o estado real
-        return failed, False
-    try:
-        job = await store.mark_job_published(job.id)
-    except store_errors.StoreError as exc:
-        logger.warning("Job %s publicado, mas a marcação de publicação falhou (%s); será conferido na reconexão.",
-                       job.id, type(exc).__name__)
-    return job, True
-
-
 # ── POST /v1/documents/{id}/jobs ────────────────────────────────────────────────
 @router.post("/documents/{document_id}/jobs", status_code=202)
 async def enqueue_document(
@@ -174,10 +114,8 @@ async def enqueue_document(
 ) -> JSONResponse:
     engine = body.engine if body is not None else "auto"
     store = await services.get_store()
-    document = await store.get_document(document_id)  # 404 antes de qualquer recusa de domínio
-    check_engine(engine)
-    job = await store.create_job(document.id, engine)  # 409 active_job_exists se já há job ativo
-    job, published = await _finalize_publish(services, store, job, _publisher(services), document.path, engine)
+    # 404 do documento antes de qualquer recusa de domínio; 409 active_job_exists se já há job ativo.
+    job, published = await request_document_job(services, store, document_id, engine)
     if not published and job.status == "failed":
         content = error_body("broker_unavailable")
         content["job"] = job_to_json(job)
@@ -221,7 +159,7 @@ async def enqueue_project(
         targets = [item for item in statuses if item.status == "not_processed"]
     check_engine(body.engine)
 
-    publisher = PublishBatch(_publisher(services))
+    publisher = PublishBatch(publisher_of(services))
     enqueued: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
@@ -236,7 +174,7 @@ async def enqueue_project(
         except store_errors.ActiveJobExistsError as exc:
             skipped.append({"document_id": target.document_id, "message": str(exc)})
             continue
-        job, published = await _finalize_publish(services, store, job, publisher, target.path, body.engine)
+        job, published = await finalize_publish(services, store, job, publisher, target.path, body.engine)
         (enqueued if published else failed).append(job_to_json(job))
     return {"enqueued": enqueued, "skipped": skipped, "failed": failed}
 

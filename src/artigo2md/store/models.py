@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 
 from .errors import StoreValidationError
 
@@ -67,6 +68,22 @@ TEST_DATABASE_PREFIX = "artigo2md_test_"
 def is_test_database_name(name: object) -> bool:
     """`True` só para um nome de banco que começa por `artigo2md_test_` e tem algo depois do prefixo."""
     return isinstance(name, str) and name.startswith(TEST_DATABASE_PREFIX) and len(name) > len(TEST_DATABASE_PREFIX)
+# Assistente do acervo (migração 0006, feature chat-engine): iguais aos CHECK do SQL; um teste confere.
+CHAT_MODES = ("full", "read_only")
+DEFAULT_CHAT_MODE = "full"
+DEFAULT_CHAT_TITLE = "Nova conversa"
+MAX_CHAT_TITLE_CHARS = 200
+CHAT_ROLES = ("user", "assistant")
+CHAT_MESSAGE_STATUSES = ("generating", "completed", "interrupted", "error", "incomplete")
+FINAL_CHAT_MESSAGE_STATUSES = ("completed", "interrupted", "error", "incomplete")
+CHAT_COST_STATUSES = ("computed", "unknown", "unavailable", "local_zero")
+CHAT_TOOL_OUTCOMES = ("ok", "invalid_arguments", "unknown_tool", "not_allowed", "failed", "skipped_limit")
+CHAT_CITATION_STATUSES = ("verified", "unverified")
+# Estado atual do documento citado, calculado na leitura (data-model.md, RetrievedPassage); nunca gravado.
+CHAT_DOCUMENT_STATES = ("current", "changed", "absent", "deleted")
+PROPOSAL_KINDS = ("convert", "reprocess")
+PROPOSAL_STATUSES = ("pending", "confirmed", "declined", "failed")
+MAX_PROPOSAL_REASON_CHARS = 500
 NOT_PROCESSED = "not_processed"
 DOCUMENT_STATUSES = (NOT_PROCESSED,) + JOB_STATUSES
 
@@ -626,3 +643,235 @@ class IndexClearOutcome:
     runs: int
     documents: int
     requests: int
+
+
+# --- Assistente do acervo (migração 0006, feature chat-engine) ---------------------------------------------
+
+
+def _one_of(value: object, allowed: tuple[str, ...], label: str) -> str:
+    if not isinstance(value, str) or value not in allowed:
+        raise StoreValidationError(f"O campo {label} precisa ser um destes valores: {', '.join(allowed)}.")
+    return value
+
+
+@dataclass(frozen=True)
+class Conversation:
+    """Conversa (`chat_conversations`). `project_id` nulo = escopo "todos os projetos"; `project_name` vem do
+    projeto na leitura (nulo no escopo "todos"). `mode` é imutável depois da criação (FR-026)."""
+
+    id: int
+    project_id: int | None
+    title: str
+    mode: str
+    created_at: datetime
+    updated_at: datetime
+    project_name: str | None = None
+
+    def __post_init__(self) -> None:
+        _one_of(self.mode, CHAT_MODES, "mode")
+        if self.project_id is None and self.project_name is not None:
+            raise StoreValidationError("Uma conversa de todos os projetos não tem nome de projeto.")
+
+
+@dataclass(frozen=True)
+class RetrievedPassage:
+    """Retrato do trecho no momento da recuperação (`chat_passages`; FR-015). `document_state` é calculado na
+    leitura (`CHAT_DOCUMENT_STATES`) e fica `None` quando a operação não o calcula; página desconhecida nunca
+    recebe número deduzido (FR-017)."""
+
+    id: int
+    conversation_id: int
+    ref: int
+    chunk_id: int
+    run_id: int
+    ordinal: int
+    project_id: int
+    project_name: str
+    document_id: int
+    document_name: str
+    page_kind: str
+    page_start: int | None
+    page_end: int | None
+    text: str = field(repr=False)
+    outdated: bool
+    document_absent: bool
+    source_message_id: int
+    retrieved_at: datetime
+    document_state: str | None = None
+
+    def __post_init__(self) -> None:
+        _one_of(self.page_kind, CHUNK_PAGE_KINDS, "page_kind")
+        if self.page_kind == "unknown":
+            if self.page_start is not None or self.page_end is not None:
+                raise StoreValidationError("Um trecho de página desconhecida não pode ter página inicial nem final.")
+        elif self.page_start is None or self.page_end is None:
+            raise StoreValidationError("Um trecho de página conhecida precisa de página inicial e final.")
+        if self.document_state is not None:
+            _one_of(self.document_state, CHAT_DOCUMENT_STATES, "document_state")
+
+
+@dataclass(frozen=True)
+class CitationInput:
+    """Citação a gravar (`record_citations`): `passage_id` só quando a `ref` existe na conversa (`verified`)."""
+
+    ref: int
+    passage_id: int | None
+    status: str
+    span_start: int
+    span_end: int
+
+    def __post_init__(self) -> None:
+        _int_field(self.ref, "ref", minimum=0)  # número escrito no marcador: 0 é possível (e nunca verified)
+        _one_of(self.status, CHAT_CITATION_STATUSES, "status")
+        if (self.status == "verified") != (self.passage_id is not None):
+            raise StoreValidationError("Uma citação é verified exatamente quando aponta para um trecho recuperado.")
+        start = _int_field(self.span_start, "span_start", minimum=0)
+        end = _int_field(self.span_end, "span_end", minimum=1)
+        if end <= start:
+            raise StoreValidationError("A posição final da citação precisa ser maior que a inicial.")
+
+
+@dataclass(frozen=True)
+class Citation:
+    """Citação gravada (`chat_citations`) com o trecho que a sustenta (`None` quando `unverified`)."""
+
+    id: int
+    message_id: int
+    ref: int
+    status: str
+    span_start: int
+    span_end: int
+    passage: RetrievedPassage | None = None
+
+    def __post_init__(self) -> None:
+        _one_of(self.status, CHAT_CITATION_STATUSES, "status")
+        if (self.status == "verified") != (self.passage is not None):
+            raise StoreValidationError("Uma citação é verified exatamente quando aponta para um trecho recuperado.")
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    """Mensagem da conversa (`chat_messages`). Os campos JSON (`usage`, `cost_calls`, `annotations`, `notices`) são
+    valores JSON já decodificados; `citations` só vem preenchida por `list_messages`."""
+
+    id: int
+    conversation_id: int
+    role: str
+    content: str = field(repr=False)
+    status: str
+    status_reason: str | None
+    error_message: str | None
+    provider: str | None
+    model: str | None
+    finish_reason: str | None
+    provider_finish_reason: str | None
+    usage: list | None
+    cost_status: str | None
+    cost_amount_usd: Decimal | None
+    cost_calls: list | None
+    annotations: dict | None
+    notices: list
+    tool_rounds: int
+    created_at: datetime
+    finished_at: datetime | None
+    citations: tuple[Citation, ...] = ()
+
+    def __post_init__(self) -> None:
+        _one_of(self.role, CHAT_ROLES, "role")
+        _one_of(self.status, CHAT_MESSAGE_STATUSES, "status")
+        if self.role == "user" and self.status != "completed":
+            raise StoreValidationError("A pergunta do usuário é sempre completed.")
+        if self.provider is not None:
+            _one_of(self.provider, ASSISTANT_PROVIDERS, "provider")
+        if self.cost_status is not None:
+            _one_of(self.cost_status, CHAT_COST_STATUSES, "cost_status")
+        if self.cost_amount_usd is not None and self.cost_status not in ("computed", "local_zero"):
+            raise StoreValidationError("O valor do custo só existe em computed e local_zero.")
+
+
+@dataclass(frozen=True)
+class ToolInvocation:
+    """Chamada de ferramenta pedida pelo modelo (`chat_tool_calls`), válida ou não (FR-012). `arguments` e `result`
+    são conteúdo: nunca vão a log (FR-028)."""
+
+    id: int
+    message_id: int
+    round: int
+    call_id: str
+    name: str
+    arguments: dict = field(repr=False)
+    outcome: str
+    result: dict | None = field(repr=False)
+    truncated: bool
+    created_at: datetime
+
+    def __post_init__(self) -> None:
+        _one_of(self.outcome, CHAT_TOOL_OUTCOMES, "outcome")
+
+
+@dataclass(frozen=True)
+class ActionProposal:
+    """Proposta de ação do assistente (`chat_proposals`): nunca executa nada sozinha (FR-022). O estado do job é lido
+    de `jobs` por quem consulta; a proposta só guarda o `job_id`."""
+
+    id: int
+    conversation_id: int
+    message_id: int
+    kind: str
+    document_id: int
+    document_name: str
+    project_id: int
+    engine: str
+    reason: str = field(repr=False)
+    status: str
+    job_id: int | None
+    failure_code: str | None
+    failure_message: str | None
+    created_at: datetime
+    decided_at: datetime | None
+
+    def __post_init__(self) -> None:
+        _one_of(self.kind, PROPOSAL_KINDS, "kind")
+        _one_of(self.engine, REQUESTED_ENGINES, "engine")
+        _one_of(self.status, PROPOSAL_STATUSES, "status")
+
+
+@dataclass(frozen=True)
+class ProposalConfirmation:
+    """Resultado de `confirm_proposal` (research Decision 11). `job` é o job da proposta `confirmed` (o recém-criado ou,
+    na confirmação repetida, o já existente; `None` se a proposta falhou ou o job foi removido depois). `job_created`
+    é verdadeiro só quando ESTA chamada criou o job: quem chama publica a mensagem DEPOIS do COMMIT. `document_path`
+    é o caminho do documento para a mensagem de job (só vem preenchido quando `job_created`)."""
+
+    proposal: ActionProposal
+    job: Job | None
+    job_created: bool = False
+    document_path: str | None = None
+
+
+@dataclass(frozen=True)
+class ChatCostTotals:
+    """Total de custo da conversa (Decision 12): `computed_usd` soma só as mensagens `computed`; os demais estados
+    são contados à parte e nunca somados como zero (SC-007)."""
+
+    computed_usd: Decimal
+    computed_messages: int
+    local_zero_messages: int
+    unknown_messages: int
+    unavailable_messages: int
+
+
+@dataclass(frozen=True)
+class PassageInput:
+    """Trecho a registrar numa conversa (`record_passages`). Os indicadores `outdated` e `document_absent` vêm da
+    busca no momento da recuperação (categoria do documento, FR-009); o store não os recalcula."""
+
+    chunk_id: int
+    outdated: bool = False
+    document_absent: bool = False
+
+    def __post_init__(self) -> None:
+        if isinstance(self.chunk_id, bool) or not isinstance(self.chunk_id, int) or not 0 < self.chunk_id < 2**63:
+            raise StoreValidationError("O identificador chunk_id precisa ser um inteiro positivo.")
+        if not isinstance(self.outdated, bool) or not isinstance(self.document_absent, bool):
+            raise StoreValidationError("Os indicadores outdated e document_absent precisam ser booleanos.")

@@ -459,6 +459,8 @@ class _FakeGeneration:
                 if isinstance(item, Pause):
                     await asyncio.sleep(item.seconds)
                     continue
+                if isinstance(item, Final):  # `Final` explícito do roteiro (ex.: `max_tokens`): emitido por último
+                    continue
                 if isinstance(item, TextDelta):
                     sent_text = True
                 yield item
@@ -468,6 +470,8 @@ class _FakeGeneration:
             yield Final("cancelled", usage=TokenUsage(completeness="partial" if sent_text else "absent"), cost=MessageCost("unavailable"))
         elif self._error is not None:
             yield Final("error", usage=TokenUsage(), cost=MessageCost("unavailable"), error=self._error)
+        elif any(isinstance(e, Final) for e in self._events):
+            yield next(e for e in self._events if isinstance(e, Final))
         else:
             has_tool = any(isinstance(e, ToolCall) for e in self._events)
             yield Final(
@@ -482,7 +486,8 @@ class _FakeGeneration:
 class FakeProvider:
     """`LLMProvider` roteirizado para a `chat-engine` testar sem rede.
 
-    `scripts` é uma fila: cada geração consome o próximo roteiro (lista de `TextDelta`/`ToolCall`/`Pause`).
+    `scripts` é uma fila: cada geração consome o próximo roteiro (lista de `TextDelta`/`ToolCall`/`Pause`, e opcionalmente
+    um `Final` explícito que substitui o automático).
     Um item `LLMError` no lugar da lista faz a geração terminar em `Final(error=...)`.
     """
 

@@ -41,6 +41,10 @@ ASSISTANT_HTTP = ROOT / "docs" / "specs" / "llm-providers" / "contracts" / "assi
 INDEX_HTTP = ROOT / "docs" / "specs" / "document-index" / "contracts" / "http-index.md"
 INDEX_IMPLEMENTED_MARK = "> **Implementada**"
 
+# Rotas das conversas do assistente (feature chat-engine, fase 6): como no índice, só entram as seções marcadas
+# `> **Implementada**`; as demais seguem `[PROPOSTA]` e não podem estar registradas.
+CHAT_HTTP = ROOT / "docs" / "specs" / "chat-engine" / "contracts" / "chat-http.md"
+
 METHODS = ("GET", "POST", "PATCH", "PUT", "DELETE")
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
 
@@ -51,6 +55,7 @@ HEADING_ROUTE = re.compile(r"^##\s+(" + "|".join(METHODS) + r")\s+(/\S+)\s*$")
 ASSISTANT_HEADING = re.compile(r"^##\s")
 ASSISTANT_ROUTE = re.compile(r"`(" + "|".join(METHODS) + r")\s+(/v1/[^\s`]+)`")
 INDEX_HEADING = re.compile(r"^##\s+(" + "|".join(METHODS) + r")\s+(/v1/\S+)\s*$")
+CHAT_HEADING = re.compile(r"^##\s+`(" + "|".join(METHODS) + r")\s+(/v1/[^\s`]+)`\s*$")
 
 
 def bare_settings() -> ApiSettings:
@@ -71,6 +76,24 @@ def documented_routes() -> set[tuple[str, str]]:
         if ASSISTANT_HEADING.match(line):
             found.update((m.group(1), m.group(2)) for m in ASSISTANT_ROUTE.finditer(line))
     found |= index_documented_routes()
+    found |= chat_documented_routes()
+    return found
+
+
+def chat_documented_routes(*, implemented_only: bool = True) -> set[tuple[str, str]]:
+    """Rotas das seções de `chat-http.md`; por padrão só as que trazem a marca `> **Implementada**`."""
+    found: set[tuple[str, str]] = set()
+    current: tuple[str, str] | None = None
+    for line in CHAT_HTTP.read_text(encoding="utf-8").splitlines():
+        heading = CHAT_HEADING.match(line)
+        if heading:
+            current = (heading.group(1), heading.group(2))
+            if not implemented_only:
+                found.add(current)
+        elif line.startswith("## "):
+            current = None
+        elif current is not None and line.startswith(INDEX_IMPLEMENTED_MARK):
+            found.add(current)
     return found
 
 
@@ -139,6 +162,17 @@ def test_index_routes_registered_are_exactly_the_implemented_sections_of_the_ind
     assert index_documented_routes(implemented_only=False) >= implemented
 
 
+def test_chat_routes_registered_are_exactly_the_implemented_sections_of_the_chat_contract():
+    """Rota de `/v1/conversations` registrada sem a marca `Implementada` no contrato (ou marcada e não registrada)."""
+    app = create_app(bare_settings())
+    registered_chat = {(m, p) for m, p in registered_routes(app) if p.startswith("/v1/conversations")}
+    implemented = chat_documented_routes()
+    assert ("POST", "/v1/conversations") in implemented
+    assert registered_chat - implemented == set(), f"rota do chat sem a marca: {sorted(registered_chat - implemented)}"
+    assert implemented - registered_chat == set(), f"marcada e não registrada: {sorted(implemented - registered_chat)}"
+    assert chat_documented_routes(implemented_only=False) >= implemented
+
+
 def test_health_is_registered_without_prefix_and_business_routes_live_under_v1():
     app = create_app(bare_settings())
     registered = registered_routes(app)
@@ -158,6 +192,7 @@ def test_every_documented_route_is_listed_in_the_status_column_of_the_contract()
     text = (
         HTTP_API.read_text(encoding="utf-8") + LIVE_EVENTS.read_text(encoding="utf-8")
         + ASSISTANT_HTTP.read_text(encoding="utf-8") + INDEX_HTTP.read_text(encoding="utf-8")
+        + CHAT_HTTP.read_text(encoding="utf-8")
     )
     for method, path in documented_routes():
         assert f"{method} {path}" in text

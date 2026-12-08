@@ -55,6 +55,22 @@ class IndexScopeRefusedError(IndexScopeError):
     """Operação de teste recusada por agir sobre índice que não é de teste (marca ou nome do banco; FR-033)."""
 
 
+class ProjectArchivedError(StoreRuleError):
+    """O projeto está arquivado: não aceita a escrita pedida (por exemplo, nova conversa; feature chat-engine)."""
+
+
+class GenerationActiveError(StoreRuleError):
+    """A conversa já tem uma resposta em geração (índice único parcial; FR-007, feature chat-engine)."""
+
+
+class ProposalStateError(StoreRuleError):
+    """Transição de proposta de ação recusada (`declined`/`failed` confirmadas, `confirmed`/`failed` recusadas)."""
+
+
+class ChatMessageStateError(StoreRuleError):
+    """Mensagem de conversa em estado que não aceita a gravação (por exemplo, resposta já em estado final)."""
+
+
 class StoreNotFoundError(StoreError):
     """Registro inexistente."""
 
@@ -73,6 +89,18 @@ class JobNotFoundError(StoreNotFoundError):
 
 class IndexRunNotFoundError(StoreNotFoundError):
     """Execução de indexação inexistente."""
+
+
+class ConversationNotFoundError(StoreNotFoundError):
+    """Conversa do assistente inexistente (feature chat-engine)."""
+
+
+class ChatMessageNotFoundError(StoreNotFoundError):
+    """Mensagem de conversa inexistente (ou de outra conversa; feature chat-engine)."""
+
+
+class ProposalNotFoundError(StoreNotFoundError):
+    """Proposta de ação inexistente (ou de outra conversa; feature chat-engine)."""
 
 
 class DatabaseUnavailableError(StoreError):

@@ -42,6 +42,16 @@ Código Python em `src/artigo2md/`:
   (teste `tests/test_llm_isolation.py`). A chave nunca vai a arquivo, banco, log nem argumento. Os testes usam
   servidores falsos (`tests/fake_llm.py`) e o guarda de rede `tests/network_guard.py`; contra provedores reais só
   por conferência manual do operador.
+- `api/chat/` — motor do assistente do acervo na API (`artigo2md.api.chat`, feature `chat-engine`): conversas persistidas
+  (`chat_*` no Postgres), ciclo de geração com ferramentas (`search_passages`, `get_collection_stats`,
+  `get_neighbor_passage` e `propose_action`, esta só em conversa `full`), conferência de citações e números no servidor
+  (`verify.py`), custo por resposta (`cost.py`) e propostas de ação que só executam depois da confirmação do usuário
+  (`proposals.py`). Rotas em `api/routes/conversations.py`; contratos em `docs/specs/chat-engine/contracts/`. **Só a API o
+  importa**: `convert`, `serve`, `doctor` e `worker` nunca o importam, nem torch, sentence-transformers, transformers,
+  docling ou pymupdf4llm; `artigo2md.llm` entra só por importação tardia (`Services.chat`) (teste
+  `tests/test_chat_isolation.py`). Os testes usam `tests/fake_llm.py` (nada de provedor real) e o `World` de
+  `tests/test_chat_read_tools.py`; o roundtrip contra a API em container é opt-in com `ARTIGO2MD_STACK=1`
+  (`tests/test_chat_stack_integration.py`, só em projeto Compose isolado).
 - `embedding/` — worker de embeddings e reordenação do índice do acervo (`artigo2md embed-worker`, extra `embeddings`:
   sentence-transformers, transformers, pika, psutil; feature `document-index`). Só é importado pelo ramo `embed-worker`
   de `cli.py`; a API nunca importa torch, sentence-transformers, transformers, huggingface_hub nem

@@ -48,6 +48,14 @@ DEFAULT_LLM_MAX_TOKENS = 4096  # `max_tokens` padrão do pedido (research D2; es
 LLM_MAX_TOKENS_CEILING = 16_384  # teto de `max_tokens` (plan SEC-04); a variável só pode baixá-lo, nunca ultrapassá-lo
 MAX_APP_TOKEN_CHARS = 512
 
+# Conversas do assistente (feature chat-engine, research Decision 13). Valores [PROPOSTA — a validar na implementação].
+CHAT_MAX_TOOL_ROUNDS_VAR = "ARTIGO2MD_CHAT_MAX_TOOL_ROUNDS"
+CHAT_MAX_TOOL_RESULT_CHARS_VAR = "ARTIGO2MD_CHAT_MAX_TOOL_RESULT_CHARS"
+DEFAULT_CHAT_MAX_TOOL_ROUNDS = 5
+CHAT_MAX_TOOL_ROUNDS_RANGE = (1, 10)
+DEFAULT_CHAT_MAX_TOOL_RESULT_CHARS = 20_000
+CHAT_MAX_TOOL_RESULT_CHARS_RANGE = (1_000, 100_000)
+
 # Índice de busca (feature document-index, contracts/http-index.md §Configuração). Os padrões dos modelos repetem os de
 # `embedding/model_registry.py` (a API NÃO importa esse módulo: ele é do worker); `tests/test_api_index_settings.py`
 # confere que os dois lados continuam iguais.
@@ -167,6 +175,25 @@ def _positive_number(
     return value
 
 
+def _bounded_int(
+    env: Mapping[str, str], var: str, default: int, bounds: tuple[int, int], warnings: list[str]
+) -> int:
+    """Inteiro dentro de `bounds` (inclusive); ausente = padrão; inválido ou fora da faixa = padrão, com aviso que cita
+    só o nome da variável e a faixa."""
+    raw = env.get(var, "").strip()
+    if raw == "":
+        return default
+    low, high = bounds
+    try:
+        value = int(raw)
+    except ValueError:
+        value = low - 1
+    if not low <= value <= high:
+        warnings.append(f"Valor inválido em {var}: use um número inteiro de {low} a {high}. Vale o padrão {default}.")
+        return default
+    return value
+
+
 def _ollama_port(env: Mapping[str, str], warnings: list[str]) -> int:
     """Porta do Ollama: inteiro de 1 a 65535; ausente ou vazia = padrão; inválida = padrão, com aviso que cita só o
     nome da variável. Host nunca é aceito: a variável carrega só a porta."""
@@ -206,6 +233,27 @@ def _load_assistant(env: Mapping[str, str], warnings: list[str]) -> AssistantCon
         )),
         debug=env.get(LLM_DEBUG_VAR, "").strip() == "1",
         ollama_port=_ollama_port(env, warnings),
+    )
+
+
+# ── conversas do assistente ─────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class ChatConfig:
+    """Limites das respostas do assistente: rodadas de ferramenta por resposta e caracteres por resultado de ferramenta."""
+
+    max_tool_rounds: int = DEFAULT_CHAT_MAX_TOOL_ROUNDS
+    max_tool_result_chars: int = DEFAULT_CHAT_MAX_TOOL_RESULT_CHARS
+
+
+def _load_chat(env: Mapping[str, str], warnings: list[str]) -> ChatConfig:
+    return ChatConfig(
+        max_tool_rounds=_bounded_int(
+            env, CHAT_MAX_TOOL_ROUNDS_VAR, DEFAULT_CHAT_MAX_TOOL_ROUNDS, CHAT_MAX_TOOL_ROUNDS_RANGE, warnings
+        ),
+        max_tool_result_chars=_bounded_int(
+            env, CHAT_MAX_TOOL_RESULT_CHARS_VAR, DEFAULT_CHAT_MAX_TOOL_RESULT_CHARS, CHAT_MAX_TOOL_RESULT_CHARS_RANGE,
+            warnings,
+        ),
     )
 
 
@@ -370,6 +418,7 @@ class ApiSettings:
     warnings: tuple[str, ...] = ()
     assistant: AssistantConfig = field(default_factory=AssistantConfig)
     index: IndexConfig = field(default_factory=IndexConfig)
+    chat: ChatConfig = field(default_factory=ChatConfig)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> "ApiSettings":
@@ -387,6 +436,7 @@ class ApiSettings:
         db, db_error = _load_db(env, cwd)
         assistant = _load_assistant(env, warnings)
         index = _load_index(env, warnings)
+        chat = _load_chat(env, warnings)
         for message in (data_error, broker_error, db_error):
             if message:
                 warnings.append(message)
@@ -405,4 +455,5 @@ class ApiSettings:
             warnings=tuple(warnings),
             assistant=assistant,
             index=index,
+            chat=chat,
         )
