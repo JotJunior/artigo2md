@@ -37,6 +37,7 @@ logger = logging.getLogger("artigo2md.api")
 MAX_ID = 2**63 - 1  # bigint do banco
 MAX_CONTENT_CHARS = 4000  # pergunta (contrato, "POST .../messages", item 2)
 MAX_PAGE = 500
+CANCEL_WAIT_S = 5.0  # espera pelo estado final gravado depois de pedir o cancelamento
 DEFAULT_PAGE = 100
 
 ConversationId = Annotated[int, Path(gt=0, le=MAX_ID)]
@@ -305,3 +306,43 @@ async def post_message(
         headers=SSE_HEADERS,
         background=BackgroundTask(stream.close),  # cliente que sai antes do primeiro quadro: o gerador nunca roda
     )
+
+
+# ── cancelamento e propostas ────────────────────────────────────────────────────
+@router.post("/{conversation_id}/cancel", dependencies=_write)
+async def cancel_generation(conversation_id: ConversationId, services: Services = Depends(get_services)) -> dict[str, Any]:
+    """Cancela a geração ativa (idempotente). Espera, até `CANCEL_WAIT_S`, o estado final `interrupted` ser gravado."""
+    store = await _open(services)
+    await store.get_conversation(conversation_id)  # 404
+    chat = services.chat
+    message_id = await chat.cancel(conversation_id)
+    if message_id is not None:
+        try:
+            await chat.wait(conversation_id, CANCEL_WAIT_S)
+        except asyncio.TimeoutError:
+            logger.warning("A resposta %d ainda não gravou o estado final depois do cancelamento.", message_id)
+    return {"cancelled": message_id is not None, "message_id": message_id}
+
+
+@router.post("/{conversation_id}/proposals/{proposal_id}/confirm", dependencies=_write)
+async def confirm_proposal(
+    conversation_id: ConversationId, proposal_id: ProposalId, services: Services = Depends(get_services)
+) -> dict[str, Any]:
+    """Única forma de executar uma proposta. As recusas 404 e 409 e a idempotência vêm do `store`; aqui só entram a
+    marca do índice e a publicação do job depois do COMMIT."""
+    from ..chat.proposals import confirm_and_publish
+
+    store = await _open(services)
+    await store.get_conversation(conversation_id)  # 404 antes de qualquer outra recusa
+    await require_real_index(store)  # 503 index_test_scope
+    confirmed = await confirm_and_publish(services, store, conversation_id, proposal_id)
+    return proposal_to_json(confirmed.proposal, confirmed.job)
+
+
+@router.post("/{conversation_id}/proposals/{proposal_id}/decline", dependencies=_write)
+async def decline_proposal(
+    conversation_id: ConversationId, proposal_id: ProposalId, services: Services = Depends(get_services)
+) -> dict[str, Any]:
+    store = await _open(services)
+    proposal = await store.decline_proposal(conversation_id, proposal_id)
+    return proposal_to_json(proposal, await _job_of(store, proposal))

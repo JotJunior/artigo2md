@@ -294,11 +294,11 @@ Ref: spec.md FR-004, FR-005, FR-031, US1; contracts/chat-http.md, `POST .../mess
 
 Ref: spec.md FR-006, FR-023 a FR-026, FR-029; contracts/chat-http.md (`.../cancel`, `.../confirm`, `.../decline`); quickstart.md cenários 7 e 10. Depende de 4.2, 5.6 e 6.3
 
-- [ ] 6.4.1 `POST .../cancel` idempotente, devolvendo `{cancelled, message_id}` nos dois casos
-- [ ] 6.4.2 `POST .../proposals/{proposal_id}/confirm` pelos itens 1 a 5 do contrato: 404, `read_only` 409, `declined` ou `failed` 409, `confirmed` 200 idempotente, `pending` executa; revalidação recusada devolve 200 com a proposta `failed`
-- [ ] 6.4.3 `POST .../proposals/{proposal_id}/decline` idempotente; `confirmed` e `failed` dão 409 `invalid_transition`
-- [ ] 6.4.4 `require_real_index` na confirmação (503 `index_test_scope` em banco de teste)
-- [ ] 6.4.5 Testes (quickstart 7 e 10): nenhum job antes da confirmação; a primeira confirmação cria exatamente um job; a segunda devolve a mesma proposta e o mesmo `job`; recusada seguida de confirmar dá 409; em `read_only` o ciclo cria zero propostas e a confirmação não executa nada
+- [x] 6.4.1 `POST .../cancel` idempotente, devolvendo `{cancelled, message_id}` nos dois casos
+- [x] 6.4.2 `POST .../proposals/{proposal_id}/confirm` pelos itens 1 a 5 do contrato: 404, `read_only` 409, `declined` ou `failed` 409, `confirmed` 200 idempotente, `pending` executa; revalidação recusada devolve 200 com a proposta `failed`
+- [x] 6.4.3 `POST .../proposals/{proposal_id}/decline` idempotente; `confirmed` e `failed` dão 409 `invalid_transition`
+- [x] 6.4.4 `require_real_index` na confirmação (503 `index_test_scope` em banco de teste)
+- [x] 6.4.5 Testes (quickstart 7 e 10): nenhum job antes da confirmação; a primeira confirmação cria exatamente um job; a segunda devolve a mesma proposta e o mesmo `job`; recusada seguida de confirmar dá 409; em `read_only` o ciclo cria zero propostas e a confirmação não executa nada
 
 ### 6.5 Autorização, guardas e higiene de log `[C]`
 

@@ -1,6 +1,6 @@
 # Contrato HTTP: rotas `/v1/conversations` da API local (chat-engine)
 
-**[PROPOSTA — a validar na implementação]** Rotas novas desta feature na API da stack (`src/artigo2md/api/routes/
+**[Implementada nas tarefas 6.2 a 6.5; seções marcadas]** Rotas novas desta feature na API da stack (`src/artigo2md/api/routes/
 conversations.py`, novo). Nomes de rotas, campos, eventos e códigos novos são decisão desta feature (spec, "Regra de
 veracidade"); viram contrato validado quando cada seção ganhar a marca `> **Implementada**` (mesma convenção de
 `docs/specs/document-index/contracts/http-index.md`).
@@ -284,12 +284,16 @@ cada 15 s; sem `id:`.
 
 ## `POST /v1/conversations/{conversation_id}/cancel`
 
+> **Implementada** (chat-engine, tarefa 6.4).
+
 Cancela a geração ativa da conversa (FR-006). Sem corpo. Idempotente.
 
 `200`: `{"cancelled": true, "message_id": 12}` quando havia geração; `{"cancelled": false, "message_id": null}`
 quando não havia. A resposta cancelada termina `interrupted` com `status_reason = "cancelled"`. Erros: 404, 503.
 
 ## `POST /v1/conversations/{conversation_id}/proposals/{proposal_id}/confirm`
+
+> **Implementada** (chat-engine, tarefa 6.4).
 
 Executa a proposta (FR-023, FR-024, FR-029). Sem corpo. Única forma de executar uma proposta.
 
@@ -307,6 +311,8 @@ failed` e `error_summary` em português; a proposta fica `confirmed` (o job exis
 `database_unavailable`, 503 `index_test_scope`.
 
 ## `POST /v1/conversations/{conversation_id}/proposals/{proposal_id}/decline`
+
+> **Implementada** (chat-engine, tarefa 6.4).
 
 Recusa a proposta (FR-025). Sem corpo. `pending` → `declined`; `declined` → `200` igual (idempotente); `confirmed`/
 `failed` → 409 `invalid_transition`. `200`: `ActionProposal`. Erros: 404, 409, 503.
