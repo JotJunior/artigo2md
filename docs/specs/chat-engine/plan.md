@@ -26,7 +26,7 @@ só pela API). Nenhuma dependência nova (research, Decision 18)
 **Target Platform**: container da API em `stack/` (loopback `127.0.0.1`), consumida pelo app desktop (cliente nativo) (fonte: `docs/briefing.md` e `docs/constitution.md`, Princípio I; `CLAUDE.md`, mapa do repositório)
 **Project Type**: web-service (API local existente)
 **Performance Goals**: SC-006 — primeiro pedaço ao cliente em até 500 ms depois de chegar do provedor; cancelamento em
-até 2 s (metas propostas pela spec, medidas na implementação, research Decision 19)
+até 2 s (metas propostas pela spec; valores medidos em research Decision 19, "Valores medidos"; a aprovação das metas é do dono do produto, CHK012)
 **Constraints**: só pergunta, histórico e trechos saem da máquina (Princípio I, Exceção A); teto do pedido
 `ARTIGO2MD_LLM_MAX_REQUEST_CHARS` (200 000); limites novos `[PROPOSTA]` na research, Decision 13; nada de conteúdo em
 log (FR-028); uma geração por conversa; um único processo da API (premissa existente, research Decision 2)

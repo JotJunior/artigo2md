@@ -47,7 +47,7 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
 ```json
 {
   "id": 1,
-  "project_id": 1,
+  "project_id": "int | null",
   "project_name": "string | null",
   "title": "string",
   "mode": "full | read_only",

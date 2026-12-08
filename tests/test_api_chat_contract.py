@@ -136,6 +136,8 @@ def _check_type(path: str, model, value) -> None:
                 assert datetime.fromisoformat(value).tzinfo is not None, f"{path}: data sem fuso"
         elif model.startswith("int"):
             assert isinstance(value, int), f"{path}: esperado inteiro"
+        elif " | " not in model:  # exemplo literal (ex.: o texto "42" de um numeral): só o tipo texto é documentado
+            assert isinstance(value, str), f"{path}: esperado texto"
         else:
             assert value in tokens, f"{path}: {value!r} fora da lista documentada {tokens}"
 

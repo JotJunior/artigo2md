@@ -280,3 +280,60 @@ recebe só pergunta, histórico e trechos (Exceção A); nenhuma ferramenta lê 
 (`tests/fake_llm.py`) num teste que registra o instante em que o provedor entrega o primeiro `TextDelta` e o instante em
 que o quadro `text_delta` chega ao cliente de teste, e o tempo entre a desconexão e a gravação `interrupted`. A medição
 fica como tarefa da implementação; até lá as metas seguem propostas, como diz a spec.
+
+### Valores medidos (tarefas 8.2.1 a 8.2.3)
+
+Medição, não aprovação: as metas de 500 ms e de 2 s seguem **`[PROPOSTA]`** até a resposta do dono do produto
+(`checklists/api.md`, CHK012, tarefa 9.2); só os números abaixo são medidos. Todos saem de execuções reais dos testes
+citados, com a saída impressa por `pytest -s`.
+
+**Ambiente** (uma máquina, sem carga de fundo controlada): Apple M5 Max, 18 núcleos, 64 GiB, macOS 27.2.1, Python 3.12.16,
+uvicorn 0.54.0, Starlette 1.10.0, FastAPI 0.165.0, httpx 0.28.1; Docker 29.10.1 (Docker Desktop, contexto `desktop-linux`,
+linux/arm64) para a medição em container. Instantes em `time.perf_counter()` do mesmo processo de teste.
+
+| Medida | Como | Amostras | Mín | Mediana | p95 | Máx |
+|--------|------|----------|-----|---------|-----|-----|
+| 8.2.1 provedor entrega o 1º `TextDelta` → quadro `text_delta` chega ao cliente | `tests/test_chat_latency.py`: API real (`create_app`, `FakeStore`) sob uvicorn em loopback, `FakeProvider` com instantes, cliente `httpx` | 25 | 0,1 ms | 0,1 ms | 0,1 ms | 0,1 ms |
+| 8.2.2 cliente fecha a conexão (modelo emitindo texto) → gravação `interrupted` | idem | 25 | 0,2 ms | 0,2 ms | 0,3 ms | 0,3 ms |
+| 8.2.2 cliente fecha a conexão (modelo em silêncio) → gravação `interrupted` | idem | 3 | 0,3 ms | 0,3 ms | 0,3 ms | 0,3 ms |
+| 8.2.1 Ollama falso no host (escrita do 1º pedaço) → quadro `text_delta` no cliente | `tests/test_chat_stack_integration.py`: API em container, Postgres real, `host.docker.internal` | 15 | 0,4 ms | 0,4 ms | 0,5 ms | 0,5 ms |
+| 8.2.2 cliente fecha a conexão (provedor em pausa de 20 s) → `interrupted` visível por `GET .../messages` | idem; o valor inclui uma ida e volta HTTP de confirmação | 15 | 11,0 ms | 12,4 ms | 12,8 ms | 12,9 ms |
+
+Leitura e limites, sem extrapolar:
+
+- Em todas as amostras o primeiro pedaço chegou ao cliente **antes** de o provedor emitir o seguinte (o provedor segurava
+  o segundo por 1 s): o fluxo não é represado. O cancelamento por desconexão foi gravado como `interrupted` com o texto já
+  transmitido nas 53 e nas 15 amostras.
+- Os valores medidos ficam muito abaixo das metas propostas (500 ms; 2 s). Isso vale só para este ambiente e para o
+  trecho "servidor recebe do provedor → cliente recebe" e "desconexão → gravação"; **não** inclui a latência do provedor
+  real (Claude Haiku, Ollama) nem de rede externa, que a spec exclui da meta.
+- Na medição em processo o armazenamento é o `FakeStore` (memória); a medição em container usa o Postgres real e o adaptador
+  real do Ollama, que fecha o fluxo HTTP ao cancelar. O `FakeProvider` puro só confere o cancelamento entre dois itens do
+  roteiro e esperaria o fim de uma pausa; por isso `TimedProvider` interrompe também a pausa em curso, como um provedor
+  real que aborta o fluxo, e a medição em container confirma o comportamento com o adaptador real.
+- Não é teste de carga: uma conversa por vez, uma geração por vez, máquina de desenvolvimento.
+
+## Verificação de ponta a ponta na stack isolada (tarefas 8.1.1 a 8.1.5)
+
+- **Arranjo**: `tests/test_chat_stack_integration.py` sobe o projeto Compose isolado `artigo2md-it-<hex>` (Postgres com
+  pgvector migrado até `0006_chat.sql`, RabbitMQ e a API em container com a imagem de tag própria `artigo2md-api:it-<hex>`),
+  pelo `launch_stack` de `tests/test_stack_integration.py` e a guarda de `tests/stack_isolation.py`. Nunca toca a stack do
+  operador, a imagem `artigo2md-api:local`, `stack/up.sh`/`down.sh` nem as portas 5432, 5672, 8778 e 15672.
+- **Provedor simulado na API real**: uma API em container não aceita um objeto Python injetado; o provedor simulado é um
+  servidor Ollama falso num socket de loopback do host (`ARTIGO2MD_OLLAMA_PORT` aponta a API para ele por
+  `host.docker.internal`, o único destino local previsto). Nenhuma rede externa. Sem o `embed-worker`, a busca degrada
+  para a parte léxica (comportamento documentado de `search_service`); os trechos de teste são gravados direto no Postgres
+  isolado e a citação é conferida do mesmo jeito.
+- **Resultado** (2026-12-08): `ARTIGO2MD_STACK=1 uv run pytest tests/test_chat_stack_integration.py` — 5 passed;
+  junto com `tests/test_api_assistant.py` (o roundtrip do assistente da feature anterior) — 81 passed; `ARTIGO2MD_DB_TESTS=1`
+  sobre a mesma stack isolada em `tests/test_store_chat_integration.py` — 17 passed. Depois de cada execução, nenhum
+  container, volume, rede ou imagem `artigo2md-it-*` ficou (conferido com `docker ps -a`, `docker volume ls`,
+  `docker network ls` e `docker image ls`); a imagem do operador seguiu intacta.
+- **Cobertura do roundtrip**: HTTP real em `127.0.0.1` e SSE real; quadros `message_started`, `text_delta` e `tool_round`
+  com exatamente as chaves da tabela de `chat-http.md`; `Conversation` e `Message` (com `Annotations`) conferidos pelo
+  mesmo validador gerado do contrato de `tests/test_api_chat_contract.py`; reinício do container da API sobre o mesmo
+  banco com lista, mensagens e ordem iguais (SC-005); `DELETE` de conversa e exclusão de projetos com os efeitos de US2,
+  cenários 4 e 5 (inclusive `document_state = deleted` na citação da conversa de "todos"); o log do container sem pergunta,
+  trecho nem token (FR-036).
+- **Achado de contrato corrigido**: o exemplo de `Conversation` mostrava `project_id` como inteiro; o texto já dizia que é
+  nulo no escopo "todos os projetos" e a API real o devolve nulo. O exemplo agora diz `"int | null"`.

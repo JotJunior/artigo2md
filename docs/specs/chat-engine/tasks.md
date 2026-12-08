@@ -341,19 +341,19 @@ Ref: spec.md FR-026, US7 cenário 2, SC-010; plan.md, Structure Decision; tests/
 
 Ref: quickstart.md cenários 4 e 12; spec.md SC-005; tests/stack_isolation.py; tests/test_desktop_stack_integration.py (padrão). Roda só com `ARTIGO2MD_STACK=1` e `ARTIGO2MD_DB_TESTS=1` no projeto Compose isolado
 
-- [ ] 8.1.1 Subir a stack isolada com a API real e o banco migrado (inclui `0006_chat.sql`), sem tocar a stack do usuário nem as portas reservadas
-- [ ] 8.1.2 Injetar o provedor simulado na API real (sem rede externa), indexar um documento de teste e fazer `POST /v1/conversations` e `POST .../messages` por HTTP em `127.0.0.1`
-- [ ] 8.1.3 Validador gerado do contrato confere nomes `snake_case`, tipos e ausência de campo extra nos quadros SSE e no JSON de `GET .../messages`
-- [ ] 8.1.4 Reiniciar a aplicação sobre o mesmo banco: lista, mensagens e ordem iguais (SC-005); `DELETE` de conversa e exclusão de projeto com os efeitos de US2 cenários 4 e 5
-- [ ] 8.1.5 Rodar o conjunto `ARTIGO2MD_STACK=1` e registrar o resultado; sem a stack disponível, registrar que o roundtrip ficou não executado em vez de afirmar verde
+- [x] 8.1.1 Subir a stack isolada com a API real e o banco migrado (inclui `0006_chat.sql`), sem tocar a stack do usuário nem as portas reservadas
+- [x] 8.1.2 Injetar o provedor simulado na API real (sem rede externa), indexar um documento de teste e fazer `POST /v1/conversations` e `POST .../messages` por HTTP em `127.0.0.1`
+- [x] 8.1.3 Validador gerado do contrato confere nomes `snake_case`, tipos e ausência de campo extra nos quadros SSE e no JSON de `GET .../messages`
+- [x] 8.1.4 Reiniciar a aplicação sobre o mesmo banco: lista, mensagens e ordem iguais (SC-005); `DELETE` de conversa e exclusão de projeto com os efeitos de US2 cenários 4 e 5
+- [x] 8.1.5 Rodar o conjunto `ARTIGO2MD_STACK=1` e registrar o resultado; sem a stack disponível, registrar que o roundtrip ficou não executado em vez de afirmar verde
 
 ### 8.2 Medição de SC-006 `[M]`
 
 Ref: spec.md SC-006; research.md Decision 19; plan.md, Performance Goals. Pendência humana: checklists/api.md CHK012 {humano} — as metas de 500 ms até o primeiro pedaço e de 2 s para o cancelamento seguem "propostas, a confirmar"; esta tarefa mede e registra, não fecha o requisito
 
-- [ ] 8.2.1 Teste com `tests/fake_llm.py` que registra o instante em que o provedor entrega o primeiro `TextDelta` e o instante em que o quadro `text_delta` chega ao cliente de teste
-- [ ] 8.2.2 Medir o tempo entre a desconexão do cliente e a gravação `interrupted`
-- [ ] 8.2.3 Registrar os valores medidos, com o ambiente, em plan.md ou research.md; só os valores medidos podem substituir o rótulo `[PROPOSTA]`, e promover a meta a requisito fechado depende da resposta do dono do produto (9.2)
+- [x] 8.2.1 Teste com `tests/fake_llm.py` que registra o instante em que o provedor entrega o primeiro `TextDelta` e o instante em que o quadro `text_delta` chega ao cliente de teste
+- [x] 8.2.2 Medir o tempo entre a desconexão do cliente e a gravação `interrupted`
+- [x] 8.2.3 Registrar os valores medidos, com o ambiente, em plan.md ou research.md; só os valores medidos podem substituir o rótulo `[PROPOSTA]`, e promover a meta a requisito fechado depende da resposta do dono do produto (9.2)
 
 ---
 
