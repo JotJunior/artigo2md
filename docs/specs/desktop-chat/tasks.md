@@ -423,10 +423,10 @@ Ref: spec SC-007, SC-008, FR-041 a FR-043; `security-config.test.ts`; checklists
 
 Ref: spec FR-047, SC-012, US8.1, US8.2; constitution Princípio I; `docs/specs/llm-providers/closing.md`
 
-- [ ] 8.4.1 Acrescentar ao `README.md` a seção do assistente: Claude Haiku (pergunta, histórico e trechos recuperados), Ollama (nada sai), arquivo original e Markdown completo (nunca), visualizador de PDF (local)
-- [ ] 8.4.2 Usar a redação do aviso devolvido pela API (`GET /v1/assistant/notice`), marcando o texto como provisório até a aprovação da 9.1
-- [ ] 8.4.3 Revisar linha a linha contra a Constitution e o aviso (SC-012) e registrar o resultado
-- [ ] 8.4.4 Rodar `uv run pytest` antes do commit
+- [x] 8.4.1 Acrescentar ao `README.md` a seção do assistente: Claude Haiku (pergunta, histórico e trechos recuperados), Ollama (nada sai), arquivo original e Markdown completo (nunca), visualizador de PDF (local) — nova subseção "O assistente do acervo: o que sai da máquina" em "App desktop"; o visualizador de PDF consta como local e ainda não entregue (depende da FASE 5, pendente), sem afirmar o que não existe; a frase antiga da seção da camada de LLM ("a tela do aviso fica na feature desktop-chat") foi atualizada
+- [x] 8.4.2 Usar a redação do aviso devolvido pela API (`GET /v1/assistant/notice`), marcando o texto como provisório até a aprovação da 9.1 — as seis frases (`NOTICE_SENDS`, `NOTICE_STAYS`, versão 1) estão no README sem paráfrase, sob os rótulos "O que sai da máquina" e "O que fica na máquina" da tela do app; como o operador aprovou o aviso como está (9.1.1, dec-046, 2026-12-08), o README não o marca como provisório e registra a aprovação; `tests/test_readme_notice.py` compara o README com `notice.py` e falha se divergirem
+- [x] 8.4.3 Revisar linha a linha contra a Constitution e o aviso (SC-012) e registrar o resultado — resultado: nenhuma contradição. Conferido contra o Princípio I: conversão, OCR, inspeção, embeddings, índice e busca locais (confere); Exceção A só com chave própria e aviso aceito (confere); só saem pergunta, histórico e trechos recuperados, nunca arquivo nem Markdown completo (confere); Ollama opcional e nada sai (confere); custo real mostrado (confere). A Exceção B (túnel externo) não é descrita porque pertence à `chat-gateway` e o texto não afirma o contrário. Pendente de humano: 9.1.3 (alinhar e registrar a aprovação com data)
+- [x] 8.4.4 Rodar `uv run pytest` antes do commit — `gate-verify.sh run` da onda-013: `gate=pass exit=0` (suíte inteira)
 
 ### 8.5 Modelo do registro do teste de usabilidade `[M]`
 
