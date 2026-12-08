@@ -1,0 +1,463 @@
+// Store do assistente do acervo (feature desktop-chat; data-model.md, Parte 2; research Decision 5, 10, 13 e 15).
+// Estado SÓ em memória, por conversa: conversa selecionada, rascunho, rolagem, `phase`, mensagem ao vivo e último
+// erro. Os callbacks do `Channel` de `chat_send` escrevem aqui (nunca em componente), então a geração continua quando
+// a aba ou a conversa mudam (FR-002, FR-003, FR-012) e a barra de status lê `anyGenerating`. O texto acumulado dos
+// `text_delta` é agrupado por quadro de animação (um lote por quadro, Decision 10) sem mudar a ordem recebida: qualquer
+// evento que não seja `text_delta` descarrega antes o que está retido. O estado definitivo de uma resposta é sempre o
+// da `Message` de `message_final` (FR-014); depois de `transport_lost` o app relê `GET .../messages` e mostra a
+// mensagem como a API a gravou, mantendo o texto parcial até a releitura chegar (decisão 1.3.4).
+
+import { SvelteMap } from "svelte/reactivity";
+import * as chatApi from "./chat";
+import {
+  CHAT_PAGE_SIZE,
+  isChatNotFound,
+  isProjectArchived,
+  type ActionProposal,
+  type CancelResult,
+  type ChatEvent,
+  type ChatSendEnd,
+  type Conversation,
+  type Message,
+  type MessageList,
+} from "./chat";
+import { asAppError, browserScheduler, type Scheduler } from "./processing.svelte";
+import type { AppError } from "./types";
+
+/** Fase de uma conversa (data-model.md, "State transitions"). */
+export type ChatPhase = "idle" | "sending" | "streaming" | "finishing" | "error";
+
+/** Recorte de `chat.ts` que o store usa (permite um cliente falso nos testes). */
+export interface ChatClient {
+  conversationMessages(conversationId: number, options?: { limit?: number; offset?: number }): Promise<MessageList>;
+  conversationGet(conversationId: number): Promise<Conversation>;
+  chatSend(conversationId: number, content: string, onEvent: (event: ChatEvent) => void): Promise<ChatSendEnd>;
+  chatStop(conversationId: number): Promise<CancelResult>;
+}
+
+/** Mensagem do assistente em geração (data-model.md, `LiveMessage`). */
+export interface LiveMessage {
+  message_id: number;
+  /** Concatenação dos `text_delta` na ordem recebida (FR-010). */
+  text: string;
+  /** Última rodada de ferramenta vista; some em `message_final` (FR-011). */
+  tool_round: number | null;
+  proposals: ActionProposal[];
+  provider: string;
+  model: string;
+  user_message_id: number;
+}
+
+/** Pergunta enviada que ainda não voltou da API como `Message`; some quando a releitura a traz. */
+export interface PendingQuestion {
+  text: string;
+  /** `null` até `message_started`. */
+  userMessageId: number | null;
+}
+
+/** Resultado de `send`: o erro (se houve) também fica em `view.lastError`. */
+export type SendOutcome = { ok: true } | { ok: false; error: AppError };
+
+/** Distância máxima (px) do fim do conteúdo em que a rolagem acompanha o streaming (Decision 13). */
+export const FOLLOW_THRESHOLD_PX = 24;
+
+/** Junta duas listas de mensagens por `id` (a de `incoming` prevalece) e ordena por `id` crescente. */
+export function mergeMessages(existing: readonly Message[], incoming: readonly Message[]): Message[] {
+  const byId = new Map<number, Message>();
+  for (const message of existing) byId.set(message.id, message);
+  for (const message of incoming) byId.set(message.id, message);
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+/** Estado de uma conversa. Os campos reativos são lidos pelos componentes; a lógica fica no `ChatStore`. */
+export class ConversationView {
+  conversation = $state.raw<Conversation | null>(null);
+  /** Todas as mensagens lidas, por `id` crescente; a tela mostra só as últimas `visibleCount`. */
+  messages = $state.raw<Message[]>([]);
+  draft = $state("");
+  scrollTop = $state(0);
+  /** A rolagem acompanha o fim enquanto a pessoa está no fim (Decision 13). */
+  follow = $state(true);
+  phase = $state<ChatPhase>("idle");
+  live = $state<LiveMessage | null>(null);
+  pending = $state<PendingQuestion | null>(null);
+  lastError = $state<AppError | null>(null);
+  /** O fluxo acabou sem `message_final`: o texto parcial fica visível até a releitura chegar (decisão 1.3.4). */
+  connectionLost = $state(false);
+  /** A releitura falhou ou veio incompleta: oferece "Tentar atualizar". */
+  needsRefresh = $state(false);
+  loaded = $state(false);
+  loading = $state(false);
+  loadError = $state<AppError | null>(null);
+  visibleCount = $state(CHAT_PAGE_SIZE);
+  stopping = $state(false);
+  /** Projeto arquivado (409 `project_archived`): a conversa fica só para leitura. */
+  readOnly = $state(false);
+
+  /** Texto de `text_delta` retido até o próximo quadro. */
+  bufferedText = "";
+  /** Marca cada envio: callbacks de um envio antigo não escrevem no seguinte. */
+  sendSerial = 0;
+  loadSerial = 0;
+
+  constructor(readonly id: number) {}
+
+  get generating(): boolean {
+    return this.phase === "sending" || this.phase === "streaming";
+  }
+
+  get visibleMessages(): Message[] {
+    return this.messages.length <= this.visibleCount ? this.messages : this.messages.slice(-this.visibleCount);
+  }
+
+  get hiddenCount(): number {
+    return Math.max(0, this.messages.length - this.visibleCount);
+  }
+}
+
+export class ChatStore {
+  selectedId = $state<number | null>(null);
+  /** A conversa selecionada não existe mais (404): a tela mostra `chatConversationGone` e some ao dispensar. */
+  goneNotice = $state(false);
+  readonly views = new SvelteMap<number, ConversationView>();
+
+  private frameScheduled = false;
+
+  constructor(
+    private readonly client: ChatClient = chatApi,
+    private readonly scheduler: Scheduler = browserScheduler,
+  ) {}
+
+  /** A conversa selecionada, se houver. */
+  get selected(): ConversationView | null {
+    return this.selectedId === null ? null : (this.views.get(this.selectedId) ?? null);
+  }
+
+  /** Há resposta sendo gerada em alguma conversa (barra de status, FR-003). */
+  get anyGenerating(): boolean {
+    for (const view of this.views.values()) if (view.generating) return true;
+    return false;
+  }
+
+  get generatingCount(): number {
+    let count = 0;
+    for (const view of this.views.values()) if (view.generating) count += 1;
+    return count;
+  }
+
+  /** O estado da conversa; cria o vazio na primeira vez. */
+  view(id: number): ConversationView {
+    let view = this.views.get(id);
+    if (view === undefined) {
+      view = new ConversationView(id);
+      this.views.set(id, view);
+    }
+    return view;
+  }
+
+  /** Seleciona a conversa e lê as mensagens se ainda não leu ou se a última releitura falhou. */
+  select(id: number, conversation?: Conversation): void {
+    const view = this.view(id);
+    if (conversation) view.conversation = conversation;
+    this.selectedId = id;
+    this.goneNotice = false;
+    if (!view.loaded || view.needsRefresh) void this.refresh(id);
+  }
+
+  deselect(): void {
+    this.selectedId = null;
+  }
+
+  dismissGone(): void {
+    this.goneNotice = false;
+  }
+
+  /** Esquece a conversa (apagada aqui ou fora do app). A geração local dela, se houver, deixa de escrever. */
+  forget(id: number): void {
+    const view = this.views.get(id);
+    if (view !== undefined) {
+      view.sendSerial += 1;
+      view.loadSerial += 1;
+      view.bufferedText = "";
+    }
+    this.views.delete(id);
+    if (this.selectedId === id) this.selectedId = null;
+  }
+
+  /** Reage a um 404 da API: tira a conversa do store e avisa (decisão 1.3.3). */
+  private gone(id: number): void {
+    const wasSelected = this.selectedId === id;
+    this.forget(id);
+    if (wasSelected) this.goneNotice = true;
+  }
+
+  // ---- Leitura de mensagens ----
+
+  /** Páginas de `CHAT_PAGE_SIZE` a partir de `offset` até uma página curta (a API não informa total, Decision 13). */
+  private async fetchFrom(id: number, offset: number): Promise<Message[]> {
+    const out: Message[] = [];
+    let next = offset;
+    for (;;) {
+      const page = await this.client.conversationMessages(id, { limit: CHAT_PAGE_SIZE, offset: next });
+      out.push(...page.messages);
+      if (page.messages.length < CHAT_PAGE_SIZE) return out;
+      next += page.messages.length;
+    }
+  }
+
+  /**
+   * Relê as mensagens: tudo na primeira vez; depois só a cauda (a partir da última já lida, para pegar a mudança de
+   * `status` dela). Devolve `true` se leu. 404 remove a conversa; outro erro fica em `loadError` e `needsRefresh`.
+   */
+  async refresh(id: number): Promise<boolean> {
+    const view = this.views.get(id);
+    if (view === undefined) return false;
+    const serial = (view.loadSerial += 1);
+    view.loading = true;
+    const offset = view.loaded ? Math.max(0, view.messages.length - 1) : 0;
+    try {
+      const fetched = await this.fetchFrom(id, offset);
+      if (view.loadSerial !== serial || this.views.get(id) !== view) return false;
+      view.messages = mergeMessages(view.messages, fetched);
+      view.loaded = true;
+      view.loadError = null;
+      view.needsRefresh = false;
+      this.dropAnsweredPending(view);
+      return true;
+    } catch (raw) {
+      if (view.loadSerial !== serial || this.views.get(id) !== view) return false;
+      const error = asAppError(raw);
+      if (isChatNotFound(error)) {
+        this.gone(id);
+        return false;
+      }
+      view.loadError = error;
+      view.needsRefresh = true;
+      return false;
+    } finally {
+      if (view.loadSerial === serial) view.loading = false;
+    }
+  }
+
+  /** Atualiza o cabeçalho da conversa (custo, `generating`, título); falha silenciosa fora do 404. */
+  async refreshConversation(id: number): Promise<void> {
+    const view = this.views.get(id);
+    if (view === undefined) return;
+    try {
+      const conversation = await this.client.conversationGet(id);
+      if (this.views.get(id) === view) view.conversation = conversation;
+    } catch (raw) {
+      if (isChatNotFound(asAppError(raw))) this.gone(id);
+    }
+  }
+
+  /** Mostra mais 100 mensagens já lidas, sem nova requisição (Decision 13). */
+  showEarlier(id: number): void {
+    const view = this.views.get(id);
+    if (view !== undefined) view.visibleCount += CHAT_PAGE_SIZE;
+  }
+
+  private dropAnsweredPending(view: ConversationView): void {
+    const pending = view.pending;
+    if (pending !== null && pending.userMessageId !== null && view.messages.some((m) => m.id === pending.userMessageId)) {
+      view.pending = null;
+    }
+  }
+
+  // ---- Envio e parada ----
+
+  /**
+   * Envia a pergunta. A validação do FR-009 é do campo de pergunta (antes de chamar); aqui só se recusa um segundo
+   * envio na mesma conversa. O rascunho só é apagado quando a API aceita (`message_started`) e é mantido em qualquer
+   * erro (FR-045).
+   */
+  async send(id: number, content: string): Promise<SendOutcome> {
+    const view = this.view(id);
+    if (view.generating || view.phase === "finishing") {
+      const error: AppError = { code: "conversationBusy", detail: null };
+      view.lastError = error;
+      return { ok: false, error };
+    }
+    const serial = (view.sendSerial += 1);
+    view.phase = "sending";
+    view.lastError = null;
+    view.connectionLost = false;
+    view.live = null;
+    view.bufferedText = "";
+    view.pending = { text: content, userMessageId: null };
+    view.follow = true;
+    const onEvent = (event: ChatEvent): void => {
+      if (view.sendSerial === serial) this.apply(view, event, content);
+    };
+    let end: ChatSendEnd;
+    try {
+      end = await this.client.chatSend(id, content, onEvent);
+    } catch (raw) {
+      if (view.sendSerial !== serial) return { ok: false, error: asAppError(raw) };
+      return { ok: false, error: await this.failed(view, asAppError(raw)) };
+    }
+    // `phase` mudou pelos callbacks durante o `await`: relê o valor atual, sem o estreitamento do TypeScript.
+    const phase = this.phaseOf(view);
+    if (view.sendSerial === serial && !end.final_received && phase !== "idle" && phase !== "finishing") {
+      // O núcleo já emite `transport_lost` antes de resolver; isto cobre um fim sem o evento.
+      await this.lost(view);
+    }
+    return { ok: true };
+  }
+
+  private phaseOf(view: ConversationView): ChatPhase {
+    return view.phase;
+  }
+
+  /** Pede a parada da geração (`POST .../cancel`); a mensagem resultante chega em `message_final` como interrompida. */
+  async stop(id: number): Promise<void> {
+    const view = this.views.get(id);
+    if (view === undefined || !view.generating || view.stopping) return;
+    view.stopping = true;
+    try {
+      await this.client.chatStop(id);
+    } catch (raw) {
+      const error = asAppError(raw);
+      if (isChatNotFound(error)) this.gone(id);
+      else view.lastError = error;
+    } finally {
+      view.stopping = false;
+    }
+  }
+
+  // ---- Eventos do canal ----
+
+  private apply(view: ConversationView, event: ChatEvent, content: string): void {
+    if (event.kind === "text_delta") {
+      if (view.live === null || view.live.message_id !== event.message_id) return;
+      view.bufferedText += event.text;
+      this.scheduleFlush();
+      return;
+    }
+    this.flush(view);
+    switch (event.kind) {
+      case "message_started":
+        view.live = {
+          message_id: event.message_id,
+          text: "",
+          tool_round: null,
+          proposals: [],
+          provider: event.provider,
+          model: event.model,
+          user_message_id: event.user_message_id,
+        };
+        if (view.pending !== null) view.pending.userMessageId = event.user_message_id;
+        view.phase = "streaming";
+        if (view.draft.trim() === content.trim()) view.draft = "";
+        break;
+      case "tool_round":
+        if (view.live !== null && view.live.message_id === event.message_id) view.live.tool_round = event.round;
+        break;
+      case "proposal_created":
+        if (view.live !== null && !view.live.proposals.some((p) => p.id === event.proposal.id)) {
+          view.live.proposals = [...view.live.proposals, event.proposal];
+        }
+        break;
+      case "message_final":
+        view.messages = mergeMessages(view.messages, [event.message]);
+        view.live = null;
+        view.phase = "idle";
+        view.lastError = null;
+        view.connectionLost = false;
+        view.needsRefresh = false;
+        view.stopping = false;
+        // A pergunta do usuário vem da releitura da cauda; até lá `pending` a mostra.
+        void this.refresh(view.id).then(() => void this.refreshConversation(view.id));
+        break;
+      case "transport_lost":
+        void this.lost(view);
+        break;
+    }
+  }
+
+  /** Acrescenta o texto retido ao `live` (um lote por quadro de animação). */
+  private flush(view: ConversationView): void {
+    if (view.bufferedText === "") return;
+    if (view.live !== null) view.live.text += view.bufferedText;
+    view.bufferedText = "";
+  }
+
+  private scheduleFlush(): void {
+    if (this.frameScheduled) return;
+    this.frameScheduled = true;
+    this.scheduler.frame(() => {
+      this.frameScheduled = false;
+      for (const view of this.views.values()) this.flush(view);
+    });
+  }
+
+  /** O fluxo acabou sem `message_final`: mantém o parcial, relê a cauda e mostra a mensagem como a API a gravou. */
+  private async lost(view: ConversationView): Promise<void> {
+    if (view.connectionLost && view.phase === "finishing") return;
+    this.flush(view);
+    view.connectionLost = true;
+    view.phase = "finishing";
+    view.stopping = false;
+    const serial = view.sendSerial;
+    const ok = await this.refresh(view.id);
+    if (view.sendSerial !== serial || this.views.get(view.id) !== view) return;
+    const last = view.messages[view.messages.length - 1];
+    const settled = ok && last !== undefined && last.role === "assistant" && last.status !== "generating";
+    if (settled) {
+      view.live = null;
+      view.phase = "idle";
+      view.needsRefresh = false;
+      view.connectionLost = false;
+    } else {
+      // Releitura falhou ou a API ainda não gravou o desfecho: parcial visível e "Tentar atualizar".
+      view.phase = "error";
+      view.needsRefresh = true;
+    }
+  }
+
+  /** Erro de `chat_send`: mantém o rascunho (FR-045); 404 remove a conversa; 409 de projeto arquivado a deixa só leitura. */
+  private async failed(view: ConversationView, error: AppError): Promise<AppError> {
+    this.flush(view);
+    if (isChatNotFound(error)) {
+      this.gone(view.id);
+      return error;
+    }
+    if (isProjectArchived(error)) view.readOnly = true;
+    view.lastError = error;
+    view.pending = null;
+    if (view.live !== null) {
+      // Falha depois de o fluxo abrir: o parcial continua visível e a releitura traz o que a API gravou.
+      await this.lost(view);
+      view.lastError = error;
+    } else {
+      view.phase = "error";
+    }
+    return error;
+  }
+
+  // ---- Rolagem ----
+
+  /** Guarda a posição e reativa ou pausa o acompanhamento do fim (Decision 13). */
+  setScroll(id: number, scrollTop: number, distanceFromEnd: number): void {
+    const view = this.views.get(id);
+    if (view === undefined) return;
+    view.scrollTop = scrollTop;
+    view.follow = distanceFromEnd <= FOLLOW_THRESHOLD_PX;
+  }
+
+  /** "Ir para o fim": reativa o acompanhamento. */
+  followEnd(id: number): void {
+    const view = this.views.get(id);
+    if (view !== undefined) view.follow = true;
+  }
+
+  /** Só para testes: descarta todo o estado. */
+  reset(): void {
+    for (const view of this.views.values()) view.sendSerial += 1;
+    this.views.clear();
+    this.selectedId = null;
+    this.goneNotice = false;
+  }
+}
+
+export const chat = new ChatStore();

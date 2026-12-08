@@ -176,12 +176,12 @@ Ref: research Decision 12 F1; spec FR-041, FR-042; checklists/security.md CHK010
 
 Ref: research Decision 5; data-model Parte 2 (`ConversationView`, `LiveMessage`, transições); spec FR-002, FR-003, FR-045
 
-- [ ] 3.3.1 Criar `desktop/src/lib/chat.svelte.ts` com conversa selecionada, rascunho, rolagem, `phase`, `live` e `lastError` por conversa e `anyGenerating`
-- [ ] 3.3.2 Implementar os callbacks do `Channel` escrevendo no store (não em componente), com acréscimo agrupado por quadro de animação
-- [ ] 3.3.3 Implementar a releitura de `messages` após `transport_lost` e ao voltar à conversa (decisão 1.3.4)
-- [ ] 3.3.4 Escrever `chat-stream.test.ts` (ordem dos deltas, `tool_round` some em `message_final`, geração continua com a aba oculta, rascunho preservado em erro)
-- [ ] 3.3.5 Escrever o teste do intervalo do SC-001 (delta no store até DOM) e do SC-002 (indicação em 100% das respostas com `tool_round`)
-- [ ] 3.3.6 Gate D
+- [x] 3.3.1 Criar `desktop/src/lib/chat.svelte.ts` com conversa selecionada, rascunho, rolagem, `phase`, `live` e `lastError` por conversa e `anyGenerating` — `desktop/src/lib/chat.svelte.ts` (`ChatStore`, `ConversationView`, `chat`): por conversa `draft`, `scrollTop`, `follow`, `phase`, `live`, `pending`, `lastError`, `readOnly`; `anyGenerating`/`generatingCount`; `finishing` é a janela da releitura após `transport_lost`; a lista de conversas e o filtro ficam para a 3.5
+- [x] 3.3.2 Implementar os callbacks do `Channel` escrevendo no store (não em componente), com acréscimo agrupado por quadro de animação — `apply` escreve no store; `text_delta` retido e descarregado por quadro de animação (um agendamento por vez, qualquer evento não-delta descarrega antes); rascunho só apagado em `message_started`
+- [x] 3.3.3 Implementar a releitura de `messages` após `transport_lost` e ao voltar à conversa (decisão 1.3.4) — `refresh` (tudo na primeira leitura, depois a cauda a partir da última já lida), `lost` após `transport_lost`/fim sem `message_final`, `select` relê se `needsRefresh`; 404 remove a conversa e liga `goneNotice`
+- [x] 3.3.4 Escrever `chat-stream.test.ts` (ordem dos deltas, `tool_round` some em `message_final`, geração continua com a aba oculta, rascunho preservado em erro) — `tests/chat-stream.test.ts` (24 casos)
+- [x] 3.3.5 Escrever o teste do intervalo do SC-001 (delta no store até DOM) e do SC-002 (indicação em 100% das respostas com `tool_round`) — `tests/chat-metrics.test.ts` com a sonda `tests/fixtures/LiveProbe.svelte`; a 3.6 repete as medições com o MessageView real
+- [x] 3.3.6 Gate D — `cargo test --locked` 695 ok, `npm test` 669 ok, `tsc --noEmit` limpo
 
 ### 3.4 Casca da aba: Sidebar, App, StatusBar, AssistantView `[A]`
 
