@@ -151,8 +151,9 @@ async def _probe(services: Services) -> Any | None:
     return result
 
 
-@router.get("/availability", dependencies=_read)
-async def get_availability(services: Services = Depends(get_services)) -> dict[str, Any]:
+async def compute_assistant_availability(services: Services) -> Any:
+    """`Availability` atual do assistente (provedor escolhido, chave, aceite e sonda do Ollama). Compartilhada com a
+    pergunta do chat (`routes/conversations.py`), que a confere antes de qualquer chamada ao provedor (FR-004)."""
     from ...llm.availability import compute_availability
 
     async def load_settings() -> Any:
@@ -164,10 +165,14 @@ async def get_availability(services: Services = Depends(get_services)) -> dict[s
             raise ConnectionError("sonda do provedor local indisponível")  # `compute_availability` trata como inalcançável
         return result
 
-    availability = await compute_availability(
+    return await compute_availability(
         load_settings=load_settings, vault=services.vault, notice_reader=services.notice_reader, probe=probe
     )
-    return availability.to_json()
+
+
+@router.get("/availability", dependencies=_read)
+async def get_availability(services: Services = Depends(get_services)) -> dict[str, Any]:
+    return (await compute_assistant_availability(services)).to_json()
 
 
 @router.get("/local-provider", dependencies=_read)

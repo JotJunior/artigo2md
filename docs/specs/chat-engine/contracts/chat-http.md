@@ -184,6 +184,8 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
 
 ## `POST /v1/conversations`
 
+> **Implementada** (chat-engine, tarefa 6.2).
+
 Cria a conversa (FR-001). Corpo (`extra="forbid"`):
 
 ```json
@@ -200,6 +202,8 @@ Cria a conversa (FR-001). Corpo (`extra="forbid"`):
 
 ## `GET /v1/conversations`
 
+> **Implementada** (chat-engine, tarefa 6.2).
+
 Querystring: `project_id` (opcional; filtra conversas daquele projeto), `limit` 1..500 (padrão 100) e `offset` >= 0
 (padrão 0), mesma faixa do histórico em `http-api.md`. Sem `project_id`, lista todas (de projeto e de "todos").
 
@@ -208,9 +212,13 @@ arquivado aparecem (FR-033). Erros: 400, 503 `database_unavailable`.
 
 ## `GET /v1/conversations/{conversation_id}`
 
+> **Implementada** (chat-engine, tarefa 6.2).
+
 `200`: `Conversation`. Erros: 404, 503 `database_unavailable`.
 
 ## `GET /v1/conversations/{conversation_id}/messages`
+
+> **Implementada** (chat-engine, tarefa 6.2).
 
 Querystring `limit` 1..500 (padrão 100) e `offset` >= 0, por `id` crescente (ordem da conversa, SC-005).
 
@@ -218,6 +226,8 @@ Querystring `limit` 1..500 (padrão 100) e `offset` >= 0, por `id` crescente (or
 `status = generating`. Erros: 400, 404, 503.
 
 ## `DELETE /v1/conversations/{conversation_id}`
+
+> **Implementada** (chat-engine, tarefa 6.2).
 
 Apaga a conversa com mensagens, trechos, citações, chamadas de ferramenta e propostas (cascata; US2, cenário 4).
 Jobs já criados por propostas confirmadas não são tocados. `204`. Erros: 404, 409 `conversation_busy` (geração ativa:

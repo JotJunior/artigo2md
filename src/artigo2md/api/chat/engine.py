@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -76,6 +76,7 @@ class _Active:
     cycle: GenerationCycle
     task: asyncio.Task | None = None
     cancel_task: asyncio.Task | None = None
+    on_finish: Callable[[], Awaitable[None]] | None = None
 
 
 class ChatEngine:
@@ -117,10 +118,19 @@ class ChatEngine:
     # -- pergunta -------------------------------------------------------------------------------------------
 
     async def ask(
-        self, conversation: Conversation, content: str, *, provider: Any, model: str
+        self,
+        conversation: Conversation,
+        content: str,
+        *,
+        provider: Any,
+        model: str,
+        on_finish: Callable[[], Awaitable[None]] | None = None,
     ) -> AnswerStream:
         """Aceita a pergunta: grava `role = user`, abre a resposta `generating` e inicia a tarefa. Conversa com geração
-        ativa → `GenerationActiveError` (409 `conversation_busy` na rota); nada é gravado nesse caso."""
+        ativa → `GenerationActiveError` (409 `conversation_busy` na rota); nada é gravado nesse caso.
+
+        `on_finish` (opcional) roda uma vez quando a tarefa termina, depois de gravado o estado final: é onde a rota
+        fecha o provedor que ela abriu para esta pergunta. Falha nele é registrada e nunca propaga."""
         store = await self._services.get_store()
         async with self._accept:  # decisão e registro atômicos: nenhuma recuperação mata a resposta que nasce
             if conversation.id in self._active:
@@ -138,7 +148,7 @@ class ChatEngine:
             stream = AnswerStream(
                 conversation.id, user.id, started.id, provider.provider_id.value, model, queue, _engine=self
             )
-            active = _Active(conversation.id, started.id, cycle)
+            active = _Active(conversation.id, started.id, cycle, on_finish=on_finish)
             self._active[conversation.id] = active
             active.task = asyncio.create_task(self._drive(active, stream, queue))
         return stream
@@ -182,6 +192,11 @@ class ChatEngine:
                 queue.put_nowait(_END)
             except asyncio.QueueFull:
                 pass  # o cliente (se ainda existe) está parado na fila cheia: o `close()` dele encerra o resto
+            if active.on_finish is not None:
+                try:
+                    await active.on_finish()
+                except Exception as exc:  # noqa: BLE001 — limpeza nunca derruba a tarefa
+                    logger.warning("A limpeza da resposta %d falhou (%s).", active.message_id, type(exc).__name__)
 
     # -- cancelamento ---------------------------------------------------------------------------------------
 

@@ -274,11 +274,11 @@ Ref: plan.md (settings.py, errors.py, deps.py, serialize.py); research.md Decisi
 
 Ref: spec.md FR-001, FR-002, FR-033, FR-034, US2; contracts/chat-http.md (`POST` e `GET /v1/conversations`, `GET /v1/conversations/{conversation_id}`, `GET .../messages`, `DELETE`); research.md Decision 14. Depende de 1.3, 2.3 e 6.1
 
-- [ ] 6.2.1 `POST /v1/conversations` (corpo `extra="forbid"`; `title` e `mode` validados; `mode` imutável conforme 1.3)
-- [ ] 6.2.2 `GET /v1/conversations` (filtro `project_id`, `limit`, `offset`, ordem do contrato) e `GET /v1/conversations/{conversation_id}` (com `cost` agregado e `generating`)
-- [ ] 6.2.3 `GET .../messages` (ordem por `id`; mensagem `generating` com o texto já gravado) e `DELETE` (cascata; 409 `conversation_busy` com geração ativa)
-- [ ] 6.2.4 Registrar o router em routes/__init__.py sem segmento `index` ou `search` no caminho (`assert_index_routes_guarded`)
-- [ ] 6.2.5 Testes em `tests/test_api_conversations.py`: escopo de projeto e de "todos", conversa de projeto arquivado legível e fora de "todos", exclusão de projeto remove só as conversas dele, persistência recriando `create_app` sobre o mesmo banco fake, erros 400, 404 e 422
+- [x] 6.2.1 `POST /v1/conversations` (corpo `extra="forbid"`; `title` e `mode` validados; `mode` imutável conforme 1.3)
+- [x] 6.2.2 `GET /v1/conversations` (filtro `project_id`, `limit`, `offset`, ordem do contrato) e `GET /v1/conversations/{conversation_id}` (com `cost` agregado e `generating`)
+- [x] 6.2.3 `GET .../messages` (ordem por `id`; mensagem `generating` com o texto já gravado) e `DELETE` (cascata; 409 `conversation_busy` com geração ativa)
+- [x] 6.2.4 Registrar o router em routes/__init__.py sem segmento `index` ou `search` no caminho (`assert_index_routes_guarded`)
+- [x] 6.2.5 Testes em `tests/test_api_conversations.py`: escopo de projeto e de "todos", conversa de projeto arquivado legível e fora de "todos", exclusão de projeto remove só as conversas dele, persistência recriando `create_app` sobre o mesmo banco fake, erros 400, 404 e 422
 
 ### 6.3 Rota da pergunta com streaming SSE `[A]`
 
