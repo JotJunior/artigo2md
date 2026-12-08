@@ -4,9 +4,11 @@
   // único sinal: cada `status` tem ícone de forma própria e texto. Citações e propostas entram nas tarefas 4.2 e 7.1.
   import type { Message } from "../lib/chat";
   import type { LiveMessage } from "../lib/chat.svelte";
-  import { messageStatusInfo } from "../lib/chat-format";
+  import { citationCardId, citationMarkId, citationMarkLabel, messageStatusInfo, numberDetail } from "../lib/chat-format";
+  import { groupCitations, layoutAnnotations } from "../lib/citations";
   import { chatToolRoundText, messages } from "../lib/messages";
   import { TEXT_LIMITS } from "../lib/plain-text";
+  import CitationCard from "./CitationCard.svelte";
   import Icon from "./Icon.svelte";
   import PlainText from "./PlainText.svelte";
 
@@ -27,6 +29,25 @@
   let isUser = $derived(pending !== undefined || message?.role === "user");
   let info = $derived(message !== undefined && !isUser ? messageStatusInfo(message.status) : null);
   let notices = $derived(message?.notices ?? []);
+
+  // Anotações da resposta final (FR-023, FR-029): o texto é fatiado por code points e cada trecho continua passando por
+  // `PlainText`; o conteúdo recebido nunca é alterado.
+  let layout = $derived(layoutAnnotations(message?.content ?? "", message?.annotations));
+  let groups = $derived(groupCitations(layout, message?.annotations));
+  let messageId = $derived(message?.id ?? 0);
+
+  // Marca inline que levou ao cartão de cada `ref`: o "Voltar ao texto" devolve o foco a ela (decisão 1.5.4).
+  let lastMarkByRef: Record<number, string> = {};
+
+  function goToCard(ref: number, markId: string): void {
+    lastMarkByRef[ref] = markId;
+    document.getElementById(citationCardId(messageId, ref))?.focus();
+  }
+
+  function backToText(ref: number): void {
+    const markId = lastMarkByRef[ref];
+    if (markId !== undefined) document.getElementById(markId)?.focus();
+  }
 </script>
 
 {#if pending !== undefined}
@@ -61,7 +82,59 @@
       <span>{info.label}</span>
     </div>
     {#if message.content !== ""}
-      <div class="message-body"><PlainText value={message.content} /></div>
+      <div class="message-body">
+        {#each layout.segments as segment (segment.start)}
+          {#if segment.mark.kind === "citation"}
+            {@const mark = segment.mark.citation}
+            {@const found = mark.status === "verified" && !!mark.passage}
+            <button
+              type="button"
+              class="citation-mark"
+              id={citationMarkId(messageId, segment.start)}
+              data-status={found ? "verified" : "unverified"}
+              data-ref={mark.ref}
+              aria-label={citationMarkLabel(mark.ref, found)}
+              onclick={() => goToCard(mark.ref, citationMarkId(messageId, segment.start))}
+            >
+              <Icon name={found ? "linkSolid" : "linkBroken"} small />
+              <PlainText value={segment.chunk} />
+            </button>
+          {:else if segment.mark.kind === "number"}
+            <span class="number-mark" data-status={segment.mark.number.status} title={numberDetail(segment.mark.number)}>
+              <PlainText value={segment.chunk} /><span class="number-tag">({messages.chatNumberUnchecked})</span>
+            </span>
+          {:else}
+            <PlainText value={segment.chunk} />
+          {/if}
+        {/each}
+      </div>
+    {/if}
+    {#if layout.unplacedNumbers.length > 0}
+      <section class="number-list" aria-label={messages.chatNumbersUnplacedTitle}>
+        <p class="number-list-title">{messages.chatNumbersUnplacedTitle}</p>
+        <ul>
+          {#each layout.unplacedNumbers as item, index (index)}
+            <li data-status={item.status}>
+              <PlainText value={item.text} limit={TEXT_LIMITS.label} />
+              <span class="number-tag">({messages.chatNumberUnchecked})</span>
+              <span class="number-detail">{numberDetail(item)}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    {#if groups.length > 0}
+      <section class="citation-list" aria-label={messages.chatCitationsTitle}>
+        <p class="citation-list-title">{messages.chatCitationsTitle}</p>
+        {#each groups as group (group.ref)}
+          <CitationCard
+            citation={group.citation}
+            {messageId}
+            placed={group.placed}
+            onBack={group.placed ? () => backToText(group.ref) : undefined}
+          />
+        {/each}
+      </section>
     {/if}
     {#if message.error}
       <p class="message-error"><PlainText value={message.error.message} limit={TEXT_LIMITS.label} /></p>

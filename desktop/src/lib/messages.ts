@@ -543,6 +543,29 @@ export const messages = {
   chatAnnouncementFinished: "O assistente terminou a resposta.",
   chatAnnouncementStopped: "A resposta foi interrompida.",
   chatAnnouncementFailed: "A resposta terminou com erro.",
+  // Citações e numerais (FR-023 a FR-029; decisões 1.2.3 e 1.5.4): "referência" nunca é "verificada" nem "confirmada".
+  chatCitationsTitle: "Referências desta resposta",
+  chatCitationDocument: "Documento",
+  chatCitationProject: "Projeto",
+  chatCitationPage: "Página",
+  chatCitationPassage: "Trecho recuperado",
+  chatCitationVerifiedLabel: "Referência ao trecho recuperado",
+  chatCitationVerifiedNote:
+    "Este trecho foi recuperado nesta conversa. A referência só indica de onde ele veio: conferir se ele sustenta a frase é com você.",
+  chatCitationUnverifiedLabel: "Referência não encontrada no que foi recuperado",
+  chatCitationUnverifiedNote: "Esta referência não corresponde a nenhum trecho recuperado nesta conversa.",
+  chatCitationNotPlaced: "referência não posicionada",
+  chatCitationNotPlacedNote: "A posição desta referência no texto não pôde ser usada, por isso ela não está marcada na resposta.",
+  chatCitationBack: "Voltar ao texto",
+  chatPageUnknown: "página desconhecida",
+  chatDocumentChanged: "O documento mudou desde que o trecho foi recuperado.",
+  chatDocumentAbsent: "O documento não está mais disponível no acervo.",
+  chatDocumentDeleted: "O documento foi apagado.",
+  chatPassageOutdated: "O documento foi alterado depois de indexado: o trecho pode estar desatualizado.",
+  chatNumberUnchecked: "não conferido",
+  chatNumberUncheckedUnverified: "não está nos dados consultados nem nos trechos recuperados",
+  chatNumberUncheckedPassageOnly: "aparece só em texto de trecho recuperado, que não confere números",
+  chatNumbersUnplacedTitle: "Números da resposta sem posição no texto",
 } as const;
 
 /** Texto de `apiUnavailable`: cita a porta em uso quando conhecida (project-api-usage.md). */

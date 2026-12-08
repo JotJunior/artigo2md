@@ -520,3 +520,25 @@ code { font-family: var(--font-mono); font-size: 12px; }
 .assistant-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
 .assistant-copy label { flex-basis: 100%; }
 .assistant-copy input { flex: 1 1 18em; min-height: 28px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg); }
+
+/* Citações e numerais (FR-023 a FR-029): forma e texto distinguem os estados; a cor só reforça (decisão 1.2.3). */
+.citation-mark { display: inline; padding: 0 3px; margin: 0 1px; font: inherit; color: var(--accent); background: transparent; border: 0; border-bottom: 2px solid var(--accent); border-radius: 2px; cursor: pointer; }
+.citation-mark[data-status="unverified"] { border-bottom: 2px dashed var(--fg-muted); color: var(--fg-muted); }
+.citation-mark:focus-visible, .citation-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.number-mark { border-bottom: 1px dotted var(--fg-muted); }
+.number-tag { margin-left: 2px; color: var(--fg-muted); font-size: 0.75rem; }
+.number-list { margin: 8px 0 0; font-size: 0.8125rem; }
+.number-list-title, .citation-list-title { margin: 0 0 4px; color: var(--fg-muted); font-size: 0.75rem; font-weight: 600; }
+.number-list ul { margin: 0; padding-left: 18px; }
+.number-detail { color: var(--fg-muted); }
+.citation-list { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.citation-card { padding: 6px 10px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; background: var(--raised); font-size: 0.8125rem; }
+.citation-card[data-status="unverified"] { border-style: dashed; border-left: 4px dashed var(--fg-muted); }
+.citation-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.citation-card-kind, .citation-card-unplaced { color: var(--fg-muted); }
+.citation-card-note { margin: 4px 0; }
+.citation-card-meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 4px 0; }
+.citation-card-meta dt { color: var(--fg-muted); }
+.citation-card-meta dd { margin: 0; }
+.citation-card-warning { display: flex; align-items: center; gap: 4px; margin: 4px 0; padding: 2px 6px; color: var(--notice-warning-fg); background: var(--notice-warning-bg); border-radius: 4px; }
+.citation-card-passage { margin: 6px 0; padding: 4px 8px; border-left: 2px solid var(--border); max-height: 14rem; overflow-y: auto; }

@@ -234,13 +234,13 @@ Ref: research Decision 12 F7; spec FR-023; chat-http.md `annotations`
 
 Ref: spec US2.1 a US2.3, US2.5 a US2.8, FR-024 a FR-029; decisões 1.2.3, 1.5.4; checklists/ux.md CHK015
 
-- [ ] 4.2.1 Implementar `CitationCard.svelte` (documento, projeto, página ou intervalo, `passage.text` ao lado, "página desconhecida" sem inventar página)
-- [ ] 4.2.2 Aplicar o rótulo "referência" a `verified` (sem "confirmado", "fato", selo verde ou ícone de confirmação) e o estilo distinto, por forma e texto, a `unverified` (sem "Abrir PDF")
-- [ ] 4.2.3 Sinalizar `outdated`, `document_absent` e `document_state` (`changed`, `absent`, `deleted`) em português
-- [ ] 4.2.4 Marcar numerais `unverified` e `passage_text_only` como "não conferido" e mostrar o aviso `numbers_unverified` do servidor
-- [ ] 4.2.5 Implementar a navegação teclado/leitor de tela marca-cartão (1.5.4)
-- [ ] 4.2.6 Escrever testes de SC-004 que inspecionam o texto exibido (nenhum "confirmado"/"fato"; 100% dos numerais "não conferido")
-- [ ] 4.2.7 Gate D
+- [x] 4.2.1 Implementar `CitationCard.svelte` (documento, projeto, página ou intervalo, `passage.text` ao lado, "página desconhecida" sem inventar página)
+- [x] 4.2.2 Aplicar o rótulo "referência" a `verified` (sem "confirmado", "fato", selo verde ou ícone de confirmação) e o estilo distinto, por forma e texto, a `unverified` (sem "Abrir PDF")
+- [x] 4.2.3 Sinalizar `outdated`, `document_absent` e `document_state` (`changed`, `absent`, `deleted`) em português
+- [x] 4.2.4 Marcar numerais `unverified` e `passage_text_only` como "não conferido" e mostrar o aviso `numbers_unverified` do servidor
+- [x] 4.2.5 Implementar a navegação teclado/leitor de tela marca-cartão (1.5.4)
+- [x] 4.2.6 Escrever testes de SC-004 que inspecionam o texto exibido (nenhum "confirmado"/"fato"; 100% dos numerais "não conferido")
+- [x] 4.2.7 Gate D
 
 ---
 
