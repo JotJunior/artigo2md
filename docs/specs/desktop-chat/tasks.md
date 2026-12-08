@@ -395,10 +395,10 @@ Ref: plan "Ordem de entrega" 7; spec FR-043, FR-046, FR-047, FR-049, SC-006, SC-
 
 Ref: spec FR-046; checklists/a11y.md CHK017 (parte automatizável); decisões 1.5.x
 
-- [ ] 8.1.1 Escrever `chat-a11y.test.ts` (ordem de foco, rótulos, `aria-live` só em início, fim e rodada, retorno de foco ao fechar o painel e o diálogo)
-- [ ] 8.1.2 Conferir contraste e dependência de cor conforme 1.5.6 e 1.2.3 nos estilos de `styles/app.css`
-- [ ] 8.1.3 Respeitar `prefers-reduced-motion` nas indicações de progresso
-- [ ] 8.1.4 Gate D
+- [x] 8.1.1 Escrever `chat-a11y.test.ts` (ordem de foco, rótulos, `aria-live` só em início, fim e rodada, retorno de foco ao fechar o painel e o diálogo) — `desktop/tests/chat-a11y.test.ts` (17 testes): nome acessível em todo controle e região, sem `tabindex` positivo, ordem do DOM (lista, provedor, mensagens, campo), região `aria-live` única que não muda com `text_delta`, foco do diálogo de apagar (entrada, Tab preso, Esc e Cancelar devolvem ao botão de origem); o retorno de foco ao fechar o painel de PDF depende de `PdfPanel.svelte` (5.4.2, bloqueada pelo `pdfjs-dist`) e entra quando ela existir
+- [x] 8.1.2 Conferir contraste e dependência de cor conforme 1.5.6 e 1.2.3 nos estilos de `styles/app.css` — teste calcula a razão WCAG dos tokens nos dois temas: texto de `fg`, `fg-muted`, `accent` e estados com 4,5:1 ou mais sobre as superfícies (todos já passavam); o contorno `--border` (1,4:1) é só separador, então os campos do Assistente (`.composer-field`, `.select`, `.field input`, `.assistant-settings select`, `.assistant-copy input`) passaram a usar o novo token `--border-control` (3:1 ou mais nos dois temas); citação não verificada segue tracejada além da cor
+- [x] 8.1.3 Respeitar `prefers-reduced-motion` nas indicações de progresso — bloco `@media (prefers-reduced-motion: reduce)` em `app.css` zera animações, transições e `scroll-behavior`; teste confirma o bloco e que nenhum componente do Assistente pede rolagem animada (hoje não há animação no app; a rolagem do chat já é instantânea por `scrollTop`)
+- [x] 8.1.4 Gate D — `cargo test --locked` (695 + demais, 0 falhas) e `npm test` (883 testes) verdes
 
 ### 8.2 Teste de roundtrip contra a stack isolada `[A]`
 

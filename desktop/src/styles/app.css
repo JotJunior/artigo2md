@@ -13,6 +13,7 @@
   --fg: #17212e;
   --fg-muted: #566578;
   --border: #d3dbe6;
+  --border-control: #7a8798;
   --accent: #1c62bd;
   --on-accent: #ffffff;
   --notice-warning-bg: #fdf3d7;
@@ -41,6 +42,7 @@
   --fg: #d9e1ec;
   --fg-muted: #8fa0b6;
   --border: #263245;
+  --border-control: #6f819a;
   --accent: #5b9be6;
   --on-accent: #0b1420;
   --notice-warning-bg: #3d3212;
@@ -153,13 +155,13 @@ h1, h2, h3 { line-height: 1.25; }
 .message-tool-round { margin: 6px 0 0; color: var(--accent); font-size: 0.8125rem; }
 .message-lost { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0; }
 .composer { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 16px 12px; border-top: 1px solid var(--border); background: var(--panel); }
-.composer-field { width: 100%; resize: vertical; min-height: 3.5rem; max-height: 14rem; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; box-sizing: border-box; }
+.composer-field { width: 100%; resize: vertical; min-height: 3.5rem; max-height: 14rem; padding: 6px 8px; border: 1px solid var(--border-control); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; box-sizing: border-box; }
 .composer-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .composer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .composer-help { flex: 1 1 auto; margin: 0; font-size: 0.75rem; }
 .composer-note { margin: 0; }
 .assistant-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.select { min-height: 28px; max-width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; }
+.select { min-height: 28px; max-width: 100%; padding: 4px 6px; border: 1px solid var(--border-control); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; }
 .conversation-list { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow-y: auto; }
 .conversation-list-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px; }
 .conversation-list-toolbar .view-title { font-size: 13px; }
@@ -497,7 +499,7 @@ progress.download { width: 100%; }
 .guide-copy code { user-select: all; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
 .guide-nav { display: flex; gap: 8px; margin-top: 12px; }
 .field { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
-.field input { max-width: 14em; min-height: 28px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; }
+.field input { max-width: 14em; min-height: 28px; padding: 4px 6px; border: 1px solid var(--border-control); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; }
 .field-error { color: var(--notice-error-fg); font-size: 12px; }
 .path-text { overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12px; }
 .plain-list { list-style: none; padding: 0; margin: 0; }
@@ -514,12 +516,12 @@ code { font-family: var(--font-mono); font-size: 12px; }
 .assistant-facts dd { margin: 0; }
 .assistant-model-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .assistant-model-list li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
-.assistant-settings select { max-width: 28em; min-height: 28px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; }
+.assistant-settings select { max-width: 28em; min-height: 28px; padding: 4px 6px; border: 1px solid var(--border-control); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; }
 .assistant-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
 .assistant-steps p { margin: 4px 0; }
 .assistant-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
 .assistant-copy label { flex-basis: 100%; }
-.assistant-copy input { flex: 1 1 18em; min-height: 28px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg); }
+.assistant-copy input { flex: 1 1 18em; min-height: 28px; padding: 4px 6px; border: 1px solid var(--border-control); border-radius: 6px; background: var(--panel); color: var(--fg); }
 
 /* Citações e numerais (FR-023 a FR-029): forma e texto distinguem os estados; a cor só reforça (decisão 1.2.3). */
 .citation-mark { display: inline; padding: 0 3px; margin: 0 1px; font: inherit; color: var(--accent); background: transparent; border: 0; border-bottom: 2px solid var(--accent); border-radius: 2px; cursor: pointer; }
@@ -555,3 +557,9 @@ code { font-family: var(--font-mono); font-size: 12px; }
 .cost-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 0.8125rem; color: var(--fg-muted); }
 .cost-summary-amount { color: var(--fg); }
 .message-cost { margin: 6px 0 0; color: var(--fg-muted); font-size: 0.75rem; }
+
+/* ---- Reduzir movimento (decisão 17 da research.md; FR-046) ----
+   Pulso, "Consultando o acervo" e qualquer transição ficam estáticos e a rolagem é instantânea. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
