@@ -413,11 +413,11 @@ Ref: plan Testing; SC-006, SC-010; `CLAUDE.md` (regras de testes com Docker)
 
 Ref: spec SC-007, SC-008, FR-041 a FR-043; `security-config.test.ts`; checklists/security.md CHK006
 
-- [ ] 8.3.1 Escrever `chat-display-security.test.ts` com guarda de rede: texto do modelo, `passage.text` e `reason` com HTML, script, imagem remota, iframe e link não executam nem geram requisição (SC-007)
-- [ ] 8.3.2 Estender `security-config.test.ts` para travar a CSP (sem origem remota, `data:` nem `unsafe-eval`), as capacidades (sem `fs`, `assetProtocol`, rede) e a ausência de telemetria
-- [ ] 8.3.3 Implementar o teste da decisão 1.4.1 (Ollama só em `host.docker.internal`/loopback) com servidores falsos e guarda de rede
-- [ ] 8.3.4 Rodar `uv run pytest` e conferir que `tests/test_llm_isolation.py`, `tests/test_chat_isolation.py` e `tests/test_api_isolation.py` continuam verdes
-- [ ] 8.3.5 Gate D
+- [x] 8.3.1 Escrever `chat-display-security.test.ts` com guarda de rede: texto do modelo, `passage.text` e `reason` com HTML, script, imagem remota, iframe e link não executam nem geram requisição (SC-007) — `desktop/tests/chat-display-security.test.ts` (6 testes): 10 cargas hostis (script, imagem remota com `onerror`, iframe, link com `onclick`, svg, estilo com `url()`, link/meta, formulário, object/embed/video, markdown) em resposta, `passage.text`, nomes de documento e projeto, avisos, erro, `reason`, `failure.message` e título; confere ausência de elemento ativo e de atributo `on*`, código não executado e nenhuma requisição (guarda sobre fetch, XHR, WebSocket, EventSource, sendBeacon, `window.open` e `img.src`); um teste prova que a guarda não é vácua
+- [x] 8.3.2 Estender `security-config.test.ts` para travar a CSP (sem origem remota, `data:` nem `unsafe-eval`), as capacidades (sem `fs`, `assetProtocol`, rede) e a ausência de telemetria — 4 testes novos: CSP de produção e de desenvolvimento sem `unsafe-eval`, `data:`, curinga nem remoto; sem `assetProtocol`, `plugins` nem updater na configuração; capability vazia sem fs, rede, shell nem opener; sem plugin de arquivos/rede no npm nem no cargo; sem dependência de telemetria e sem `fetch`/XHR/WebSocket/EventSource/sendBeacon/`window.open` nos fontes da interface
+- [x] 8.3.3 Implementar o teste da decisão 1.4.1 (Ollama só em `host.docker.internal`/loopback) com servidores falsos e guarda de rede — `tests/test_llm_ollama_destination.py` (11 testes): o único campo configurável dos destinos é a porta (host informado é recusado), porta inválida falha antes de qualquer conexão, geração, sonda e capacidades com porta própria e proxy no ambiente só tocam `host.docker.internal:<porta>` (servidor falso) e, com o cliente real e a guarda de rede, só esse host e essa porta; do lado do app, o teste Rust `assistant::commands` já trava que `assistant_ollama_port_set` só recebe `port: i64` e que o `get` não recebe nada
+- [x] 8.3.4 Rodar `uv run pytest` e conferir que `tests/test_llm_isolation.py`, `tests/test_chat_isolation.py` e `tests/test_api_isolation.py` continuam verdes — os três arquivos mais o novo passam (31 testes); a suíte inteira roda no gate da onda
+- [x] 8.3.5 Gate D — `cargo test --locked` (695 + demais, 0 falhas) e `npm test` (894 testes) verdes
 
 ### 8.4 README: o que sai da máquina `[M]`
 

@@ -198,3 +198,55 @@ describe("desktop-projects: controles de código da superfície de segurança (t
     expect(production).not.toMatch(/Method::DELETE/);
   });
 });
+
+// Tarefa 8.3.2 (desktop-chat, SC-007, FR-041 a FR-043): a feature do assistente não abre superfície nova. CSP sem origem remota,
+// `data:` nem `unsafe-eval`; capacidades sem `fs`, `assetProtocol` nem rede; nenhuma telemetria.
+const tsSources = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+const cargoToml = import.meta.glob<string>("../src-tauri/Cargo.toml", { query: "?raw", import: "default", eager: true });
+const cargoSource = Object.values(cargoToml)[0] ?? "";
+
+describe("desktop-chat: CSP, capacidades e telemetria (tarefa 8.3.2)", () => {
+  it("nenhuma CSP, de produção ou de desenvolvimento, tem 'unsafe-eval', 'wasm-unsafe-eval', data: ou curinga", () => {
+    for (const [name, csp] of [["csp", security.csp!], ["devCsp", security.devCsp!]] as const) {
+      expect(csp, name).not.toMatch(/unsafe-eval|wasm-unsafe-eval|data:|\*|https?:\/\/(?!ipc\.localhost|localhost:1420)|wss?:\/\/(?!localhost:1420)/);
+      expect(parse(csp).get("script-src"), name).toEqual(["'self'"]);
+      expect(parse(csp).get("default-src"), name).toEqual(["'self'"]);
+    }
+  });
+
+  it("não há protocolo de arquivos (assetProtocol), esquema remoto nem desligamento de proteção na configuração do Tauri", () => {
+    const app = config.app as Record<string, unknown>;
+    expect(app).not.toHaveProperty("assetProtocol");
+    expect(security).not.toHaveProperty("assetProtocol");
+    expect(security).not.toHaveProperty("dangerousDisableAssetCspModification");
+    expect(security).not.toHaveProperty("dangerousRemoteDomainIpcAccess");
+    expect(JSON.stringify(config)).not.toMatch(/assetProtocol|dangerousRemoteDomainIpcAccess|"updater"|"pubkey"/);
+    expect(config).not.toHaveProperty("plugins"); // sem updater, sem configuração de plugin de rede
+  });
+
+  it("a capability não concede fs, rede, shell, opener nem protocolo de arquivos ao webview", () => {
+    const permissions = capability.permissions as unknown[];
+    expect(permissions).toEqual([]);
+    expect(JSON.stringify(capability)).not.toMatch(/fs:|asset|http:|websocket|shell:|opener:|process:|updater|"remote"/);
+  });
+
+  it("a interface não depende de plugin de arquivos nem de rede, nem no npm nem no cargo", () => {
+    const names = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.devDependencies)];
+    for (const name of names) expect(name, name).not.toMatch(/plugin-(fs|http|shell|opener|process|websocket|updater|upload|os)\b/);
+    expect(cargoSource).not.toMatch(/tauri-plugin-(fs|http|shell|opener|process|websocket|updater|upload)\b/);
+    expect(cargoSource).not.toMatch(/asset-protocol|protocol-asset/);
+  });
+
+  it("nenhuma telemetria: sem dependência de coleta e sem chamada de rede direta no código da interface", () => {
+    const TELEMETRY = /sentry|telemetry|analytics|posthog|mixpanel|segment|amplitude|datadog|bugsnag|rollbar|opentelemetry|google-tag|gtag|hotjar|fullstory/i;
+    for (const name of [...Object.keys(pkg.dependencies), ...Object.keys(pkg.devDependencies)]) expect(name, name).not.toMatch(TELEMETRY);
+    expect(cargoSource).not.toMatch(TELEMETRY);
+    const NETWORK_API = /\bfetch\s*\(|XMLHttpRequest|new\s+WebSocket|new\s+EventSource|sendBeacon|window\.open\s*\(/;
+    const sources = { ...svelteSources, ...tsSources };
+    expect(Object.keys(sources).length).toBeGreaterThan(40);
+    for (const [file, source] of Object.entries(sources)) expect(source, file).not.toMatch(NETWORK_API);
+    for (const [file, source] of Object.entries(svelteSources)) {
+      expect(source, file).not.toMatch(/<(iframe|script[^>]*\bsrc=|link[^>]*\bhref=|img[^>]*\bsrc="?https?:|embed|object)\b/i);
+    }
+  });
+});
