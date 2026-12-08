@@ -122,6 +122,8 @@ export class ChatStore {
   readonly views = new SvelteMap<number, ConversationView>();
 
   private frameScheduled = false;
+  /** Avisado quando uma conversa some por 404 (a lista de conversas a tira da tela). */
+  onGone: ((id: number) => void) | null = null;
 
   constructor(
     private readonly client: ChatClient = chatApi,
@@ -189,6 +191,7 @@ export class ChatStore {
     const wasSelected = this.selectedId === id;
     this.forget(id);
     if (wasSelected) this.goneNotice = true;
+    this.onGone?.(id);
   }
 
   // ---- Leitura de mensagens ----

@@ -260,6 +260,11 @@ export const MAX_CONTENT_CHARS = 4000;
 export const CHAT_PAGE_SIZE = 100;
 /** Limite do título (1 a 200), contrato `chat-http.md`; o servidor continua a autoridade. */
 export const MAX_TITLE_CHARS = 200;
+/**
+ * Título que a API dá à conversa criada sem `title` (`DEFAULT_CHAT_TITLE`, `src/artigo2md/store/models.py`; decisão 1.2.4).
+ * Acoplamento a um valor interno da API: um teste lê o arquivo e falha se divergir.
+ */
+export const DEFAULT_CHAT_TITLE = "Nova conversa";
 
 // ---- Erros ----
 

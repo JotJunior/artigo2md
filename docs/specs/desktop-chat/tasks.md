@@ -197,12 +197,12 @@ Ref: spec FR-001, FR-002, FR-003; plan Source Code; preferência de UI estilo Je
 
 Ref: spec US1.1, US6, FR-004 a FR-008; decisões 1.1 e 1.2; checklists/ux.md CHK005, CHK012, CHK021
 
-- [ ] 3.5.1 Implementar `ConversationList.svelte` (ordem `updated_at` decrescente, escopo, custo, indicador de geração com forma e texto, filtro por projeto, paginação)
-- [ ] 3.5.2 Implementar `ConversationCreate.svelte` (escopo entre projeto ativo e "todos os projetos", título opcional validado 1 a 200, sempre `mode = full`)
-- [ ] 3.5.3 Exibir "nome do escopo e data" quando o título é o padrão da API (regra 1.2.4) e os estados vazios definidos em 1.1.3
-- [ ] 3.5.4 Implementar o diálogo de apagar (confirmação explícita, texto de que jobs continuam, 409 `conversation_busy`, cancelar não apaga) e o modo somente leitura de projeto arquivado (409 `project_archived`)
-- [ ] 3.5.5 Escrever `chat-conversations.test.ts` cobrindo US6.1 a US6.6 e os casos 404 (decisão 1.3.3)
-- [ ] 3.5.6 Gate D
+- [x] 3.5.1 Implementar `ConversationList.svelte` (ordem `updated_at` decrescente, escopo, custo, indicador de geração com forma e texto, filtro por projeto, paginação) — `ConversationList.svelte` + `lib/chat-list.svelte.ts` (`ConversationListStore`: páginas de 100, dedupe por `id`, ordem `updated_at`/`id` decrescente, filtro por `project_id`, projetos ativos e arquivados) e `lib/chat-format.ts`; custo da lista por `chatCostSummary` (valor `computed_usd` e contagens à parte; o detalhe por resposta fica para a 6.2); pulso + "gerando" + `aria-label` no item
+- [x] 3.5.2 Implementar `ConversationCreate.svelte` (escopo entre projeto ativo e "todos os projetos", título opcional validado 1 a 200, sempre `mode = full`) — `ConversationCreate.svelte` (projetos ativos + "Todos os projetos", título validado em code points antes da API, sempre `mode = full`); `AssistantView` carrega lista e projetos ao entrar na aba
+- [x] 3.5.3 Exibir "nome do escopo e data" quando o título é o padrão da API (regra 1.2.4) e os estados vazios definidos em 1.1.3 — `conversationDisplayTitle` ("escopo · data" quando o título é `DEFAULT_CHAT_TITLE`, espelhado em `chat.ts` e conferido contra `store/models.py` por teste) e estados vazios de 1.1.3 (sem conversa, sem projeto ativo com atalho "Abrir Projetos"; `empty_index` fica para a 3.6)
+- [x] 3.5.4 Implementar o diálogo de apagar (confirmação explícita, texto de que jobs continuam, 409 `conversation_busy`, cancelar não apaga) e o modo somente leitura de projeto arquivado (409 `project_archived`) — botão "Apagar conversa" na barra da conversa + `ConfirmDialog` (texto de mensagens, trechos, citações, propostas e jobs que continuam), 409 `conversation_busy` explicado sem apagar, 404 tira da lista; conversa de projeto arquivado abre com `readOnly` e a explicação (o envio desabilitado é da 3.6.1)
+- [x] 3.5.5 Escrever `chat-conversations.test.ts` cobrindo US6.1 a US6.6 e os casos 404 (decisão 1.3.3) — `tests/chat-conversations.test.ts` (21 casos; US1.1, US6.1 a US6.6, 404)
+- [x] 3.5.6 Gate D — `cargo test --locked` 695 ok, `npm test` 700 ok; `uv run pytest` conferido no Gate D da onda (nenhum arquivo Python alterado)
 
 ### 3.6 Campo de pergunta, mensagens e parar `[A]`
 

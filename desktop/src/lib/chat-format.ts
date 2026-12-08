@@ -1,0 +1,50 @@
+// Apresentação das conversas na lista (FR-004, FR-005; decisão 1.2.4): título padrão, nome do escopo e validação do
+// título digitado. Funções puras, sem estado nem rede.
+
+import { DEFAULT_CHAT_TITLE, MAX_TITLE_CHARS, type Conversation } from "./chat";
+import { messages } from "./messages";
+
+const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
+
+/** Data curta no fuso local; ilegível vira "—" (nunca inventa data). */
+export function conversationDate(value: string): string {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? "—" : dateFormat.format(new Date(time));
+}
+
+/** Nome do escopo: o do projeto, ou "Todos os projetos" quando `project_id` é nulo. */
+export function conversationScope(conversation: Conversation): string {
+  if (conversation.project_id === null) return messages.chatScopeAll;
+  return conversation.project_name ?? "";
+}
+
+/** `true` quando o título é o que a API dá a quem não digitou nenhum (decisão 1.2.4). */
+export function hasDefaultTitle(conversation: Conversation): boolean {
+  return conversation.title === DEFAULT_CHAT_TITLE;
+}
+
+/** Título mostrado: o da conversa, ou "escopo · data" quando ela foi criada sem título. */
+export function conversationDisplayTitle(conversation: Conversation): string {
+  if (!hasDefaultTitle(conversation)) return conversation.title;
+  return `${conversationScope(conversation)} · ${conversationDate(conversation.created_at)}`;
+}
+
+/** Comprimento em code points (não em unidades UTF-16), como o servidor conta. */
+export function codePointLength(text: string): number {
+  let count = 0;
+  for (const _ of text) count += 1;
+  return count;
+}
+
+export type TitleCheck = { ok: true; title: string | null } | { ok: false; detail: string };
+
+/**
+ * Valida o título opcional (FR-005): em branco não é enviado (`title: null`); preenchido vale de 1 a 200 code points
+ * depois de tirar os espaços das pontas. O servidor continua a autoridade (422).
+ */
+export function checkTitle(raw: string): TitleCheck {
+  const trimmed = raw.trim();
+  if (trimmed === "") return { ok: true, title: null };
+  if (codePointLength(trimmed) > MAX_TITLE_CHARS) return { ok: false, detail: messages.chatTitleInvalid };
+  return { ok: true, title: trimmed };
+}

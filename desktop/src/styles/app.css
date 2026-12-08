@@ -134,6 +134,22 @@ h1, h2, h3 { line-height: 1.25; }
 .assistant-list { flex: 0 0 240px; min-width: 180px; display: flex; flex-direction: column; min-height: 0; background: var(--bg-sidebar); border-right: 1px solid var(--border); }
 .assistant-conversation { flex: 1 1 320px; min-width: 320px; min-height: 0; display: flex; flex-direction: column; }
 .assistant-empty { margin: 0; padding: 24px; color: var(--fg-muted); }
+.assistant-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select { min-height: 28px; max-width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; }
+.conversation-list { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+.conversation-list-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px; }
+.conversation-list-toolbar .view-title { font-size: 13px; }
+.conversation-filter { display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px; }
+.conversation-create { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.conversation-empty { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.conversation-items { list-style: none; margin: 0; padding: 0; }
+.conversation-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 6px 10px; border: 0; border-radius: 0; background: transparent; color: var(--fg); text-align: left; }
+.conversation-item:hover { background: var(--raised); }
+.conversation-item.active { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
+.conversation-item-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.conversation-item-meta { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; color: var(--fg-muted); font-size: 12px; }
+.conversation-item-generating { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; }
+.conversation-more { margin: 8px; align-self: flex-start; }
 
 /* Barra do topo de cada tela */
 .view-toolbar {

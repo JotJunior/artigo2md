@@ -476,6 +476,16 @@ export const messages = {
   chatTitleLabel: "Título (opcional)",
   chatTitleInvalid: "O título precisa ter de 1 a 200 caracteres.",
   chatCreate: "Criar conversa",
+  chatCreateCancel: "Cancelar",
+  chatCreateFailed: "Não foi possível criar a conversa.",
+  chatRefreshList: "Atualizar",
+  chatProjectsLoading: "Carregando os projetos…",
+  chatProjectsError: "Não foi possível ler a lista de projetos.",
+  chatTitleHelp: "Em branco, a lista mostra o nome do escopo e a data.",
+  chatScopeArchivedSuffix: "arquivado",
+  chatCostNone: "sem custo calculado",
+  chatCostLocalZero: "local, sem custo",
+  chatDismiss: "Fechar aviso",
   chatCreating: "Criando…",
   chatFilterLabel: "Filtrar por projeto",
   chatFilterAll: "Todos os projetos",
@@ -500,7 +510,11 @@ export const messages = {
   chatDeleteTitle: "Apagar conversa",
   chatDeleteConfirm: "Apagar",
   chatDeleteCancel: "Cancelar",
-  chatDeleteBody: "A conversa e as suas mensagens serão apagadas. Os jobs de conversão já iniciados continuam.",
+  chatDeleteBody:
+    "A conversa, as suas mensagens, os trechos, as citações e as propostas serão apagados. Os jobs já criados continuam.",
+  chatDeleted: "Conversa apagada: as mensagens, os trechos e as propostas dela foram apagados. Os jobs já criados continuam.",
+  chatDeleteAction: "Apagar conversa",
+  chatDeleteFailed: "Não foi possível apagar a conversa.",
   chatDeleteBusy: "Esta conversa está gerando uma resposta. Pare a geração antes de apagar.",
 
   // Campo de pergunta (FR-009)
@@ -535,6 +549,22 @@ export const messages = {
 export function apiUnavailableAt(port?: number): string {
   const where = port !== undefined ? ` em 127.0.0.1:${port}` : "";
   return `Os serviços locais não estão acessíveis${where}. ${messages.apiUnavailableHint}`;
+}
+
+/** Custo de uma conversa na lista (FR-020): `computed_usd` como valor e as demais contagens à parte, nunca somadas. */
+export function chatCostSummary(cost: {
+  computed_usd: string;
+  computed_messages: number;
+  local_zero_messages: number;
+  unknown_messages: number;
+  unavailable_messages: number;
+}): string {
+  const parts: string[] = [];
+  if (cost.computed_messages > 0) parts.push(`US$ ${cost.computed_usd.replace(".", ",")}`);
+  if (cost.local_zero_messages > 0) parts.push(`${cost.local_zero_messages} ${messages.chatCostLocalZero}`);
+  const notComputed = cost.unknown_messages + cost.unavailable_messages;
+  if (notComputed > 0) parts.push(`${notComputed} ${notComputed === 1 ? "resposta não calculada" : "respostas não calculadas"}`);
+  return parts.length === 0 ? messages.chatCostNone : parts.join(" · ");
 }
 
 /** Indicação de progresso do `tool_round` (FR-011): só o número da rodada, nunca argumentos nem resultados. */
