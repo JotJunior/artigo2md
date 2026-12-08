@@ -442,7 +442,7 @@ Ref: spec FR-049, US8.3, "Protocolo do teste de usabilidade"; checklists SC-007/
 Ref: quickstart.md cenários 1 a 11; plan "Rastreabilidade FR/SC"
 
 - [x] 8.6.1 Executar os cenários automatizáveis do `quickstart.md` e registrar o resultado de cada um (os que dependem de provedor real ou de WKWebView ficam para a FASE 9)
-- [ ] 8.6.2 Conferir a rastreabilidade FR/SC do plan contra os testes existentes e listar requisitos sem teste
+- [x] 8.6.2 Conferir a rastreabilidade FR/SC do plan contra os testes existentes e listar requisitos sem teste
 - [ ] 8.6.3 Rodar o Gate D completo na árvore final e registrar as três saídas
 - [ ] 8.6.4 Rodar `/converge` contra `docs/specs/desktop-chat` e registrar as divergências em fase própria, se houver
 
