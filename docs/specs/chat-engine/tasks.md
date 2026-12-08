@@ -319,19 +319,19 @@ Ref: spec.md FR-027, FR-028, FR-036; plan.md CE-SEC-05, CE-SEC-06 e CE-SEC-08; c
 
 Ref: spec.md FR-035, FR-036, SC-009, US7 cenário 1; tests/test_api_contract_coverage.py (`ASSISTANT_HEADING`, `ASSISTANT_ROUTE`); contracts/chat-http.md. Pendências humanas: checklists/security.md CHK005 {humano} (credencial própria da `chat-gateway`, restrita a conversas `read_only`, sem o token do app); checklists/ux.md CHK010 {humano} (`tool_round` como indicação de progresso) e CHK015 {humano} (critério de aceite da `desktop-chat` para mostrar o trecho citado ao lado) — esta tarefa registra o que o contrato já diz, sem fixar requisito novo; as respostas vêm pela tarefa 9.2
 
-- [ ] 7.1.1 Estender tests/test_api_contract_coverage.py para ler contracts/chat-http.md e conferir que toda rota registrada está documentada e vice-versa (títulos `##` no formato `` `MÉTODO /v1/...` ``)
-- [ ] 7.1.2 Teste que confere os campos serializados contra as tabelas de "Representações" (`Conversation`, `Message`, `Annotations`, `ActionProposal`) e a lista de avisos
-- [ ] 7.1.3 Marcar `> **Implementada**` em cada seção depois de verde (convenção de docs/specs/document-index/contracts/http-index.md); manter `[PROPOSTA]` nos valores numéricos até a medição de 8.2
-- [ ] 7.1.4 Conferir no contrato que as obrigações de consumidor (exibição sem HTML nem recurso remoto, `verified` não é fato confirmado, credencial da `chat-gateway`) estão escritas como a spec e o plan as registram, e anotar nelas as pendências CHK005, CHK010 e CHK015 sem decidir por ninguém
-- [ ] 7.1.5 `uv run pytest` completo verde sem rede (SC-009, guarda de `tests/network_guard.py`)
+- [x] 7.1.1 Estender tests/test_api_contract_coverage.py para ler contracts/chat-http.md e conferir que toda rota registrada está documentada e vice-versa (títulos `##` no formato `` `MÉTODO /v1/...` ``)
+- [x] 7.1.2 Teste que confere os campos serializados contra as tabelas de "Representações" (`Conversation`, `Message`, `Annotations`, `ActionProposal`) e a lista de avisos
+- [x] 7.1.3 Marcar `> **Implementada**` em cada seção depois de verde (convenção de docs/specs/document-index/contracts/http-index.md); manter `[PROPOSTA]` nos valores numéricos até a medição de 8.2
+- [x] 7.1.4 Conferir no contrato que as obrigações de consumidor (exibição sem HTML nem recurso remoto, `verified` não é fato confirmado, credencial da `chat-gateway`) estão escritas como a spec e o plan as registram, e anotar nelas as pendências CHK005, CHK010 e CHK015 sem decidir por ninguém
+- [x] 7.1.5 `uv run pytest` completo verde sem rede (SC-009, guarda de `tests/network_guard.py`)
 
 ### 7.2 Isolamento de import e modo só leitura `[A]`
 
 Ref: spec.md FR-026, US7 cenário 2, SC-010; plan.md, Structure Decision; tests/test_llm_isolation.py, tests/test_api_isolation.py e tests/test_embedding_isolation.py (padrões); quickstart.md cenário 10
 
-- [ ] 7.2.1 Teste de isolamento: `api/chat/` não importa torch, sentence-transformers, transformers, docling nem pymupdf4llm; `artigo2md.llm` só por importação tardia; `convert`, `serve`, `doctor` e `worker` não importam `api.chat`
-- [ ] 7.2.2 Teste de SC-010: em conversa `read_only`, o pedido ao provedor simulado não lista `propose_action` e zero propostas existem ao fim dos testes
-- [ ] 7.2.3 Teste de que o núcleo funciona de ponta a ponta em `read_only` com o provedor simulado (busca, estatísticas, vizinho, citações), sem o ciclo de ações, como a `chat-gateway` exigirá
+- [x] 7.2.1 Teste de isolamento: `api/chat/` não importa torch, sentence-transformers, transformers, docling nem pymupdf4llm; `artigo2md.llm` só por importação tardia; `convert`, `serve`, `doctor` e `worker` não importam `api.chat`
+- [x] 7.2.2 Teste de SC-010: em conversa `read_only`, o pedido ao provedor simulado não lista `propose_action` e zero propostas existem ao fim dos testes
+- [x] 7.2.3 Teste de que o núcleo funciona de ponta a ponta em `read_only` com o provedor simulado (busca, estatísticas, vizinho, citações), sem o ciclo de ações, como a `chat-gateway` exigirá
 
 ---
 

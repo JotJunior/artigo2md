@@ -1,6 +1,6 @@
 # Contrato HTTP: rotas `/v1/conversations` da API local (chat-engine)
 
-**[Implementada nas tarefas 6.2 a 6.5; seções marcadas]** Rotas novas desta feature na API da stack (`src/artigo2md/api/routes/
+**[Implementada nas tarefas 6.2 a 6.5; seções marcadas e conferidas por `tests/test_api_chat_contract.py`]** Rotas novas desta feature na API da stack (`src/artigo2md/api/routes/
 conversations.py`, novo). Nomes de rotas, campos, eventos e códigos novos são decisão desta feature (spec, "Regra de
 veracidade"); viram contrato validado quando cada seção ganhar a marca `> **Implementada**` (mesma convenção de
 `docs/specs/document-index/contracts/http-index.md`).
@@ -316,6 +316,30 @@ failed` e `error_summary` em português; a proposta fica `confirmed` (o job exis
 
 Recusa a proposta (FR-025). Sem corpo. `pending` → `declined`; `declined` → `200` igual (idempotente); `confirmed`/
 `failed` → 409 `invalid_transition`. `200`: `ActionProposal`. Erros: 404, 409, 503.
+
+## Obrigações do consumidor
+
+Resumo do que as rotas acima exigem de quem as consome (`desktop-chat`, `chat-gateway`); cada linha cita onde a regra
+nasce e onde está detalhada neste contrato. Nenhuma obrigação nova nasce aqui: a tabela só reúne o que a spec e o plan
+já registram.
+
+| Obrigação do consumidor | Origem | Detalhe neste contrato |
+|-------------------------|--------|------------------------|
+| Exibir `Message.content`, `text_delta`, `passage.text` e `reason` sem executar HTML nem script e sem carregar recurso remoto citado neles (imagem, link pré-carregado, iframe) | plan.md, CE-SEC-07 (LLM01/LLM05, Princípio I) | `Message`, `Annotations` e `ActionProposal` |
+| Não apresentar `status = verified` como "fato confirmado" e mostrar o trecho citado ao lado, para o usuário conferir; não apresentar os numerais de `numbers[]` como conferidos | plan.md, CE-SEC-09 (ASI09/LLM09); spec.md, FR-016 e FR-018 | `Annotations` |
+| A `chat-gateway` MUST NOT usar o token do app do desktop: credencial própria, restrita a conversas `read_only` (com o token do app ela teria o poder de confirmar propostas de conversas `full`) | plan.md, CE-SEC-10 (ASI03); spec.md, FR-026 | `POST /v1/conversations` (`mode` imutável) e `POST .../proposals/{proposal_id}/confirm` |
+| Ignorar campos desconhecidos nas respostas | convenção herdada de `http-api.md` | texto de abertura |
+
+**Pendências humanas anotadas, sem decisão** (dono do produto; respostas pela tarefa 9.2 de `tasks.md`; nenhuma altera o
+que o contrato já diz):
+
+- **CHK005 (`checklists/security.md`)**: a obrigação da credencial própria da `chat-gateway` está atribuída só no plan
+  (CE-SEC-10) como obrigação futura; falta o dono do produto confirmar a quem ela é atribuída.
+- **CHK010 (`checklists/ux.md`)**: o evento `tool_round` existe, mas nenhum requisito diz que o consumidor deve
+  mostrá-lo como indicação de progresso enquanto a resposta está em ferramentas.
+- **CHK015 (`checklists/ux.md`)**: "mostrar o trecho citado ao lado" e "não apresentar `verified` como fato confirmado"
+  são obrigações do cliente aqui, mas nenhum critério de aceite da `desktop-chat` as referencia ainda (a spec dela não
+  existe).
 
 ## Fora deste contrato
 
