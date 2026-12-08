@@ -69,7 +69,7 @@ research, Decision 4); numerais em `passages[].text` nunca verificam.
 | `ref` | integer | ≥ 1; MUST existir na conversa |
 | `direction` | string | `previous` \| `next` |
 
-Resultado: `{"found": true, "passage": {...mesmos campos de passages[]...}}` ou `{"found": false, "reason":
+Resultado: `{"found": true, "content_notice": "<mesmo aviso de search_passages>", "passage": {...mesmos campos de passages[]...}}` ou `{"found": false, "reason":
 "start_of_document" | "end_of_document" | "version_replaced"}` (run removida). `ref` inexistente na conversa (ou de outra conversa) → resultado de erro `invalid_arguments` (mensagem cita só o campo `ref`; a ferramenta não executou nenhuma leitura de vizinho).
 
 ### `propose_action`

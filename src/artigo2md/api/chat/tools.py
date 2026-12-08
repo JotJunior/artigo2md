@@ -469,7 +469,7 @@ async def run_get_neighbor_passage(
                 "document_id": origin.document_id, "document_name": origin.document_name,
                 "page_kind": neighbor.page_kind, "page_start": neighbor.page_start, "page_end": neighbor.page_end,
                 "text": neighbor.text, "outdated": origin.outdated, "document_absent": origin.document_absent})
-            if len(serialize_result({"found": True, "passage": estimate})) > max_result_chars:
+            if len(serialize_result({"found": True, "content_notice": CONTENT_NOTICE, "passage": estimate})) > max_result_chars:
                 return ToolRun(error_result("result_too_large", MESSAGE_RESULT_TOO_LARGE), "failed", truncated=True)
         try:
             [saved] = await store.record_passages(
@@ -479,7 +479,7 @@ async def run_get_neighbor_passage(
     except store_errors.StoreError as exc:
         logger.warning("A leitura do trecho vizinho falhou (%s).", type(exc).__name__)
         return _failed("database_unavailable", search=False)
-    return ToolRun({"found": True, "passage": passage_json(saved)})
+    return ToolRun({"found": True, "content_notice": CONTENT_NOTICE, "passage": passage_json(saved)})
 
 
 # --- Execução de `propose_action` (tarefa 5.2) -----------------------------------------------------------------------
