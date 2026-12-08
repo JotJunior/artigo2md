@@ -187,11 +187,11 @@ Ref: research Decision 5; data-model Parte 2 (`ConversationView`, `LiveMessage`,
 
 Ref: spec FR-001, FR-002, FR-003; plan Source Code; preferência de UI estilo JetBrains
 
-- [ ] 3.4.1 Adicionar o item "Assistente" em `Sidebar.svelte` (grupo WORK) com rótulo para leitor de tela e alcance por teclado
-- [ ] 3.4.2 Acrescentar a view `assistant` em `App.svelte` com `AssistantView` sempre montada e `hidden` fora da aba
-- [ ] 3.4.3 Acrescentar o indicador de geração em `StatusBar.svelte` (forma, texto e `aria-label`), lendo `chat.anyGenerating`
-- [ ] 3.4.4 Escrever `chat-shell.test.ts` (aba preserva seleção, rascunho e rolagem; indicador liga e desliga)
-- [ ] 3.4.5 Gate D
+- [x] 3.4.1 Adicionar o item "Assistente" em `Sidebar.svelte` (grupo WORK) com rótulo para leitor de tela e alcance por teclado — `Sidebar.svelte`: item "Assistente" (ícone `chat`) depois de Arquivos no grupo WORK, botão nativo com `title` e texto para leitor de tela; os testes de índice de `components.test.ts` e `infra-components.test.ts` foram ajustados à nova posição
+- [x] 3.4.2 Acrescentar a view `assistant` em `App.svelte` com `AssistantView` sempre montada e `hidden` fora da aba — `AssistantView.svelte` (casca: região da lista e região da conversa) montada sempre em `App.svelte`, `hidden` fora da aba; estado no store `chat`
+- [x] 3.4.3 Acrescentar o indicador de geração em `StatusBar.svelte` (forma, texto e `aria-label`), lendo `chat.anyGenerating` — `StatusBar.svelte`: `.status-chat` (`role="status"`, não focável) com ícone `pulse`, texto "Assistente gerando" e `aria-label`, lendo `chat.anyGenerating`
+- [x] 3.4.4 Escrever `chat-shell.test.ts` (aba preserva seleção, rascunho e rolagem; indicador liga e desliga) — `tests/chat-shell.test.ts` (10 casos)
+- [x] 3.4.5 Gate D — `cargo test --locked` 695 ok, `npm test` 679 ok, `uv run pytest` 4060 ok
 
 ### 3.5 Lista, criação e exclusão de conversas `[A]`
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { chat } from "../lib/chat.svelte";
   import { TONE_ICONS, poolTone, serviceTone } from "../lib/infra-tones";
   import { messages, poolAriaLabel, serviceAriaLabel, serviceShortNames } from "../lib/messages";
   import type { InfraSnapshot } from "../lib/types";
@@ -17,6 +18,18 @@
 
 <footer class="status-bar" aria-label={messages.statusBarLabel}>
   <span class="status-context">{context}</span>
+  <!-- Geração em qualquer conversa (FR-003): forma (pulso) + texto, nunca só cor; não é botão, para não tirar o foco. -->
+  <span
+    class="status-chat"
+    role="status"
+    data-generating={chat.anyGenerating ? "true" : "false"}
+    aria-label={chat.anyGenerating ? messages.chatStatusGeneratingAria : undefined}
+  >
+    {#if chat.anyGenerating}
+      <Icon name="pulse" small />
+      <span class="status-chat-text">{messages.chatStatusGenerating}</span>
+    {/if}
+  </span>
   {#if snapshot}
     <div class="status-services">
       {#each snapshot.services as service (service.service)}

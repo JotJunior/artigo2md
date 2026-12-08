@@ -193,9 +193,9 @@ describe("Sidebar: entrada Infraestrutura e indicador (10.1, FR-025, FR-042)", (
     const p = props();
     render(Sidebar, p);
     const items = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
-    expect(items).toHaveLength(4);
-    expect(items[2]!.textContent).toContain("Infraestrutura");
-    items[2]!.click();
+    expect(items).toHaveLength(5);
+    expect(items[3]!.textContent).toContain("Infraestrutura");
+    items[3]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("infra");
   });
 
@@ -210,7 +210,7 @@ describe("Sidebar: entrada Infraestrutura e indicador (10.1, FR-025, FR-042)", (
       target.innerHTML = "";
       const instance = mount(Sidebar, { target, props: props({ summary }) });
       flushSync();
-      const item = target.querySelectorAll<HTMLButtonElement>(".nav-item")[2]!;
+      const item = target.querySelectorAll<HTMLButtonElement>(".nav-item")[3]!;
       expect(item.getAttribute("aria-label")).toBe(`Infraestrutura: ${word}`);
       expect(item.title).toBe(`Infraestrutura: ${word}`);
       expect(item.querySelector(".infra-badge-text")!.textContent).toBe(word);
@@ -224,7 +224,7 @@ describe("Sidebar: entrada Infraestrutura e indicador (10.1, FR-025, FR-042)", (
   it("a entrada marca aria-current quando é a tela atual", () => {
     render(Sidebar, props({ view: "infra" }));
     const items = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
-    expect(items[2]!.getAttribute("aria-current")).toBe("page");
+    expect(items[3]!.getAttribute("aria-current")).toBe("page");
     expect(items[0]!.hasAttribute("aria-current")).toBe(false);
   });
 
@@ -1096,10 +1096,10 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     api.getStackSettings.mockResolvedValue({ settings: stackSettings(), ports: null });
     render(App, {});
     await tick();
-    nav(2).click();
+    nav(3).click();
     await tick();
     expect(target.querySelector(".infra-view")).not.toBeNull();
-    nav(3).click();
+    nav(4).click();
     await tick();
     expect(target.querySelector(".infra-view")).toBeNull();
     expect(target.querySelector(".settings-view")).not.toBeNull();
@@ -1116,14 +1116,14 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     await tick();
     expect(target.querySelector(".files-view")).not.toBeNull();
     expect(target.querySelector(".banner")).toBeNull();
-    nav(3).click();
+    nav(4).click();
     await tick();
     expect(target.querySelector(".settings-view")).not.toBeNull();
     expect(target.querySelector('input[name="appearance"]')).not.toBeNull();
-    nav(2).click();
+    nav(3).click();
     await tick();
     expect(target.textContent).toContain("Não foi possível ler o estado da infraestrutura agora");
-    expect(nav(2).getAttribute("aria-label")).toBe("Infraestrutura: parcial");
+    expect(nav(3).getAttribute("aria-label")).toBe("Infraestrutura: parcial");
   });
 
   it("o indicador da barra vem do retrato e aparece em qualquer tela", async () => {
@@ -1132,12 +1132,12 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     api.getStackSettings.mockRejectedValue({ code: "io" });
     render(App, {});
     await tick();
-    expect(nav(2).getAttribute("aria-label")).toBe("Infraestrutura: saudável");
+    expect(nav(3).getAttribute("aria-label")).toBe("Infraestrutura: saudável");
     // A barra de status repete o estado dos serviços em qualquer tela.
     expect(target.querySelectorAll(".status-bar .status-item")).toHaveLength(4);
     nav(0).click();
     await tick();
-    expect(nav(2).getAttribute("aria-label")).toBe("Infraestrutura: saudável");
+    expect(nav(3).getAttribute("aria-label")).toBe("Infraestrutura: saudável");
     expect(target.querySelector('.status-bar [data-service="postgres"]')!.getAttribute("aria-label")).toBe(
       "Banco de dados (Postgres): parado",
     );
@@ -1162,7 +1162,7 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     api.getMacosVersion.mockResolvedValue("15.0");
     render(App, {});
     await tick();
-    nav(2).click();
+    nav(3).click();
     await tick();
     button("Abrir o guia de instalação").click();
     await tick(10);
