@@ -225,10 +225,10 @@ Ref: plan "Ordem de entrega" 3; spec FR-023 a FR-029; research Decision 7, Decis
 
 Ref: research Decision 12 F7; spec FR-023; chat-http.md `annotations`
 
-- [ ] 4.1.1 Criar `desktop/src/lib/citations.ts` que aplica `start`/`end` em code points sem alterar o texto recebido
-- [ ] 4.1.2 Validar `0 <= start < end <= len` e ausência de sobreposição; inválido vira "referência não posicionada" no cartão, sem marca inline
-- [ ] 4.1.3 Escrever `chat-citations.test.ts` com pares substitutos, emoji, offsets inválidos e citações adjacentes
-- [ ] 4.1.4 Gate D
+- [x] 4.1.1 Criar `desktop/src/lib/citations.ts` que aplica `start`/`end` em code points sem alterar o texto recebido
+- [x] 4.1.2 Validar `0 <= start < end <= len` e ausência de sobreposição; inválido vira "referência não posicionada" no cartão, sem marca inline
+- [x] 4.1.3 Escrever `chat-citations.test.ts` com pares substitutos, emoji, offsets inválidos e citações adjacentes
+- [x] 4.1.4 Gate D
 
 ### 4.2 Cartões de citação e numerais `[A]`
 
