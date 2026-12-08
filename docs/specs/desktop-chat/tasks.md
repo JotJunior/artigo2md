@@ -1,0 +1,560 @@
+# Tarefas artigo2md - desktop-chat (aba "Assistente" no app desktop)
+
+Escopo: backlog da feature `desktop-chat` (`docs/specs/desktop-chat/spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/tauri-commands.md`, `checklists/*.md`): núcleo Rust do chat, aba "Assistente" (conversas, streaming, citações, provedor, custo, chave, aviso, propostas), painel de PDF local com `pdfjs-dist`, README, modelo do teste de usabilidade e as verificações humanas que bloqueiam o fechamento da feature. Contratos de API só de `docs/specs/chat-engine/contracts/` (`chat-http.md`, `chat-tools.md`), `docs/specs/llm-providers/contracts/assistant-http.md`, `docs/specs/project-api/contracts/http-api.md` e do código em `src/artigo2md/api/`; nenhuma rota, campo ou valor é inventado. Sintaxe em inglês; mensagens ao usuário em português; só licenças permissivas; nada de documento sai da máquina; disposição estilo JetBrains.
+
+**Gate D (commit que toca `desktop/`; Constitution, Princípio IV)**: `uv run pytest` na raiz; `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`); `npm test` em `desktop/`. Toda tarefa que altera `desktop/` termina numa subtarefa "Gate D" e só é marcada `[x]` com os três verdes. Testes que exigem Docker só com `ARTIGO2MD_STACK=1` e projeto Compose isolado (`artigo2md-it-<hex>`); nunca `stack/up.sh`/`down.sh` do repositório.
+
+**Tarefas de verificação humana (FASE 9, marcadas "HUMANO")**: o agente não as executa, não as simula e não as marca `[x]`; elas bloqueiam o **fechamento da feature** (FR-048, FR-049), não a pipeline (execute-task, converge e review-task seguem nas demais fases).
+
+**Legenda de status:**
+- `[ ]` Pendente
+- `[~]` Em andamento
+- `[x]` Concluido
+- `[!]` Bloqueado
+
+**Legenda de criticidade:**
+- `[C]` Critico - Impacto financeiro direto ou bloqueante
+- `[A]` Alto - Funcionalidade essencial
+- `[M]` Medio - Necessario mas sem urgencia imediata
+
+---
+
+## FASE 1 - Requisitos e decisoes (gaps e ambiguidades dos checklists)
+
+Cada resolução é registrada como "Decision 13+" em `docs/specs/desktop-chat/research.md` (com fonte) e o item do checklist correspondente é marcado `[x]` com a citação da decisão. Tarefas só de documentação: sem Gate D, mas o commit roda `uv run pytest` se tocar fora de `docs/`.
+
+### 1.1 Definir gaps de UX (rolagem, paginação, vazios, troca de provedor, layout) `[A]`
+
+Ref: checklists/ux.md CHK003, CHK004, CHK005, CHK022, CHK024; spec FR-004, FR-010, FR-033; chat-http.md (paginação `limit`/`offset`)
+
+- [ ] 1.1.1 Definir a rolagem durante o streaming (acompanha o fim enquanto a pessoa está no fim; para de acompanhar ao rolar para cima; botão "ir para o fim") e registrar em research (CHK003)
+- [ ] 1.1.2 Definir a interface de mensagens antigas (botão "Carregar anteriores" com indicador, página padrão do app dentro de 1..500) e registrar (CHK004)
+- [ ] 1.1.3 Definir os estados vazios: nenhuma conversa, nenhum projeto ativo para escolher escopo, projeto sem documentos indexados (`empty_index`), com texto em português e atalho (CHK005)
+- [ ] 1.1.4 Definir o que a barra do assistente mostra quando o provedor global muda enquanto outra conversa gera (a geração em curso mantém o `provider` do `message_started`; a nova escolha vale para a próxima pergunta) (CHK022)
+- [ ] 1.1.5 Definir tamanho mínimo de janela, largura da lista e do painel de PDF ao lado (valores como metas de projeto, não dado externo) (CHK024)
+- [ ] 1.1.6 Marcar os cinco itens `[x]` em `checklists/ux.md` citando a decisão e conferir que nenhum valor foi tratado como dado de sistema externo
+
+### 1.2 Registrar decisões de UX (Ambiguity) `[A]`
+
+Ref: checklists/ux.md CHK011, CHK012, CHK015, CHK021; spec Edge Cases, US2.3, "Lacunas conhecidas" 1; plan "Riscos"
+
+- [ ] 1.2.1 Decidir a troca de conversa com o PDF aberto (o painel fecha ao trocar para conversa cujo documento não pertence a ela; permanece só se o documento é citado na conversa visível) e registrar (CHK011)
+- [ ] 1.2.2 Decidir a forma da indicação de geração em segundo plano na lista (ícone com forma própria mais texto "gerando" e `aria-label`, nunca só cor) (CHK012)
+- [ ] 1.2.3 Decidir o critério `verified` x `unverified` sem depender de cor (texto, forma de ícone e borda distintos; termo "referência", nunca "verificada") (CHK015)
+- [ ] 1.2.4 Decidir a regra de detecção de "sem título" ao reabrir (título igual à constante `DEFAULT_CHAT_TITLE` da API, lida de `src/artigo2md/store/models.py` e protegida por teste) e registrar o risco de acoplamento (CHK021)
+- [ ] 1.2.5 Marcar CHK011, CHK012, CHK015 e CHK021 `[x]` em `checklists/ux.md` com a citação das decisões
+
+### 1.3 Definir gaps e decisões de API/transporte `[A]`
+
+Ref: checklists/api.md CHK004, CHK009, CHK010, CHK013, CHK014, CHK015, CHK024; chat-http.md; `src/artigo2md/api/routes/conversations.py`; contracts/tauri-commands.md
+
+- [ ] 1.3.1 Conferir no código real (`src/artigo2md/api/routes/conversations.py` e modelos) o limite de `title` (1 a 200) e registrar a fonte; se não houver constante, registrar que o valor segue o contrato `[PROPOSTA]` e que o servidor é a autoridade (CHK004)
+- [ ] 1.3.2 Definir o tratamento de 422 `validation_failed` com validação local aprovada (mostrar a `message` da API em português, manter o rascunho, sem repetir o envio) (CHK009)
+- [ ] 1.3.3 Definir o tratamento de 404 `not_found` (conversa apagada fora do app ou projeto removido): remover da lista, mensagem em português, sem erro fatal (CHK010)
+- [ ] 1.3.4 Decidir o que fazer quando o fluxo acaba sem `message_final` (`transport_lost`): reler `GET .../messages` da conversa e mostrar a mensagem como a API a gravou (`interrupted`), mantendo o texto parcial visível até a releitura (CHK013)
+- [ ] 1.3.5 Definir o tamanho de página padrão da lista de conversas e de mensagens do app (CHK024)
+- [ ] 1.3.6 Resolver o conflito entre "o app permite várias conversas gerando" e o teto local do plan: registrar o teto local como requisito do app (não é teto de custo; FR-022 intacto) e a mensagem em português ao atingi-lo (CHK015)
+- [ ] 1.3.7 Marcar os itens `[x]` em `checklists/api.md` com a citação das decisões (os de limites numéricos ficam para a 1.6)
+
+### 1.4 Definir requisitos de segurança ainda abertos `[C]`
+
+Ref: checklists/security.md CHK006, CHK010, CHK017, CHK018, CHK022; spec FR-041, FR-043; research Decision 12 (F1, F3, F4, H3)
+
+- [ ] 1.4.1 Definir o requisito testável de que o Ollama só é acessado em `host.docker.internal`/loopback e nada dele sai (fonte: `src/artigo2md/llm/`; teste com guarda de rede da API, sem provedor real) (CHK006)
+- [ ] 1.4.2 Declarar que `document_name`, `project_name`, `title`, `error.message` e `failure.message` também passam pelo helper único de texto, ampliando a lista de quatro campos de FR-041 (CHK010)
+- [ ] 1.4.3 Definir o critério verificável de limpeza do campo da chave (`type=password`, `autocomplete=off`, valor zerado do estado após `assistant_key_save`) (CHK017)
+- [ ] 1.4.4 Definir o requisito de que o caminho local do PDF nunca aparece em erro, log, retorno de probe ou mensagem da interface, com teste (CHK018)
+- [ ] 1.4.5 Definir o comportamento para PDF malicioso (MediaBox gigante, JavaScript embutido, XFA, recurso remoto): limite de área de canvas, sem script, sem rede, falha segura com mensagem em português (CHK022)
+- [ ] 1.4.6 Marcar os itens `[x]` em `checklists/security.md` com a citação das decisões
+
+### 1.5 Definir requisitos de acessibilidade abertos `[A]`
+
+Ref: checklists/a11y.md CHK003, CHK004, CHK005, CHK008, CHK009, CHK011, CHK012, CHK013, CHK014; spec FR-046
+
+- [ ] 1.5.1 Definir os atalhos do visualizador (próxima/anterior, zoom mais/menos/ajustar, fechar com Esc) sem conflito com atalhos do sistema (CHK003)
+- [ ] 1.5.2 Definir o gerenciamento de foco: ao abrir o painel de PDF, ao fechar (retorna ao cartão de origem) e ao abrir o diálogo de apagar (armadilha de foco, Esc) (CHK004)
+- [ ] 1.5.3 Definir para onde vai o foco do campo de pergunta após erro, "Parar" e `message_final`, com o rascunho preservado (CHK005)
+- [ ] 1.5.4 Definir a navegação por teclado e leitor de tela da marca de citação até o cartão e de volta (CHK008)
+- [ ] 1.5.5 Definir os anúncios `aria-live="polite"` para erros, avisos do servidor e mudança de estado de proposta (CHK009)
+- [ ] 1.5.6 Definir o nível alvo de contraste, a dependência de cor (CHK012, decisão da 1.2.3), o zoom do visualizador/texto do sistema e o respeito a "reduzir movimento" (CHK011, CHK013, CHK014)
+- [ ] 1.5.7 Marcar os itens `[x]` em `checklists/a11y.md` com a citação das decisões; CHK017 e CHK018 seguem na FASE 9 (humano)
+
+### 1.6 Fixar limites numéricos e teto local de gerações `[C]`
+
+Ref: checklists/security.md CHK020; checklists/api.md CHK014, CHK015, CHK023; research Decision 4, Decision 12 (F4, F5, F6)
+
+- [ ] 1.6.1 Fixar `MAX_PDF_BYTES` (ponto de partida 50 MB, a confirmar com PDF real no spike 5.2) e registrar a justificativa e o critério de teste (CHK023)
+- [ ] 1.6.2 Fixar os limites do SSE: tamanho máximo de quadro, tamanho máximo de buffer, `read_timeout` (3 x 15 s, `chat-http.md` keep-alive de 15 s), prazo absoluto por geração e agrupamento de `text_delta` (CHK014)
+- [ ] 1.6.3 Fixar o teto local de gerações simultâneas (ponto de partida 4) e a mensagem em português, sem teto de custo (CHK015, CHK020)
+- [ ] 1.6.4 Fixar a área máxima de canvas e o limite de zoom efetivo do visualizador (a confirmar no spike 5.2)
+- [ ] 1.6.5 Registrar cada valor como constante nomeada prevista (`limits.rs`, módulo `chat`) com o teste que a verifica, e marcar CHK014, CHK015, CHK020 e CHK023 conforme o que ficou fechado
+
+---
+
+## FASE 2 - Fundação do núcleo Rust (módulo `chat`)
+
+Ref: plan "Ordem de entrega" 1; contracts/tauri-commands.md; research Decision 2, 3, 12
+
+### 2.1 Erros novos, tipos do chat e lista fechada de comandos `[A]`
+
+Ref: contracts/tauri-commands.md "Regras do núcleo"; chat-http.md "Representações" e erros; `desktop/src-tauri/src/error.rs`
+
+- [ ] 2.1.1 Criar `desktop/src-tauri/src/chat/{mod,types}.rs` com `Conversation`, `Message`, `ActionProposal`, `Annotations`, `Availability`, `Notice` em `snake_case`, sem `deny_unknown_fields`, derivados só de `chat-http.md` e `assistant-http.md`
+- [ ] 2.1.2 Acrescentar os `ErrorCode` novos (por exemplo `conversation_busy`, `project_archived`, `assistant_unavailable`, `invalid_transition`, `not_found`, `validation_failed`) e a lista `ALL` em `error.rs`, com mensagens em português
+- [ ] 2.1.3 Registrar os comandos `chat::commands::*` em `lib.rs` e atualizar o teste da guarda de nomes (palavras barradas) para o prefixo novo
+- [ ] 2.1.4 Escrever testes de desserialização com exemplos do contrato, incluindo campo desconhecido ignorado
+- [ ] 2.1.5 Gate D
+
+### 2.2 Cliente HTTP do chat e rota de documento `[A]`
+
+Ref: contracts/tauri-commands.md tabela de comandos; `desktop/src-tauri/src/api_client/`; http-api.md `GET /v1/documents/{document_id}`
+
+- [ ] 2.2.1 Criar `api_client/chat.rs` com `GET`/`POST`/`DELETE` de `/v1/conversations*`, cancel, confirm/decline, só com o token do app no núcleo
+- [ ] 2.2.2 Acrescentar `GET /v1/documents/{document_id}` (campo `path` só no núcleo) e `PUT /v1/assistant/settings` em `api_client/assistant.rs`
+- [ ] 2.2.3 Mapear códigos de erro do contrato (400, 404, 409, 422, 503) e falhas de transporte para `AppError` pt-BR (decisões 1.3.2 e 1.3.3)
+- [ ] 2.2.4 Testar cada rota contra o servidor HTTP falso (`test_http.rs`), incluindo 409 `conversation_busy` e 409 `project_archived`
+- [ ] 2.2.5 Gate D
+
+### 2.3 Leitor SSE genérico com limites `[C]`
+
+Ref: research Decision 2 e Decision 12 F5; checklists/api.md CHK013, CHK014; `desktop/src-tauri/src/live_stream.rs`, `test_sse.rs`
+
+- [ ] 2.3.1 Extrair de `live_stream.rs` a divisão genérica de quadros SSE sem mudar o comportamento do fluxo de processamento existente
+- [ ] 2.3.2 Adicionar o teto de quadro e de buffer, o `read_timeout` e o prazo absoluto fixados em 1.6; estouro termina em `transport_lost`
+- [ ] 2.3.3 Implementar a variante `POST` do cliente de streaming sem timeout total, ignorando comentários `: keep-alive` e eventos desconhecidos
+- [ ] 2.3.4 Escrever testes de regressão do `live_stream` (mesmos casos de antes) e novos: quadro sem fim, buffer estourado, silêncio, evento desconhecido
+- [ ] 2.3.5 Gate D
+
+### 2.4 Estado de gerações e comandos de conversa e envio `[A]`
+
+Ref: contracts/tauri-commands.md "Comportamento de `chat_send`"; spec FR-002, FR-010, FR-012, FR-013; chat-http.md SSE
+
+- [ ] 2.4.1 Implementar `chat/state.rs` (`ChatState` com `JoinHandle` por `conversation_id` e teto local fixado em 1.6; segunda `chat_send` na mesma conversa recusada)
+- [ ] 2.4.2 Implementar `conversation_list`, `conversation_create` (sempre `mode = "full"`, `title` omitido em branco), `conversation_get`, `conversation_messages`, `conversation_drop`
+- [ ] 2.4.3 Implementar `chat_send` (validação FR-009 no núcleo, `Channel<ChatEvent>`, agrupamento de `text_delta`, continua lendo se o `channel.send` falhar, `transport_lost` sem `message_final`) e `chat_stop`
+- [ ] 2.4.4 Garantir que o fechamento do app encerra as conexões sem enviar `cancel`
+- [ ] 2.4.5 Escrever testes de unidade para o ciclo completo (eventos na ordem, parar, teto, 409), com SSE falso
+- [ ] 2.4.6 Gate D
+
+### 2.5 Constante do título padrão e comandos de provedor, aviso e disponibilidade `[A]`
+
+Ref: checklists/ux.md CHK021; research Decision 6, 9, 12 H4; assistant-http.md
+
+- [ ] 2.5.1 Expor no núcleo a constante `DEFAULT_CHAT_TITLE` e escrever o teste que a compara com o valor lido de `src/artigo2md/store/models.py` (falha se divergir)
+- [ ] 2.5.2 Implementar `assistant_availability_get`, `assistant_notice_get` e `assistant_notice_accept` (envia a `version` exibida)
+- [ ] 2.5.3 Implementar `assistant_provider_set` preservando `remote_model` e `local_model`, com `Mutex` em volta do ler-e-regravar, também usado por `assistant_local_model_set`
+- [ ] 2.5.4 Escrever testes de concorrência do `Mutex` e de preservação dos modelos
+- [ ] 2.5.5 Gate D
+
+---
+
+## FASE 3 - Aba e conversa (US1, US6)
+
+Ref: plan "Ordem de entrega" 2; spec FR-001 a FR-016, FR-041 a FR-046; research Decision 5, 7
+
+### 3.1 Tipos TypeScript, catálogo de mensagens e teste de contrato `[A]`
+
+Ref: contracts/tauri-commands.md "Tipos da ponte"; plan "Convenções de Borda"; `desktop/src/lib/{types,messages}.ts`
+
+- [ ] 3.1.1 Criar `desktop/src/lib/chat.ts` como único módulo que invoca os comandos de chat, com DTOs em `snake_case` e argumentos em `camelCase`
+- [ ] 3.1.2 Acrescentar `View "assistant"`, `ERROR_CODES` novos em `types.ts` e o ícone em `icons.ts`
+- [ ] 3.1.3 Acrescentar ao catálogo `messages.ts` os textos do chat em português (erros, estados, vazios, limites FR-009)
+- [ ] 3.1.4 Estender `contract.test.ts` e `messages.test.ts` com as fixtures do contrato (sem `ARTIGO2MD_STACK=1`) e a paridade com os `ErrorCode` do núcleo
+- [ ] 3.1.5 Gate D
+
+### 3.2 Helper único de exibição de texto e regra anti `{@html}` `[C]`
+
+Ref: research Decision 12 F1; spec FR-041, FR-042; checklists/security.md CHK010
+
+- [ ] 3.2.1 Criar o helper de texto simples (remove controles bidirecionais e invisíveis, limita tamanho, preserva quebras de linha) em `desktop/src/lib/`
+- [ ] 3.2.2 Aplicar o helper a todos os campos listados em 1.4.2 em componentes novos; links aparecem como texto, nunca como âncora
+- [ ] 3.2.3 Escrever o teste que falha se `{@html}` aparecer em qualquer componente do chat
+- [ ] 3.2.4 Escrever testes do helper com HTML, script, imagem remota, iframe, link, controles bidi e texto que imita rótulos ("Verificado", "Confirmado pelo sistema")
+- [ ] 3.2.5 Gate D
+
+### 3.3 Store do assistente `[A]`
+
+Ref: research Decision 5; data-model Parte 2 (`ConversationView`, `LiveMessage`, transições); spec FR-002, FR-003, FR-045
+
+- [ ] 3.3.1 Criar `desktop/src/lib/chat.svelte.ts` com conversa selecionada, rascunho, rolagem, `phase`, `live` e `lastError` por conversa e `anyGenerating`
+- [ ] 3.3.2 Implementar os callbacks do `Channel` escrevendo no store (não em componente), com acréscimo agrupado por quadro de animação
+- [ ] 3.3.3 Implementar a releitura de `messages` após `transport_lost` e ao voltar à conversa (decisão 1.3.4)
+- [ ] 3.3.4 Escrever `chat-stream.test.ts` (ordem dos deltas, `tool_round` some em `message_final`, geração continua com a aba oculta, rascunho preservado em erro)
+- [ ] 3.3.5 Escrever o teste do intervalo do SC-001 (delta no store até DOM) e do SC-002 (indicação em 100% das respostas com `tool_round`)
+- [ ] 3.3.6 Gate D
+
+### 3.4 Casca da aba: Sidebar, App, StatusBar, AssistantView `[A]`
+
+Ref: spec FR-001, FR-002, FR-003; plan Source Code; preferência de UI estilo JetBrains
+
+- [ ] 3.4.1 Adicionar o item "Assistente" em `Sidebar.svelte` (grupo WORK) com rótulo para leitor de tela e alcance por teclado
+- [ ] 3.4.2 Acrescentar a view `assistant` em `App.svelte` com `AssistantView` sempre montada e `hidden` fora da aba
+- [ ] 3.4.3 Acrescentar o indicador de geração em `StatusBar.svelte` (forma, texto e `aria-label`), lendo `chat.anyGenerating`
+- [ ] 3.4.4 Escrever `chat-shell.test.ts` (aba preserva seleção, rascunho e rolagem; indicador liga e desliga)
+- [ ] 3.4.5 Gate D
+
+### 3.5 Lista, criação e exclusão de conversas `[A]`
+
+Ref: spec US1.1, US6, FR-004 a FR-008; decisões 1.1 e 1.2; checklists/ux.md CHK005, CHK012, CHK021
+
+- [ ] 3.5.1 Implementar `ConversationList.svelte` (ordem `updated_at` decrescente, escopo, custo, indicador de geração com forma e texto, filtro por projeto, paginação)
+- [ ] 3.5.2 Implementar `ConversationCreate.svelte` (escopo entre projeto ativo e "todos os projetos", título opcional validado 1 a 200, sempre `mode = full`)
+- [ ] 3.5.3 Exibir "nome do escopo e data" quando o título é o padrão da API (regra 1.2.4) e os estados vazios definidos em 1.1.3
+- [ ] 3.5.4 Implementar o diálogo de apagar (confirmação explícita, texto de que jobs continuam, 409 `conversation_busy`, cancelar não apaga) e o modo somente leitura de projeto arquivado (409 `project_archived`)
+- [ ] 3.5.5 Escrever `chat-conversations.test.ts` cobrindo US6.1 a US6.6 e os casos 404 (decisão 1.3.3)
+- [ ] 3.5.6 Gate D
+
+### 3.6 Campo de pergunta, mensagens e parar `[A]`
+
+Ref: spec US1.2 a US1.7, FR-009 a FR-016, FR-045; decisões 1.1.1, 1.5.3
+
+- [ ] 3.6.1 Implementar `Composer.svelte` (validação FR-009 antes de chamar a API, rascunho preservado, desabilitado durante geração, foco conforme 1.5.3)
+- [ ] 3.6.2 Implementar `MessageView.svelte` (texto simples, estados distintos por `status`, `error.message`, `notices[]`, indicação "Consultando o acervo, rodada N", rolagem conforme 1.1.1)
+- [ ] 3.6.3 Implementar "Parar" (`chat_stop`) e a explicação de 409 `conversation_busy` e do teto local de gerações
+- [ ] 3.6.4 Implementar a região `aria-live="polite"` só no início, no fim e a cada rodada, nunca a cada `text_delta`
+- [ ] 3.6.5 Escrever testes de US1 e FR-013 a FR-016 com SSE falso, incluindo 422 (decisão 1.3.2) e `transport_lost`
+- [ ] 3.6.6 Gate D
+
+---
+
+## FASE 4 - Citações e números (US2 sem PDF)
+
+Ref: plan "Ordem de entrega" 3; spec FR-023 a FR-029; research Decision 7, Decision 12 F2, F7
+
+### 4.1 Corte por code points e validação de offsets `[A]`
+
+Ref: research Decision 12 F7; spec FR-023; chat-http.md `annotations`
+
+- [ ] 4.1.1 Criar `desktop/src/lib/citations.ts` que aplica `start`/`end` em code points sem alterar o texto recebido
+- [ ] 4.1.2 Validar `0 <= start < end <= len` e ausência de sobreposição; inválido vira "referência não posicionada" no cartão, sem marca inline
+- [ ] 4.1.3 Escrever `chat-citations.test.ts` com pares substitutos, emoji, offsets inválidos e citações adjacentes
+- [ ] 4.1.4 Gate D
+
+### 4.2 Cartões de citação e numerais `[A]`
+
+Ref: spec US2.1 a US2.3, US2.5 a US2.8, FR-024 a FR-029; decisões 1.2.3, 1.5.4; checklists/ux.md CHK015
+
+- [ ] 4.2.1 Implementar `CitationCard.svelte` (documento, projeto, página ou intervalo, `passage.text` ao lado, "página desconhecida" sem inventar página)
+- [ ] 4.2.2 Aplicar o rótulo "referência" a `verified` (sem "confirmado", "fato", selo verde ou ícone de confirmação) e o estilo distinto, por forma e texto, a `unverified` (sem "Abrir PDF")
+- [ ] 4.2.3 Sinalizar `outdated`, `document_absent` e `document_state` (`changed`, `absent`, `deleted`) em português
+- [ ] 4.2.4 Marcar numerais `unverified` e `passage_text_only` como "não conferido" e mostrar o aviso `numbers_unverified` do servidor
+- [ ] 4.2.5 Implementar a navegação teclado/leitor de tela marca-cartão (1.5.4)
+- [ ] 4.2.6 Escrever testes de SC-004 que inspecionam o texto exibido (nenhum "confirmado"/"fato"; 100% dos numerais "não conferido")
+- [ ] 4.2.7 Gate D
+
+---
+
+## FASE 5 - Licença, spike do PDF e visualizador (US7, US2)
+
+Ref: plan "Ordem de entrega" 4; research Decision 1, Decision 4, Decision 12 F3, F4; spec FR-033 a FR-036, SC-003, SC-011
+
+### 5.1 T-licença: fechar a licença e a segurança do `pdfjs-dist` `[C]`
+
+Ref: checklists/security.md CHK021; plan Constitution Check II "PASS CONDICIONAL"; research Decision 1 "Limite declarado da verificação"
+
+- [ ] 5.1.1 Instalar `pdfjs-dist` na versão exata 6.5.438 em `desktop/package.json` (sem `^`) e gerar o lockfile
+- [ ] 5.1.2 Ler `node_modules/pdfjs-dist/LICENSE` e o campo `license` do `package.json` instalado e registrar o resultado literal em research (divergência de Apache-2.0 bloqueia a tarefa)
+- [ ] 5.1.3 Rodar `npm ls --all` e conferir a licença de cada pacote novo do lockfile (opcionais Node-only fora do bundle)
+- [ ] 5.1.4 Rodar `npm audit` e registrar a saída; ler diretamente `https://github.com/mozilla/pdf.js/security/advisories` e confirmar ou descartar CVE-2024-4367 e CVE-2026-16633 (só valem como fato após a leitura direta)
+- [ ] 5.1.5 Conferir o `engines` do `pdfjs-dist` contra o Node usado pelo CI do repositório e registrar
+- [ ] 5.1.6 Conferir que o bundle de produção não inclui nenhum pacote copyleft e registrar a fonte oficial (SC-011)
+- [ ] 5.1.7 Gate D
+
+### 5.2 T-pdf: spike do `pdfjs-dist` no WKWebView sob a CSP `[C]`
+
+Ref: research Decision 1 "NAO VERIFICADO" (1) a (5); checklists/security.md CHK022; depende de 5.1
+
+- [ ] 5.2.1 Verificar se o build moderno ou o `legacy/` roda no WKWebView do macOS mínimo suportado (`build.target = "safari14"`) e registrar a decisão
+- [ ] 5.2.2 Verificar se fontes não embutidas e CMaps exigem `cMapUrl`/`standardFontDataUrl`/`wasmUrl` e se o carregamento local desses ativos passa pela CSP atual (`connect-src ipc: http://ipc.localhost`)
+- [ ] 5.2.3 Verificar se `FontFace` gera `blob:`/`data:` barrados por `font-src 'self'` e se há WebAssembly sob a CSP; só alterar `tauri.conf.json` se houver prova de necessidade, sem origem remota, `data:` nem `unsafe-eval`
+- [ ] 5.2.4 Conferir na API real da versão os nomes de opções (`isEvalSupported`, `enableXfa`, `disableAutoFetch`, `maxImageSize`, `canvasMaxAreaInBytes`, `stopAtErrors`) e usar só as que existirem
+- [ ] 5.2.5 Testar com PDF de `MediaBox` gigante, PDF com JavaScript, XFA e recurso remoto, e confirmar `MAX_PDF_BYTES` e a área de canvas com PDF real (fecha 1.6.1 e 1.6.4)
+- [ ] 5.2.6 Registrar a decisão do spike em research (o painel só é implementado depois dela) e, se `tauri.conf.json` mudar, atualizar `security-config.test.ts`
+- [ ] 5.2.7 Gate D
+
+### 5.3 Leitura segura do PDF no núcleo `[C]`
+
+Ref: research Decision 4, Decision 12 F3; contracts/tauri-commands.md "Comportamento de `document_pdf_probe`"; checklists/security.md CHK018
+
+- [ ] 5.3.1 Implementar `chat/pdf_access.rs`: obter `path` por `GET /v1/documents/{document_id}`, exigir caminho absoluto, extensão `.pdf`, arquivo regular
+- [ ] 5.3.2 Abrir com `O_NOFOLLOW` (ou canonicalizar e exigir arquivo regular), `fstat`, ler com `take(MAX_PDF_BYTES + 1)` e checar `%PDF` no mesmo descritor
+- [ ] 5.3.3 Implementar `document_pdf_probe` (`PdfReason`) e `document_pdf_read` (bytes por `tauri::ipc::Response`), recebendo só `documentId`; `path` nunca em `AppError`, `state.logged` nem retorno
+- [ ] 5.3.4 Escrever testes de unidade: link simbólico para fora, FIFO/dispositivo, arquivo que cresce depois da checagem, não-PDF, grande demais, ausente
+- [ ] 5.3.5 Escrever teste que procura o caminho em erros, logs e retornos
+- [ ] 5.3.6 Gate D
+
+### 5.4 Renderização e painel de PDF `[A]`
+
+Ref: spec US7, FR-033 a FR-035; decisões 1.5.1, 1.5.2, 1.5.6 e do spike 5.2; research Decision 1
+
+- [ ] 5.4.1 Criar `desktop/src/lib/pdf.ts` (carga com `pdfjs-dist`, render em canvas, sem camada de texto, de anotações nem de formulários, sem rede, destruir o documento ao trocar)
+- [ ] 5.4.2 Implementar `PdfPanel.svelte` (página, zoom 0,5 a 3,0 em passos de 0,25, navegação por botões e teclado, fechar, foco conforme 1.5.2)
+- [ ] 5.4.3 Tratar página fora do intervalo (abre na última e informa o intervalo real), arquivo ausente, corrompido, protegido por senha e `too_large`, cada um com mensagem em português
+- [ ] 5.4.4 Ajustar `vite.config.ts` para worker e ativos do pdf.js como arquivos locais, e o limite de zoom efetivo pela área de canvas
+- [ ] 5.4.5 Escrever `chat-pdf.test.ts` (clamp de página, estados de erro, nenhuma requisição de rede com guarda de rede, link embutido não abre)
+- [ ] 5.4.6 Gate D
+
+### 5.5 Integração cartão-painel e troca de conversa `[A]`
+
+Ref: spec US2.4, US2.6, US2.7, Edge Cases "PDF aberto"; decisão 1.2.1; checklists/ux.md CHK011, CHK024
+
+- [ ] 5.5.1 Abrir o painel ao lado da conversa dentro da aba a partir de "Abrir PDF" (só quando `probe.available`), mostrando o `passage.text` ao lado, sem nova aba nem janela
+- [ ] 5.5.2 Trocar documento e página ao abrir outro cartão sem acumular arquivos nem painéis
+- [ ] 5.5.3 Implementar a regra de troca de conversa (1.2.1) e o layout mínimo (1.1.5)
+- [ ] 5.5.4 Escrever teste de integração cartão-painel, incluindo `page_kind` `page`, `range` e `unknown`
+- [ ] 5.5.5 Gate D
+
+---
+
+## FASE 6 - Provedor, custo, disponibilidade, chave e aviso (US3, US4)
+
+Ref: plan "Ordem de entrega" 5; spec FR-017 a FR-022, FR-037 a FR-040
+
+### 6.1 Barra do provedor e seleção `[A]`
+
+Ref: spec US3.1, US3.2, US3.5, FR-017, FR-018, FR-040; decisão 1.1.4
+
+- [ ] 6.1.1 Implementar `ProviderBar.svelte` com provedor e modelo em uso e seleção entre Claude Haiku e Ollama via `assistant_provider_set`
+- [ ] 6.1.2 Oferecer o Ollama só quando `ollama_diagnose` indicar instalado; senão indisponível com explicação e atalho ao guia, sem baixar nada
+- [ ] 6.1.3 Mostrar `provider` e `model` de cada resposta e o atalho às telas de modelo local e porta do Ollama
+- [ ] 6.1.4 Escrever testes (Ollama não instalado, pronto, troca durante outra geração)
+- [ ] 6.1.5 Gate D
+
+### 6.2 Custo da conversa e de cada resposta `[A]`
+
+Ref: spec US3.3, US3.4, US3.6, US3.7, FR-020 a FR-022, SC-005; `dec-064`
+
+- [ ] 6.2.1 Mostrar `cost.computed_usd` como valor e, à parte, `unknown_messages`, `unavailable_messages` e `local_zero_messages`, sem somá-los
+- [ ] 6.2.2 Mostrar o custo por resposta ("não calculado" com motivo; "local, sem custo"; nunca "US$ 0,00 calculado")
+- [ ] 6.2.3 Garantir que não há teto, sugestão nem estimativa de custo e que o envio não é bloqueado por custo
+- [ ] 6.2.4 Escrever `chat-cost.test.ts` (SC-005 em 100% dos casos de teste)
+- [ ] 6.2.5 Gate D
+
+### 6.3 Chave da Anthropic nas Configurações `[C]`
+
+Ref: spec US4.1, US4.2, US4.5, US4.6, FR-037, SC-008; decisão 1.4.3; research Decision 12 H3; `desktop-assistant.md`
+
+- [ ] 6.3.1 Implementar `AssistantKeySettings.svelte` (`type=password`, `autocomplete=off`, estado `present`/`suffix`, remoção com confirmação) usando `assistant_key_save`/`status`/`remove`
+- [ ] 6.3.2 Zerar o valor do estado da interface logo após salvar; o valor nunca passa por `Channel`, `AppError`, log nem área de transferência
+- [ ] 6.3.3 Mostrar "Não foi possível guardar a chave com segurança." com Keychain indisponível, sem gravar em outro lugar
+- [ ] 6.3.4 Escrever `chat-key-notice.test.ts` que procura o valor da chave em DOM, log e IPC (SC-008)
+- [ ] 6.3.5 Gate D
+
+### 6.4 Aviso do Princípio I e aceite por versão `[C]`
+
+Ref: spec US4.3, US4.4, FR-038, FR-048; assistant-http.md `GET /v1/assistant/notice`
+
+- [ ] 6.4.1 Implementar `AssistantNotice.svelte` exibindo `leaves_machine` e `stays_local` exatamente como a API devolve
+- [ ] 6.4.2 Registrar o aceite por `assistant_notice_accept` com a `version` exibida e pedir novo aceite quando `accepted` vier `false` numa versão nova
+- [ ] 6.4.3 Bloquear perguntas ao Claude Haiku sem chave entregue e aviso aceito, mantendo o resto do app funcionando
+- [ ] 6.4.4 Escrever testes (aceite, versão nova, sem chave, o texto do aviso não é redefinido pelo app)
+- [ ] 6.4.5 Gate D
+
+### 6.5 Disponibilidade, stack fora do ar e erros de transporte `[A]`
+
+Ref: spec Edge Cases, FR-019, FR-039, FR-044; `assistant_unavailable`, `missing`
+
+- [ ] 6.5.1 Consultar `assistant_availability_get` e, com `state = unavailable`, mostrar a `message` e o caminho de correção para cada código de `missing`, sem enviar pergunta
+- [ ] 6.5.2 Tratar `tools_not_supported`, stack fora do ar, 401 `app_token_invalid`, 503 `assistant_not_configured`, 503 `database_unavailable` e 503 `index_test_scope` com mensagens do catálogo e atalho ao painel de infraestrutura
+- [ ] 6.5.3 Manter o rascunho em qualquer erro
+- [ ] 6.5.4 Escrever testes para cada código de `missing` e cada erro de transporte
+- [ ] 6.5.5 Gate D
+
+---
+
+## FASE 7 - Propostas de ação (US5)
+
+Ref: plan "Ordem de entrega" 6; spec FR-030 a FR-032, SC-010; research Decision 8, Decision 12 F2
+
+### 7.1 Cartão de proposta `[A]`
+
+Ref: spec US5.1 a US5.5; chat-http.md `ActionProposal`; decisão 1.5.5
+
+- [ ] 7.1.1 Implementar `ProposalCard.svelte` com tipo, `document_name`, `engine`, `reason` e estado em português; `reason` em bloco rotulado "texto do assistente, não validado" e dados de decisão só dos campos estruturados
+- [ ] 7.1.2 Oferecer "Confirmar"/"Recusar" só para `pending` em conversa `full`, sempre após ação explícita; cliques repetidos tratados como idempotentes
+- [ ] 7.1.3 Mostrar `failure.message` quando `failed` e anunciar a mudança de estado conforme 1.5.5
+- [ ] 7.1.4 Escrever `chat-proposals.test.ts` (confirmar, recusar, `read_only` sem botão, clique repetido)
+- [ ] 7.1.5 Gate D
+
+### 7.2 Status do job sem polling e ida ao processamento `[M]`
+
+Ref: spec US5.2, US5.6, FR-032; research Decision 8; `ProjectDetail.svelte`, `App.svelte`
+
+- [ ] 7.2.1 Mostrar o status do `job` da resposta da confirmação e relê-lo ao reabrir a conversa, rotulado com o momento da última leitura
+- [ ] 7.2.2 Elevar `panelOpen` de `ProjectDetail.svelte` ao store e implementar `onOpenProcessing` para levar à área de processamento do documento
+- [ ] 7.2.3 Garantir por teste que não há polling nem assinatura de eventos ao vivo por causa do cartão
+- [ ] 7.2.4 Gate D
+
+---
+
+## FASE 8 - Acessibilidade, segurança, documentação e fechamento técnico
+
+Ref: plan "Ordem de entrega" 7; spec FR-043, FR-046, FR-047, FR-049, SC-006, SC-007, SC-008, SC-010, SC-012
+
+### 8.1 Teste de acessibilidade automatizável `[A]`
+
+Ref: spec FR-046; checklists/a11y.md CHK017 (parte automatizável); decisões 1.5.x
+
+- [ ] 8.1.1 Escrever `chat-a11y.test.ts` (ordem de foco, rótulos, `aria-live` só em início, fim e rodada, retorno de foco ao fechar o painel e o diálogo)
+- [ ] 8.1.2 Conferir contraste e dependência de cor conforme 1.5.6 e 1.2.3 nos estilos de `styles/app.css`
+- [ ] 8.1.3 Respeitar `prefers-reduced-motion` nas indicações de progresso
+- [ ] 8.1.4 Gate D
+
+### 8.2 Teste de roundtrip contra a stack isolada `[A]`
+
+Ref: plan Testing; SC-006, SC-010; `CLAUDE.md` (regras de testes com Docker)
+
+- [ ] 8.2.1 Escrever `desktop/src-tauri/tests/chat_roundtrip.rs` opt-in com `ARTIGO2MD_STACK=1` e projeto Compose isolado `artigo2md-it-<hex>` (nunca `stack/up.sh`/`down.sh`, imagem `artigo2md-api:local` nem portas 5432, 5672, 8778, 15672)
+- [ ] 8.2.2 Cobrir criar, perguntar com servidor LLM falso, apagar e reabrir (SC-006) e confirmar com cliques repetidos criando no máximo um job (SC-010)
+- [ ] 8.2.3 Gravar exemplos reais em `src-tauri/target/contract-samples.json` e conferir com `desktop/tests/contract.test.ts`
+- [ ] 8.2.4 Gate D (o roundtrip fica pulado sem `ARTIGO2MD_STACK=1`; registrar a execução com a stack isolada)
+
+### 8.3 Regressão de segurança de exibição e de chave `[C]`
+
+Ref: spec SC-007, SC-008, FR-041 a FR-043; `security-config.test.ts`; checklists/security.md CHK006
+
+- [ ] 8.3.1 Escrever `chat-display-security.test.ts` com guarda de rede: texto do modelo, `passage.text` e `reason` com HTML, script, imagem remota, iframe e link não executam nem geram requisição (SC-007)
+- [ ] 8.3.2 Estender `security-config.test.ts` para travar a CSP (sem origem remota, `data:` nem `unsafe-eval`), as capacidades (sem `fs`, `assetProtocol`, rede) e a ausência de telemetria
+- [ ] 8.3.3 Implementar o teste da decisão 1.4.1 (Ollama só em `host.docker.internal`/loopback) com servidores falsos e guarda de rede
+- [ ] 8.3.4 Rodar `uv run pytest` e conferir que `tests/test_llm_isolation.py`, `tests/test_chat_isolation.py` e `tests/test_api_isolation.py` continuam verdes
+- [ ] 8.3.5 Gate D
+
+### 8.4 README: o que sai da máquina `[M]`
+
+Ref: spec FR-047, SC-012, US8.1, US8.2; constitution Princípio I; `docs/specs/llm-providers/closing.md`
+
+- [ ] 8.4.1 Acrescentar ao `README.md` a seção do assistente: Claude Haiku (pergunta, histórico e trechos recuperados), Ollama (nada sai), arquivo original e Markdown completo (nunca), visualizador de PDF (local)
+- [ ] 8.4.2 Usar a redação do aviso devolvido pela API (`GET /v1/assistant/notice`), marcando o texto como provisório até a aprovação da 9.1
+- [ ] 8.4.3 Revisar linha a linha contra a Constitution e o aviso (SC-012) e registrar o resultado
+- [ ] 8.4.4 Rodar `uv run pytest` antes do commit
+
+### 8.5 Modelo do registro do teste de usabilidade `[M]`
+
+Ref: spec FR-049, US8.3, "Protocolo do teste de usabilidade"; checklists SC-007/CHK012/CHK078 da `llm-providers`
+
+- [ ] 8.5.1 Criar `docs/specs/desktop-chat/usability-test.md` com o protocolo (preparação, parte 1, parte 2, critério de 4 de 5) copiado de forma fiel da spec
+- [ ] 8.5.2 Incluir a tabela de registro por participante (P1 a P5, chegou a "pronto", tempo em minutos, passo em que travou, pediu ajuda, trechos que confundiram, dificuldades da parte 2, observação livre), sem dado pessoal e sem nenhum valor preenchido
+- [ ] 8.5.3 Incluir o cálculo do critério SC-009 como fórmula a ser aplicada pelo operador, sem resultado estimado
+- [ ] 8.5.4 Conferir que nenhum campo traz nome, e-mail ou dado simulado
+
+### 8.6 Quickstart e verificação final do código `[A]`
+
+Ref: quickstart.md cenários 1 a 11; plan "Rastreabilidade FR/SC"
+
+- [ ] 8.6.1 Executar os cenários automatizáveis do `quickstart.md` e registrar o resultado de cada um (os que dependem de provedor real ou de WKWebView ficam para a FASE 9)
+- [ ] 8.6.2 Conferir a rastreabilidade FR/SC do plan contra os testes existentes e listar requisitos sem teste
+- [ ] 8.6.3 Rodar o Gate D completo na árvore final e registrar as três saídas
+- [ ] 8.6.4 Rodar `/converge` contra `docs/specs/desktop-chat` e registrar as divergências em fase própria, se houver
+
+---
+
+## FASE 9 - Verificação humana (bloqueia o fechamento da feature, não a pipeline)
+
+Todas as tarefas desta fase são **HUMANO**: o operador executa e registra; o agente não decide, não simula e não estima resultados (spec "Pendências humanas"; Princípio V). A feature só fecha quando todas estiverem `[x]` pelo operador.
+
+### 9.1 HUMANO - Aprovar o texto final do aviso (CHK028, FR-048) `[C]`
+
+Ref: spec FR-048; checklists/security.md CHK024; `docs/specs/llm-providers/closing.md` CHK028
+
+- [ ] 9.1.1 HUMANO: o operador lê o texto exibido pelo app (`GET /v1/assistant/notice`) e o aprova ou pede mudança
+- [ ] 9.1.2 HUMANO: se o texto mudar, subir `NOTICE_VERSION` em `src/artigo2md/llm/notice.py` sem mudar o mecanismo de aceite e rodar os testes
+- [ ] 9.1.3 HUMANO: alinhar o README (8.4) à redação aprovada e registrar a aprovação com data
+
+### 9.2 HUMANO - Teste de usabilidade com 5 pessoas (FR-049, SC-009) `[A]`
+
+Ref: spec "Protocolo do teste de usabilidade"; `docs/specs/desktop-chat/usability-test.md`
+
+- [ ] 9.2.1 HUMANO: executar o protocolo com 5 pessoas reais, com o Ollama não instalado, e preencher o registro de P1 a P5
+- [ ] 9.2.2 HUMANO: calcular SC-009 (pelo menos 4 de 5 chegam a "pronto" na primeira tentativa, só com o guia) sobre os registros
+- [ ] 9.2.3 HUMANO: se menos de 4, registrar o resultado, abrir melhorias para os trechos do guia que travaram e repetir com 5 pessoas novas
+
+### 9.3 HUMANO - Conferência contra provedores reais `[A]`
+
+Ref: spec "Pendências humanas"; quickstart cenários 1, 5, 6
+
+- [ ] 9.3.1 HUMANO: conferir uma conversa completa com Claude Haiku com chave real do operador (chave, aviso, resposta, citações, custo) e registrar
+- [ ] 9.3.2 HUMANO: conferir uma conversa completa com Ollama real (modelo com suporte a ferramentas) e registrar
+- [ ] 9.3.3 HUMANO: medir SC-001 e SC-003 (PDF de 50 páginas em até 2 s) no WKWebView real e a leitura com VoiceOver (quickstart 3 e 10) e registrar
+
+### 9.4 HUMANO - Itens `{humano}` dos checklists `[A]`
+
+Ref: checklists/ux.md CHK025, CHK026; checklists/security.md CHK023, CHK024, CHK025; checklists/a11y.md CHK017, CHK018; checklists/api.md CHK020, CHK025
+
+- [ ] 9.4.1 HUMANO: decidir o apetite de prioridade P1..P8 (ux CHK025) e aprovar o catálogo de mensagens `messages.ts` em tom e clareza (ux CHK026)
+- [ ] 9.4.2 HUMANO: decidir o risco de manter o `pdfjs-dist` (security CHK023), aprovar o texto do aviso (security CHK024, ligado a 9.1) e aceitar o envio de trechos ao Claude Haiku mediante aviso (security CHK025)
+- [ ] 9.4.3 HUMANO: definir o nível de conformidade (por exemplo, WCAG 2.2 AA) (a11y CHK018) e aprovar a separação entre teste automatizado e conferência manual com VoiceOver (a11y CHK017)
+- [ ] 9.4.4 HUMANO: aprovar a guarda de nomes de comando (api CHK020) e decidir o acoplamento à constante `DEFAULT_CHAT_TITLE` ou um campo novo no contrato da `chat-engine` (api CHK025)
+- [ ] 9.4.5 HUMANO: marcar os itens `{humano}` `[x]` nos checklists com a decisão e a data
+
+---
+
+## Matriz de Dependencias
+
+```mermaid
+flowchart TD
+    F1[Fase 1 - Requisitos e decisoes]
+    F2[Fase 2 - Fundacao do nucleo Rust]
+    F3[Fase 3 - Aba e conversa]
+    F4[Fase 4 - Citacoes e numeros]
+    F5[Fase 5 - Licenca, spike e visualizador de PDF]
+    F6[Fase 6 - Provedor, custo, chave e aviso]
+    F7[Fase 7 - Propostas de acao]
+    F8[Fase 8 - A11y, seguranca, README e fechamento tecnico]
+    F9[Fase 9 - Verificacao humana]
+
+    F1 --> F2
+    F2 --> F3
+    F3 --> F4
+    F4 --> F5
+    F3 --> F6
+    F4 --> F7
+    F5 --> F8
+    F6 --> F8
+    F7 --> F8
+    F8 --> F9
+```
+
+## Resumo Quantitativo
+
+| Fase | Tarefas | Subtarefas | Criticidade |
+|------|---------|------------|-------------|
+| 1 - Requisitos e decisoes | 6 | 36 | C |
+| 2 - Fundacao do nucleo Rust | 5 | 26 | A |
+| 3 - Aba e conversa | 6 | 33 | A |
+| 4 - Citacoes e numeros | 2 | 11 | A |
+| 5 - Licenca, spike e visualizador de PDF | 5 | 31 | C |
+| 6 - Provedor, custo, chave e aviso | 5 | 25 | C |
+| 7 - Propostas de acao | 2 | 9 | A |
+| 8 - A11y, seguranca, README e fechamento tecnico | 6 | 25 | A |
+| 9 - Verificacao humana (HUMANO) | 4 | 14 | A |
+| **Total** | **41** | **210** | - |
+
+## Escopo Coberto
+
+| Item | Descricao | Fase |
+|------|-----------|------|
+| REQ-GAPS | Gaps e ambiguidades dos checklists ux, api, security e a11y convertidos em definições e decisões registradas; limites numéricos (`MAX_PDF_BYTES`, SSE, teto de gerações) | 1 |
+| CORE | Módulo `chat` do núcleo Rust: tipos, cliente HTTP, SSE com limites, estado de gerações, comandos de conversa, envio, parar, provedor, aviso e disponibilidade | 2 |
+| US1, US6 | Aba "Assistente", lista, criação com título opcional, envio com streaming, parar, apagar, projeto arquivado (FR-001 a FR-016, FR-041 a FR-046) | 3 |
+| US2 | Citações por code points, cartões, rótulos de referência, numerais "não conferido" (FR-023 a FR-029) | 4 |
+| US7 | T-licença, spike T-pdf, leitura segura do PDF, painel de PDF local (FR-033 a FR-036, SC-003, SC-011) | 5 |
+| US3, US4 | Provedor, custo, disponibilidade, chave da Anthropic e aviso do Princípio I (FR-017 a FR-022, FR-037 a FR-040) | 6 |
+| US5 | Propostas de ação, status do job sem polling, ida ao processamento (FR-030 a FR-032, SC-010) | 7 |
+| US8 (código e docs) | Testes de acessibilidade e de segurança de exibição, roundtrip isolado, README, modelo `usability-test.md`, quickstart (FR-046, FR-047, FR-049 parte documental) | 8 |
+| HUMANO | Aprovação do aviso (FR-048), teste com 5 pessoas (FR-049, SC-009), provedores reais, itens `{humano}` dos checklists | 9 |
+| Tier de entrega usado na geracao deste backlog | `/feature-00c` não propaga o tier; backlog completo; app local, sem fase de infraestrutura de produção em nuvem | todas |
+
+## Escopo Excluido
+
+| Item | Descricao | Motivo |
+|------|-----------|--------|
+| RENAME | Renomear conversa ou trocar escopo/modo depois de criada | A API não oferece a rota (spec "Lacunas conhecidas") |
+| PDF-HL | Destaque do trecho dentro da página do PDF | A API não expõe coordenadas; o trecho aparece como texto ao lado |
+| PDF-SERVE | Rota HTTP que serve o PDF | Fora de `chat-engine`; o núcleo lê o arquivo do disco |
+| COST-CAP | Teto ou estimativa de custo | A API não impõe (`dec-064`); FR-022 proíbe |
+| JOB-POLL | Polling ou eventos ao vivo do job da proposta | Decisão Q5: sem ampliar o consumo da API |
+| MD-RENDER | Markdown ou HTML no texto do assistente | Decisão Q3: texto simples (FR-041) |
+| TAURI-PERM | Permissões por comando via manifesto do app | Recomendação futura, não requisito (research Decision 12 H1) |
+| BULK-DEL | Apagar conversas em massa ou automaticamente | FR-007 proíbe |
+| NEW-API | Novas rotas, campos ou valores da API | Princípio V; contratos só da `chat-engine`, `llm-providers` e `project-api` |
+| PROD-INFRA | Deploy em nuvem, SLO, APM, autoescala | App local e monousuário; log de autenticação e auditoria não aplicáveis a esta aba (fora da omissão de segurança) |
