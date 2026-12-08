@@ -239,12 +239,12 @@ Ref: spec.md FR-014, US6 cenário 1, SC-003; research.md Decision 6; plan.md CE-
 
 Ref: spec.md FR-003, FR-013, FR-019, FR-020, FR-032, SC-004, SC-008; research.md Decisions 12 e 16; contracts/chat-tools.md, "Ciclo de uma resposta"; quickstart.md cenário 8 (parte 2). Depende de 3.1 a 3.5, 5.1 a 5.4
 
-- [ ] 5.5.1 Ciclo provedor, ferramentas, provedor (uma `Generation` por chamada; `TextDelta`, `ToolCall`, `Final`), acrescentando a mensagem do assistente e os `ToolResultPart`
-- [ ] 5.5.2 Limite de rodadas `ARTIGO2MD_CHAT_MAX_TOOL_ROUNDS`: ao exceder, mensagem `incomplete` com `status_reason = tool_round_limit` e aviso em português; o provedor nunca recebe mais que o limite mais 1 pedidos
-- [ ] 5.5.3 Mapear `finish_reason` para estado e motivo (tabela da Decision 16) e `LLMError` para `error` com explicação em português, sem repetir o pedido nem trocar de provedor (FR-032)
-- [ ] 5.5.4 Conferência final (3.1 e 3.2): anotações e avisos (`citations_rejected`, `numbers_unverified`, `partial_coverage`, `empty_index`, `search_failed`, `tool_result_truncated`); `usage` e `cost_calls` por chamada; gravar a mensagem final
-- [ ] 5.5.5 Testes em `tests/test_chat_cycle.py` com `tests/fake_llm.py`: provedor que pede ferramenta em todas as rodadas termina `incomplete` com no máximo limite mais 1 pedidos (SC-004, laço); cada `finish_reason`; erro do provedor no meio; índice vazio, parcial e ferramenta falha produzem resposta com a limitação e a cobertura (SC-008)
-- [ ] 5.5.6 Testes de recorte de histórico no ciclo (`history_trimmed`; `context_exceeded` gera `error`) e de custo com duas rodadas (três itens em `cost_calls`)
+- [x] 5.5.1 Ciclo provedor, ferramentas, provedor (uma `Generation` por chamada; `TextDelta`, `ToolCall`, `Final`), acrescentando a mensagem do assistente e os `ToolResultPart`
+- [x] 5.5.2 Limite de rodadas `ARTIGO2MD_CHAT_MAX_TOOL_ROUNDS`: ao exceder, mensagem `incomplete` com `status_reason = tool_round_limit` e aviso em português; o provedor nunca recebe mais que o limite mais 1 pedidos
+- [x] 5.5.3 Mapear `finish_reason` para estado e motivo (tabela da Decision 16) e `LLMError` para `error` com explicação em português, sem repetir o pedido nem trocar de provedor (FR-032)
+- [x] 5.5.4 Conferência final (3.1 e 3.2): anotações e avisos (`citations_rejected`, `numbers_unverified`, `partial_coverage`, `empty_index`, `search_failed`, `tool_result_truncated`); `usage` e `cost_calls` por chamada; gravar a mensagem final
+- [x] 5.5.5 Testes em `tests/test_chat_cycle.py` com `tests/fake_llm.py`: provedor que pede ferramenta em todas as rodadas termina `incomplete` com no máximo limite mais 1 pedidos (SC-004, laço); cada `finish_reason`; erro do provedor no meio; índice vazio, parcial e ferramenta falha produzem resposta com a limitação e a cobertura (SC-008)
+- [x] 5.5.6 Testes de recorte de histórico no ciclo (`history_trimmed`; `context_exceeded` gera `error`) e de custo com duas rodadas (três itens em `cost_calls`)
 
 ### 5.6 `ChatEngine`: geração em tarefa própria, cancelamento e geração órfã `[A]`
 
