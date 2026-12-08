@@ -363,9 +363,9 @@ Ref: spec.md SC-006; research.md Decision 19; plan.md, Performance Goals. Pendê
 
 Ref: CLAUDE.md, "mapa do repositório"; plan.md, Structure Decision; constitution.md Princípio IV
 
-- [ ] 9.1.1 Acrescentar ao mapa do repositório do CLAUDE.md o subpacote `api/chat/` e a regra de isolamento (só a API o importa; nunca `convert`, `serve`, `doctor` nem `worker`)
-- [ ] 9.1.2 Conferir que README e docs não afirmam o que o contrato não expõe (sem tocar o app desktop)
-- [ ] 9.1.3 Rodar `uv run pytest` completo e registrar o resultado; o app desktop não é tocado, então `cargo test` e `npm test` não se aplicam
+- [x] 9.1.1 Acrescentar ao mapa do repositório do CLAUDE.md o subpacote `api/chat/` e a regra de isolamento (só a API o importa; nunca `convert`, `serve`, `doctor` nem `worker`)
+- [x] 9.1.2 Conferir que README e docs não afirmam o que o contrato não expõe (sem tocar o app desktop)
+- [x] 9.1.3 Rodar `uv run pytest` completo e registrar o resultado; o app desktop não é tocado, então `cargo test` e `npm test` não se aplicam — resultado (2026-12-08): `uv run pytest` 4057 passed, 228 skipped (opt-ins de stack/DB/modelos), sem rede; app desktop não tocado
 
 ### 9.2 Pendências humanas dos checklists: decisão do dono do produto `[A]`
 
