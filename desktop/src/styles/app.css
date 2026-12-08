@@ -550,3 +550,8 @@ code { font-family: var(--font-mono); font-size: 12px; }
 .provider-note, .provider-hint { color: var(--notice-warning-fg); background: var(--notice-warning-bg); padding: 2px 8px; border-radius: 6px; }
 .provider-error { color: var(--notice-error-fg); }
 .message-provider { font-weight: 400; }
+
+/* Custo (FR-020 a FR-022): texto, não só cor. */
+.cost-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 0.8125rem; color: var(--fg-muted); }
+.cost-summary-amount { color: var(--fg); }
+.message-cost { margin: 6px 0 0; color: var(--fg-muted); font-size: 0.75rem; }

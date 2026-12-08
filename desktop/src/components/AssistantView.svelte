@@ -13,6 +13,7 @@
   import Composer from "./Composer.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import ConversationList from "./ConversationList.svelte";
+  import CostSummary from "./CostSummary.svelte";
   import MessageList from "./MessageList.svelte";
   import PlainText from "./PlainText.svelte";
   import ProviderBar from "./ProviderBar.svelte";
@@ -89,6 +90,7 @@
           <PlainText value={conversationDisplayTitle(conversation)} limit={TEXT_LIMITS.label} />
         </h2>
         <span class="toolbar-spacer"></span>
+        <CostSummary cost={conversation.cost} />
         <button type="button" class="button button-small" disabled={deleting} onclick={() => (confirming = true)}>
           {messages.chatDeleteAction}
         </button>

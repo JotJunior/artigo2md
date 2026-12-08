@@ -5,6 +5,7 @@
   import type { Message } from "../lib/chat";
   import type { LiveMessage } from "../lib/chat.svelte";
   import { citationCardId, citationMarkId, citationMarkLabel, messageStatusInfo, numberDetail } from "../lib/chat-format";
+  import { messageCostText } from "../lib/chat-cost";
   import { groupCitations, layoutAnnotations } from "../lib/citations";
   import { chatToolRoundText, messages } from "../lib/messages";
   import { TEXT_LIMITS } from "../lib/plain-text";
@@ -30,6 +31,7 @@
   let isUser = $derived(pending !== undefined || message?.role === "user");
   let info = $derived(message !== undefined && !isUser ? messageStatusInfo(message.status) : null);
   let notices = $derived(message?.notices ?? []);
+  let costInfo = $derived(message !== undefined && !isUser ? messageCostText(message.cost) : null);
 
   // Anotações da resposta final (FR-023, FR-029): o texto é fatiado por code points e cada trecho continua passando por
   // `PlainText`; o conteúdo recebido nunca é alterado.
@@ -143,6 +145,9 @@
           />
         {/each}
       </section>
+    {/if}
+    {#if costInfo !== null}
+      <p class="message-cost" data-kind={costInfo.kind}>{costInfo.detail}</p>
     {/if}
     {#if message.error}
       <p class="message-error"><PlainText value={message.error.message} limit={TEXT_LIMITS.label} /></p>

@@ -583,6 +583,15 @@ export const messages = {
   chatProviderOpenSettings: "Abrir Configurações",
   chatProviderLocalSettings: "Modelo local e porta do Ollama",
   chatProviderLoading: "Lendo o provedor…",
+  // Custo (FR-020 a FR-022; decisão dec-064): valor só das respostas calculadas; os demais estados à parte.
+  chatCostTitle: "Custo da conversa",
+  chatCostComputedLabel: "Calculado",
+  chatCostLocalLabel: "Local, sem custo",
+  chatCostUnknownLabel: "Não calculado (modelo ou preço desconhecido)",
+  chatCostUnavailableLabel: "Não calculado (uso de tokens indisponível)",
+  chatCostMessageUnknown: "Custo não calculado: o modelo não está na tabela de preços ou o cálculo não pôde ser garantido.",
+  chatCostMessageUnavailable: "Custo não calculado: o provedor não devolveu o uso completo de tokens.",
+  chatCostMessageOther: "Custo não calculado.",
 } as const;
 
 /** Texto de `apiUnavailable`: cita a porta em uso quando conhecida (project-api-usage.md). */

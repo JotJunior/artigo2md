@@ -324,11 +324,11 @@ Ref: spec US3.1, US3.2, US3.5, FR-017, FR-018, FR-040; decisão 1.1.4
 
 Ref: spec US3.3, US3.4, US3.6, US3.7, FR-020 a FR-022, SC-005; `dec-064`
 
-- [ ] 6.2.1 Mostrar `cost.computed_usd` como valor e, à parte, `unknown_messages`, `unavailable_messages` e `local_zero_messages`, sem somá-los
-- [ ] 6.2.2 Mostrar o custo por resposta ("não calculado" com motivo; "local, sem custo"; nunca "US$ 0,00 calculado")
-- [ ] 6.2.3 Garantir que não há teto, sugestão nem estimativa de custo e que o envio não é bloqueado por custo
-- [ ] 6.2.4 Escrever `chat-cost.test.ts` (SC-005 em 100% dos casos de teste)
-- [ ] 6.2.5 Gate D
+- [x] 6.2.1 Mostrar `cost.computed_usd` como valor e, à parte, `unknown_messages`, `unavailable_messages` e `local_zero_messages`, sem somá-los
+- [x] 6.2.2 Mostrar o custo por resposta ("não calculado" com motivo; "local, sem custo"; nunca "US$ 0,00 calculado")
+- [x] 6.2.3 Garantir que não há teto, sugestão nem estimativa de custo e que o envio não é bloqueado por custo
+- [x] 6.2.4 Escrever `chat-cost.test.ts` (SC-005 em 100% dos casos de teste)
+- [x] 6.2.5 Gate D
 
 ### 6.3 Chave da Anthropic nas Configurações `[C]`
 
