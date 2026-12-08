@@ -10,6 +10,16 @@
 >
 > **Decisões de infraestrutura**: N/A (o app é local e monousuário; sem agendamento, sem rotação de chaves, sem refresh de token, sem multi-réplica, sem backup próprio; a persistência das conversas é da `chat-engine`, no banco da stack).
 
+## Clarifications
+
+### Session 2026-12-08
+
+- Q: Como o app define o título de uma conversa nova (não há rota para renomear depois)? → A: campo opcional de título ao criar a conversa; em branco, o app não envia `title` e a lista mostra o nome do escopo e a data (FR-004, FR-005, US1.1, US6.1).
+- Q: O que acontece com a resposta em andamento ao trocar de conversa ou de aba? → A: a geração continua em segundo plano (SSE aberto); a barra de status indica geração em andamento; o app não cancela ao sair (FR-002, FR-003, FR-012, Edge Cases).
+- Q: Como exibir o texto do assistente? → A: texto simples, preservando as quebras de linha; sem Markdown e sem HTML; links aparecem como texto (FR-041, FR-042).
+- Q: Onde abre o visualizador de PDF ao acionar "Abrir PDF"? → A: num painel ao lado da conversa, dentro da aba "Assistente" (nem nova aba, nem janela separada) (US2.4, FR-024, FR-033).
+- Q: Como o cartão de proposta confirmada mantém o status do job? → A: mostra o status vindo da resposta da confirmação, relê ao reabrir a conversa (campo `job` de `ActionProposal`) e leva à área de processamento do app; sem polling e sem assinatura de eventos ao vivo, ou seja, sem ampliar o consumo da API (US5.2, US5.6, FR-032).
+
 ## Contratos que esta feature consome
 
 Cada linha cita a fonte. Nada fora desta lista pode ser assumido pela interface.
@@ -36,7 +46,7 @@ Todas as rotas do chat e do assistente exigem o token do app (`Authorization: Be
 
 ## Lacunas conhecidas (o que a API NÃO expõe)
 
-- **Não há rota para renomear conversa** nem para trocar o escopo ou o modo depois de criada (`chat-http.md`: `mode` imutável; escopo fixado em `POST /v1/conversations`). O app não oferece renomear nem mudar escopo.
+- **Não há rota para renomear conversa** nem para trocar o escopo ou o modo depois de criada (`chat-http.md`: `mode` imutável; escopo fixado em `POST /v1/conversations`). O app não oferece renomear nem mudar escopo; o título só pode ser dado na criação. Quando o app não envia `title`, a API devolve o título padrão da `chat-engine` (`DEFAULT_CHAT_TITLE`, fonte: `src/artigo2md/store/models.py`), e `Conversation.title` é sempre texto, nunca nulo (`chat-http.md`); como a lista deve mostrar escopo e data nesse caso, como reconhecer "sem título" a partir do valor devolvido (o app já sabe se enviou título ao criar, mas não ao reabrir) é decisão do `plan`, sem inventar campo novo.
 - **Não há rota para servir o arquivo PDF.** A API devolve só `document_id`, `document_name`, página e texto do trecho. O arquivo é lido do disco pelo app, no caminho `path` do documento (`GET /v1/documents/{document_id}`), com as regras de acesso ao disco já usadas pelo app em `desktop-projects`.
 - **Não há coordenadas do trecho na página.** `passage` traz `page_kind`, `page_start`, `page_end` e `text`; destacar o trecho dentro da página do PDF não é possível sem inventar posição. O trecho citado é mostrado como texto ao lado do PDF.
 - **O provedor é uma configuração global** (`PUT /v1/assistant/settings`), não um atributo da conversa; cada `Message` registra `provider` e `model` do que de fato respondeu.
@@ -56,12 +66,13 @@ A pessoa abre a aba "Assistente" na faixa de ícones, escolhe o escopo (um proje
 
 **Acceptance Scenarios**:
 
-1. **Given** a aba "Assistente" aberta e um projeto ativo, **When** a pessoa escolhe o escopo "este projeto" (ou "todos os projetos") e cria a conversa, **Then** a conversa aparece na lista com o nome do escopo e o campo de pergunta fica habilitado.
+1. **Given** a aba "Assistente" aberta e um projeto ativo, **When** a pessoa escolhe o escopo "este projeto" (ou "todos os projetos"), informa ou não um título e cria a conversa, **Then** a conversa aparece na lista com o título informado (ou, se em branco, com o nome do escopo e a data) e o campo de pergunta fica habilitado.
 2. **Given** uma conversa sem geração ativa, **When** a pessoa envia uma pergunta, **Then** a pergunta aparece na conversa, o campo de envio fica desabilitado, e o texto da resposta é acrescentado na tela a cada `text_delta` recebido, na ordem recebida.
 3. **Given** uma resposta em andamento, **When** chega o evento `tool_round`, **Then** a tela mostra uma indicação de progresso em português ("Consultando o acervo", com o número da rodada) enquanto o texto ainda não terminou, e a indicação some quando chega `message_final` (obrigação (c), `dec-065`).
 4. **Given** uma resposta em andamento, **When** a pessoa aciona "Parar", **Then** o app pede o cancelamento, a resposta termina como interrompida com o texto parcial visível e o campo de pergunta volta a ficar habilitado.
 5. **Given** uma resposta terminada, **When** a pessoa fecha o app e o reabre, **Then** a conversa, as mensagens e o custo continuam na lista, lidos da API.
 6. **Given** uma pergunta vazia ou acima de 4000 caracteres, **When** a pessoa tenta enviar, **Then** o app impede o envio e explica o limite antes de chamar a API.
+7. **Given** uma resposta em andamento, **When** a pessoa troca para outra conversa ou para outra aba do app, **Then** a geração continua em segundo plano (o app não cancela), a barra de status indica que o assistente está gerando e, ao voltar à conversa, o texto recebido até então está na tela e continua crescendo até o fim.
 
 ---
 
@@ -78,7 +89,7 @@ Cada resposta mostra, junto do texto, cartões de citação. Um cartão mostra o
 1. **Given** uma resposta final com `annotations.citations`, **When** a mensagem é exibida, **Then** cada citação é marcada no texto na posição `start`/`end` (code points) e tem um cartão com `document_name`, `project_name`, a página e o `passage.text`.
 2. **Given** um cartão com `status = verified`, **When** a pessoa o vê, **Then** o rótulo diz que o trecho foi **recuperado nesta conversa** e que a pessoa deve conferi-lo; nenhum texto, cor ou ícone o apresenta como "fato confirmado" ou "verificado" no sentido de verdadeiro (obrigação (d), `dec-066`).
 3. **Given** uma citação com `status = unverified` e `passage` nulo, **When** a pessoa a vê, **Then** o cartão diz que a citação não corresponde a nenhum trecho recuperado, não oferece "Abrir PDF" e a marca no texto é visualmente distinta das verificadas.
-4. **Given** um cartão com `page_kind = page` e `page_start = 4`, **When** a pessoa aciona "Abrir PDF", **Then** o visualizador abre o arquivo do documento na página 4 e mostra o trecho citado ao lado, sem que a pessoa precise sair da conversa.
+4. **Given** um cartão com `page_kind = page` e `page_start = 4`, **When** a pessoa aciona "Abrir PDF", **Then** o visualizador abre, num painel ao lado da conversa dentro da aba "Assistente", o arquivo do documento na página 4 e mostra o trecho citado ao lado, sem que a pessoa precise sair da conversa nem da aba (nenhuma nova aba nem janela separada é aberta); a conversa continua visível e utilizável, e a pessoa pode fechar o painel.
 5. **Given** `page_kind = range`, **When** a pessoa abre o cartão, **Then** o visualizador abre em `page_start` e o cartão mostra o intervalo `page_start`–`page_end`.
 6. **Given** `page_kind = unknown`, **When** a pessoa vê o cartão, **Then** ele diz "página desconhecida" e o botão abre o documento na primeira página, sem afirmar uma página.
 7. **Given** um trecho com `document_state` `changed`, `absent` ou `deleted` (ou `outdated`/`document_absent` verdadeiros), **When** a pessoa vê o cartão, **Then** o cartão avisa em português que o documento mudou ou não está mais disponível, e "Abrir PDF" só é oferecido se o arquivo existir no disco.
@@ -136,11 +147,11 @@ Quando o assistente sugere uma ação (converter ou reprocessar um documento), a
 **Acceptance Scenarios**:
 
 1. **Given** o evento `proposal_created` ou o campo `proposals` de `message_final`, **When** o cartão é mostrado, **Then** ele traz o tipo (`convert` ou `reprocess`) em português, o `document_name`, o `engine` e o `reason`, este último como texto não confiável.
-2. **Given** uma proposta `pending`, **When** a pessoa aciona "Confirmar", **Then** o app chama a rota de confirmação, mostra o estado `confirmed` e o status do `job` e não cria job novo se a pessoa aciona de novo (rota idempotente).
+2. **Given** uma proposta `pending`, **When** a pessoa aciona "Confirmar", **Then** o app chama a rota de confirmação, mostra o estado `confirmed` e o status do `job` devolvido nessa resposta e não cria job novo se a pessoa aciona de novo (rota idempotente); o app não faz polling nem assina eventos ao vivo para atualizar o status depois disso.
 3. **Given** a confirmação que terminou em `failed`, **When** a resposta chega, **Then** o cartão mostra a `failure.message` em português e nenhuma ação é refeita sozinha.
 4. **Given** uma proposta `pending`, **When** a pessoa aciona "Recusar", **Then** o estado vira `declined` e nenhum job é criado.
 5. **Given** uma conversa `read_only`, **When** a conversa é exibida, **Then** nenhum botão de confirmar existe (a API também recusa com 409 `invalid_transition`).
-6. **Given** uma proposta `confirmed`, **When** a pessoa a vê depois, **Then** o cartão continua mostrando o estado e o link para acompanhar o documento na área de processamento do app.
+6. **Given** uma proposta `confirmed`, **When** a pessoa reabre a conversa, **Then** o cartão mostra o estado e o `job` relidos da API (campo `job` de `ActionProposal`, lido na hora pela API) e o link para acompanhar o documento na área de processamento do app, onde o andamento do job é acompanhado.
 
 ---
 
@@ -154,7 +165,7 @@ A pessoa vê a lista de conversas (recentes primeiro, com projeto, data e custo)
 
 **Acceptance Scenarios**:
 
-1. **Given** várias conversas, **When** a aba abre, **Then** a lista mostra as conversas por `updated_at` decrescente, cada uma com o título, o nome do escopo (ou "Todos os projetos") e o custo.
+1. **Given** várias conversas, **When** a aba abre, **Then** a lista mostra as conversas por `updated_at` decrescente, cada uma com o título (ou, se a conversa foi criada sem título, o nome do escopo e a data), o nome do escopo (ou "Todos os projetos") e o custo.
 2. **Given** a lista filtrada por um projeto, **When** a pessoa escolhe o filtro, **Then** só as conversas daquele projeto aparecem.
 3. **Given** uma conversa selecionada, **When** a pessoa aciona "Apagar conversa" e confirma no diálogo, **Then** o app chama `DELETE /v1/conversations/{id}`, remove a conversa da lista e mostra uma mensagem de que as mensagens, os trechos e as propostas dela foram apagados e de que os jobs já criados continuam.
 4. **Given** uma conversa com geração ativa, **When** a pessoa tenta apagá-la, **Then** o app explica "cancele a resposta antes de apagar" (409 `conversation_busy`) e não apaga.
@@ -209,9 +220,11 @@ O README diz com clareza o que sai da máquina em cada modo do assistente. O ope
 - **Conteúdo hostil**: o texto do modelo, o `passage.text` e o `reason` podem trazer HTML, script, imagem remota, iframe ou link; nada disso é executado nem carregado, e nenhuma requisição de rede sai por causa deles.
 - **Campos desconhecidos** nas respostas e eventos desconhecidos no SSE são ignorados sem erro.
 - **Texto muito longo** na resposta ou muitas mensagens: a lista de mensagens pagina por `limit`/`offset` e a tela continua rolável e responsiva.
-- **Várias conversas gerando ao mesmo tempo**: o app permite, mostra o indicador de geração de cada uma na lista (`generating`) e o custo acumulado de cada uma; não há teto de custo (`dec-064`).
+- **Várias conversas gerando ao mesmo tempo**: o app permite, mostra o indicador de geração de cada uma na lista (`generating`) e o custo acumulado de cada uma; não há teto de custo (`dec-064`). Trocar de conversa ou de aba não cancela nenhuma delas: cada geração segue em segundo plano e a barra de status indica geração enquanto houver ao menos uma.
+- **Fechamento do app com geração em segundo plano**: fechar o app encerra a conexão e a API grava a mensagem como interrompida (ver "Conexão com o app perdida"); o app não pede cancelamento ao fechar nem promete que a geração continua depois do fechamento.
 - **Documento citado de projeto arquivado ou removido do disco**: o cartão continua mostrando o trecho; "Abrir PDF" some quando o arquivo não existe, sem erro.
-- **PDF aberto e documento trocado**: ao abrir outro cartão, o visualizador troca o documento e a página sem acumular arquivos abertos.
+- **PDF aberto e documento trocado**: ao abrir outro cartão, o painel do visualizador troca o documento e a página sem acumular arquivos abertos nem abrir outro painel.
+- **PDF aberto e troca de conversa**: ao trocar de conversa, o painel do visualizador fecha ou continua apenas se o documento pertencer à conversa visível; a escolha entre as duas é do `plan`, e o painel nunca fica mostrando um documento sem relação com a conversa na tela.
 
 ## Requirements
 
@@ -220,13 +233,13 @@ O README diz com clareza o que sai da máquina em cada modo do assistente. O ope
 **Aba e navegação**
 
 - **FR-001**: O app MUST ganhar a aba "Assistente" na faixa de ícones, na disposição estilo JetBrains já adotada (faixa de ícones, abas, painéis e barra de status), alcançável por teclado e com rótulo para leitor de tela.
-- **FR-002**: A aba MUST mostrar a lista de conversas e a conversa selecionada (mensagens e campo de pergunta) e MUST manter a conversa selecionada, o rascunho e a posição de rolagem ao alternar para outra aba do app e voltar durante a sessão.
-- **FR-003**: A barra de status MUST indicar, quando houver resposta em andamento, que o assistente está gerando, sem tirar o foco da aba atual.
+- **FR-002**: A aba MUST mostrar a lista de conversas e a conversa selecionada (mensagens e campo de pergunta) e MUST manter a conversa selecionada, o rascunho e a posição de rolagem ao alternar para outra aba do app e voltar durante a sessão. Trocar de conversa ou de aba MUST NOT cancelar nem interromper uma resposta em andamento: o app mantém a conexão SSE aberta em segundo plano e continua acrescentando o texto recebido à conversa de origem.
+- **FR-003**: A barra de status MUST indicar, quando houver resposta em andamento em qualquer conversa (inclusive a que não está selecionada ou que está em outra aba), que o assistente está gerando, sem tirar o foco da aba atual, e MUST deixar de indicar quando a última geração terminar.
 
 **Conversas e escopo**
 
-- **FR-004**: O app MUST listar as conversas por `GET /v1/conversations`, por `updated_at` decrescente, com título, nome do escopo (`project_name`, ou "Todos os projetos" quando `project_id` é nulo), indicador de geração e custo, e MUST paginar por `limit`/`offset`.
-- **FR-005**: O app MUST permitir criar uma conversa escolhendo o escopo entre um projeto ativo e "todos os projetos", e MUST criar sempre com `mode = full`; o escopo e o modo não podem ser alterados depois de criada (a API não oferece essa operação).
+- **FR-004**: O app MUST listar as conversas por `GET /v1/conversations`, por `updated_at` decrescente, com título (quando a conversa foi criada sem título, o nome do escopo e a data de criação no lugar do título), nome do escopo (`project_name`, ou "Todos os projetos" quando `project_id` é nulo), indicador de geração e custo, e MUST paginar por `limit`/`offset`.
+- **FR-005**: O app MUST permitir criar uma conversa escolhendo o escopo entre um projeto ativo e "todos os projetos", e MUST criar sempre com `mode = full`; o escopo e o modo não podem ser alterados depois de criada (a API não oferece essa operação). O formulário de criação MUST oferecer um campo opcional de título: em branco, o app não envia `title`; preenchido, o app o valida antes de enviar (1 a 200 caracteres após remover espaços das pontas, limite do contrato `chat-http.md`) e explica o limite em português, sem chamar a API quando inválido.
 - **FR-006**: O app MUST permitir filtrar a lista por projeto, usando o parâmetro `project_id` da listagem.
 - **FR-007**: O app MUST permitir apagar uma conversa, uma de cada vez, só depois de confirmação explícita em diálogo, via `DELETE /v1/conversations/{id}`, informando que mensagens, trechos, citações e propostas serão apagados e que jobs já criados continuam (obrigação (a), `dec-063`); MUST NOT oferecer apagar em massa nem apagar automaticamente.
 - **FR-008**: O app MUST tratar uma conversa de projeto arquivado como somente leitura no app: exibir o histórico e desabilitar o envio com a explicação do 409 `project_archived`.
@@ -236,7 +249,7 @@ O README diz com clareza o que sai da máquina em cada modo do assistente. O ope
 - **FR-009**: O app MUST validar a pergunta antes de enviar (1 a 4000 caracteres após remover espaços das pontas, sem NUL e sem caractere de controle além de tabulação e quebra de linha) e MUST mostrar a explicação em português quando inválida, sem chamar a API.
 - **FR-010**: O app MUST receber a resposta por `POST /v1/conversations/{id}/messages` em SSE e MUST acrescentar cada `text_delta` ao texto na ordem recebida, de modo que a pessoa veja o texto crescer enquanto a resposta ainda não terminou.
 - **FR-011**: O app MUST mostrar o evento `tool_round` como indicação de progresso em português enquanto a resposta está em ferramentas (por exemplo, "Consultando o acervo, rodada N"), sem exibir argumentos nem resultados de ferramentas (o evento não os traz), e MUST remover a indicação ao receber `message_final` (obrigação (c), `dec-065`).
-- **FR-012**: O app MUST permitir parar a geração (`POST .../cancel`) e MUST mostrar a mensagem resultante como interrompida, com o texto parcial.
+- **FR-012**: O app MUST permitir parar a geração (`POST .../cancel`) e MUST mostrar a mensagem resultante como interrompida, com o texto parcial. O cancelamento MUST ocorrer somente por ação explícita da pessoa ("Parar"), nunca por trocar de conversa ou de aba.
 - **FR-013**: O app MUST impedir uma segunda pergunta na mesma conversa enquanto há geração ativa e MUST mostrar uma explicação em português se a API responder 409 `conversation_busy`.
 - **FR-014**: O app MUST tratar `message_final` como o estado definitivo da mensagem (`status`, `error`, `annotations`, `notices`, `cost`, `proposals`) e MUST ignorar campos e eventos desconhecidos.
 - **FR-015**: O app MUST exibir, para cada `status` de mensagem (`generating`, `completed`, `interrupted`, `error`, `incomplete`), um estado visual distinto com mensagem em português, e MUST mostrar `error.message` quando houver.
@@ -257,7 +270,7 @@ O README diz com clareza o que sai da máquina em cada modo do assistente. O ope
 **Citações e números**
 
 - **FR-023**: O app MUST aplicar `annotations.citations` ao texto usando `start`/`end` em code points do `content`, sem alterar o texto recebido, e MUST mostrar para cada citação um cartão com `document_name`, `project_name`, página(s) e o `passage.text`.
-- **FR-024**: O cartão MUST mostrar o trecho citado ao lado do texto da resposta (ou ao lado do PDF aberto), para o usuário conferir (obrigação (d), `dec-066`), em português e com leitura por teclado.
+- **FR-024**: O cartão MUST mostrar o trecho citado ao lado do texto da resposta (ou, com o PDF aberto, no painel do visualizador ao lado da conversa), para o usuário conferir (obrigação (d), `dec-066`), em português e com leitura por teclado.
 - **FR-025**: O app MUST NOT apresentar `status = verified` como "fato confirmado": o rótulo MUST dizer que a referência aponta para um trecho recuperado nesta conversa e que a conferência do conteúdo é da pessoa (obrigação (d), `dec-066`).
 - **FR-026**: Para `status = unverified` (`passage` nulo), o app MUST marcar a citação como não encontrada nos trechos da conversa, MUST NOT oferecer abrir PDF e MUST diferenciá-la visualmente das verificadas.
 - **FR-027**: O app MUST exibir "página desconhecida" quando `page_kind = unknown` e MUST NOT inventar página; para `range`, MUST mostrar o intervalo `page_start`–`page_end`.
@@ -268,11 +281,11 @@ O README diz com clareza o que sai da máquina em cada modo do assistente. O ope
 
 - **FR-030**: O app MUST mostrar cada `ActionProposal` como cartão com tipo (`convert`/`reprocess`), `document_name`, `engine`, `reason` e estado (`pending`, `confirmed`, `declined`, `failed`), em português.
 - **FR-031**: O app MUST oferecer "Confirmar" e "Recusar" somente para propostas `pending` de conversas `full`, MUST chamar a rota correspondente só depois da ação explícita da pessoa e MUST NOT executar nenhuma proposta por conta própria.
-- **FR-032**: O app MUST mostrar o resultado da confirmação (estado, `failure.message` quando `failed` e o `status` do `job`) e MUST tratar a confirmação repetida como idempotente, sem criar job novo.
+- **FR-032**: O app MUST mostrar o resultado da confirmação (estado, `failure.message` quando `failed` e o `status` do `job`) e MUST tratar a confirmação repetida como idempotente, sem criar job novo. Depois da confirmação, o cartão MUST mostrar o status do `job` da resposta da confirmação, relê-lo ao reabrir a conversa (campo `job` de `ActionProposal`) e levar à área de processamento do app para o acompanhamento; o app MUST NOT fazer polling do job nem assinar eventos ao vivo da API de projetos por causa do cartão (sem ampliar o consumo da API), e o status exibido é o do momento da última leitura, rotulado como tal.
 
 **Visualizador de PDF**
 
-- **FR-033**: O app MUST ter um visualizador de PDF local, que abre o arquivo do documento citado (lido do disco, no caminho `path` do documento) na página indicada, com navegação entre páginas, zoom e atalhos de teclado.
+- **FR-033**: O app MUST ter um visualizador de PDF local, exibido num painel ao lado da conversa dentro da aba "Assistente" (não em nova aba nem em janela separada; o painel pode ser fechado e a disposição segue o estilo JetBrains do app), que abre o arquivo do documento citado (lido do disco, no caminho `path` do documento) na página indicada, com navegação entre páginas, zoom e atalhos de teclado.
 - **FR-034**: O visualizador MUST funcionar sem rede, MUST NOT copiar nem enviar o arquivo, MUST NOT carregar recurso remoto nem abrir link embutido automaticamente e MUST abrir o arquivo somente para leitura.
 - **FR-035**: O visualizador MUST tratar arquivo ausente, corrompido, protegido por senha e página fora do intervalo, com mensagem em português para cada caso, sem travar o app.
 - **FR-036**: A biblioteca de renderização de PDF e cada dependência transitiva nova MUST ter licença permissiva (Constitution, Princípio II), verificada em fonte oficial no `plan`, e MUST NOT ser GPL, AGPL ou copyleft fraco além do nível de arquivo.
@@ -286,7 +299,7 @@ O README diz com clareza o que sai da máquina em cada modo do assistente. O ope
 
 **Segurança de exibição (conteúdo não confiável)**
 
-- **FR-041**: O app MUST exibir `Message.content`, `text_delta`, `passage.text` e `reason` sem executar HTML nem script e MUST NOT carregar recurso remoto citado neles (imagem, link pré-carregado, iframe), pois isso enviaria conteúdo do acervo para fora da máquina (Princípio I; obrigação do consumidor, CE-SEC-07).
+- **FR-041**: O app MUST exibir o texto do assistente (`Message.content` e `text_delta`) como texto simples, preservando as quebras de linha, sem interpretar Markdown nem HTML (negrito, listas, títulos, tabelas e imagens do Markdown aparecem como os caracteres recebidos), e MUST exibir `passage.text` e `reason` também como texto simples; nada disso executa HTML nem script e MUST NOT carregar recurso remoto citado neles (imagem, link pré-carregado, iframe), pois isso enviaria conteúdo do acervo para fora da máquina (Princípio I; obrigação do consumidor, CE-SEC-07).
 - **FR-042**: O app MUST NOT abrir automaticamente links vindos do texto do modelo; links aparecem como texto.
 - **FR-043**: O app MUST NOT enviar o arquivo ou o Markdown completo de documento a nenhum serviço, e MUST NOT adicionar telemetria.
 
