@@ -24,7 +24,14 @@ from index_support import (
 from index_support import QUALITY as INDEX_QUALITY
 
 from artigo2md.store import errors
-from artigo2md.store.models import ChunkInput, PageMapEntryRecord, PageMapRecord, QualityRecord
+from artigo2md.store.models import (
+    ChunkInput,
+    CitationInput,
+    PageMapEntryRecord,
+    PageMapRecord,
+    PassageInput,
+    QualityRecord,
+)
 
 QUALITY = QualityRecord(82.5, True, 2, 2, 1500.0, ("aviso", "outro"))
 MISSING = 2**40
@@ -590,6 +597,185 @@ async def scenario_index_settings_and_requests(store, t: Transcript) -> None:
     await t.call("zero-document request finishes", store.finish_index_request(empty.id))
 
 
+async def scenario_chat(store, t: Transcript) -> None:
+    """Conversas, mensagens, trechos, ferramentas, citações, propostas e custo (chat-engine, tarefas 2.3 e 2.4)."""
+    from decimal import Decimal
+
+    from index_support import MODEL_NAME, MODEL_REVISION, index_document
+
+    model = await store.register_embedding_model(MODEL_NAME, MODEL_REVISION)
+    project, source = await project_with_source(store, "Chat")
+    archived = await store.create_project("Chat arquivado")
+    await store.archive_project(archived.id)
+    request = await store.create_index_request(project.id, "full_load", 2)
+    doc0, job0 = await eligible_document(store, project.id, source.id, "/pdfs/a.pdf")
+    doc1, job1 = await eligible_document(store, project.id, source.id, "/pdfs/b.pdf")
+    swap0 = await index_document(store, request.id, doc0.id, job0.id, model.id, 3, prefix="a")
+    swap1 = await index_document(store, request.id, doc1.id, job1.id, model.id, 2, prefix="b", nonce="nonce-de-teste-0002")
+    chunks0 = [c.id for c in await store.list_index_chunks(swap0.run.id)]
+    chunks1 = [c.id for c in await store.list_index_chunks(swap1.run.id)]
+
+    # conversas
+    scoped = await t.call("create scoped", store.create_conversation(project.id, "  Sobre redes  "))
+    everywhere = await t.call("create all-scope default title", store.create_conversation(None))
+    read_only = await t.call("create read_only", store.create_conversation(project.id, "Leitura", "read_only"))
+    await t.call("create archived project", store.create_conversation(archived.id, "x"))
+    await t.call("create missing project", store.create_conversation(MISSING, "x"))
+    await t.call("create bad project id", store.create_conversation(0, "x"))
+    await t.call("create empty title", store.create_conversation(project.id, "   "))
+    await t.call("create long title", store.create_conversation(project.id, "x" * 201))
+    await t.call("create nul title", store.create_conversation(project.id, "a\x00b"))
+    await t.call("create bad mode", store.create_conversation(project.id, "t", "admin"))
+    await t.call("get conversation", store.get_conversation(scoped.id))
+    await t.call("get conversation missing", store.get_conversation(MISSING))
+    await t.call("list all", store.list_conversations())
+    await t.call("list project", store.list_conversations(project.id))
+    await t.call("list project with all scope", store.list_conversations(project.id, include_all_scope=True))
+    await t.call("list window", store.list_conversations(limit=1, offset=1))
+    await t.call("list bad limit", store.list_conversations(limit=501))
+    await t.call("list bad offset", store.list_conversations(offset=-1))
+
+    # mensagens, índice parcial e estados finais
+    await t.call("user message", store.add_user_message(scoped.id, "o que é uma rede neural?"))
+    await t.call("user message empty", store.add_user_message(scoped.id, "  "))
+    await t.call("user message missing conversation", store.add_user_message(MISSING, "oi"))
+    first = await t.call("assistant start", store.start_assistant_message(scoped.id, "anthropic", "claude-haiku-5-5"))
+    await t.call("assistant start twice", store.start_assistant_message(scoped.id))
+    await t.call("assistant start bad provider", store.start_assistant_message(everywhere.id, "openai"))
+    await t.call("assistant start bad model", store.start_assistant_message(everywhere.id, "modelo com espaço"))
+    await t.call("assistant start missing conversation", store.start_assistant_message(MISSING))
+    await t.call("messages while generating", store.list_messages(scoped.id))
+
+    # trechos, vizinho, ferramentas e citações
+    user = (await store.list_messages(scoped.id))[0]
+    passages = await t.call(
+        "record passages",
+        store.record_passages(scoped.id, user.id, [PassageInput(chunks0[0]), PassageInput(chunks1[1], outdated=True)]),
+    )
+    await t.call("record passages reuse ref", store.record_passages(
+        scoped.id, user.id, [PassageInput(chunks1[1]), PassageInput(chunks0[2]), PassageInput(chunks0[0])]))
+    await t.call("record passages missing chunk", store.record_passages(scoped.id, user.id, [PassageInput(MISSING)]))
+    await t.call("record passages bad message", store.record_passages(scoped.id, MISSING, [PassageInput(chunks0[0])]))
+    await t.call("record passages bad conversation", store.record_passages(MISSING, user.id, [PassageInput(chunks0[0])]))
+    await t.call("record passages bad item", store.record_passages(scoped.id, user.id, [chunks0[0]]))
+    await t.call("list passages", store.list_passages(scoped.id))
+    await t.call("list passages by ref", store.list_passages(scoped.id, [1, 3]))
+    await t.call("passage by ref", store.get_passage_by_ref(scoped.id, 2))
+    await t.call("passage by ref missing", store.get_passage_by_ref(scoped.id, 99))
+    await t.call("passage by ref zero", store.get_passage_by_ref(scoped.id, 0))
+    await t.call("neighbor next", store.get_neighbor_chunk(swap0.run.id, 0, "next"))
+    await t.call("neighbor previous", store.get_neighbor_chunk(swap0.run.id, 1, "previous"))
+    await t.call("neighbor before first", store.get_neighbor_chunk(swap0.run.id, 0, "previous"))
+    await t.call("neighbor after last", store.get_neighbor_chunk(swap0.run.id, 2, "next"))
+    await t.call("neighbor bad direction", store.get_neighbor_chunk(swap0.run.id, 0, "around"))
+    await t.call("neighbor missing run", store.get_neighbor_chunk(MISSING, 0, "next"))
+    await t.call("tool ok", store.record_tool_call(
+        first.id, 1, "call-1", "get_collection_stats", {}, "ok", {"index": {"counts": {"indexed": 2}}}))
+    await t.call("tool invalid arguments", store.record_tool_call(
+        first.id, 1, "call-2", "search_passages", {"limit": "muitos"}, "invalid_arguments", {"error": "x"}))
+    await t.call("tool unknown without result", store.record_tool_call(
+        first.id, 2, "call-3", "delete_everything", {"x": "a\x00b"}, "unknown_tool"))
+    await t.call("tool bad round", store.record_tool_call(first.id, 0, "c", "n", {}, "ok"))
+    await t.call("tool bad outcome", store.record_tool_call(first.id, 1, "c", "n", {}, "fine"))
+    await t.call("tool bad arguments", store.record_tool_call(first.id, 1, "c", "n", [1], "ok"))
+    await t.call("tool missing message", store.record_tool_call(MISSING, 1, "c", "n", {}, "ok"))
+    await t.call("tool results", store.list_tool_results(scoped.id))
+    await t.call("tool results of message", store.list_tool_results(scoped.id, first.id))
+    await t.call("tool results other conversation", store.list_tool_results(everywhere.id))
+    saved = await t.call("citations", store.record_citations(first.id, [
+        CitationInput(1, passages[0].id, "verified", 10, 17), CitationInput(9, None, "unverified", 30, 37)]))
+    await t.call("citations again", store.record_citations(first.id, [CitationInput(2, passages[1].id, "verified", 4, 11)]))
+    await t.call("citations foreign passage", store.record_citations(first.id, [CitationInput(1, MISSING, "verified", 0, 5)]))
+    await t.call("citations missing message", store.record_citations(MISSING, []))
+    await t.call("citations bad item", store.record_citations(first.id, ["x"]))
+    assert saved is not None
+
+    # fim da resposta, estados finais imutáveis e custo
+    await t.call("finish", store.finish_assistant_message(
+        first.id, status="incomplete", content="Resposta [ref:2] parcial", status_reason="max_tokens",
+        finish_reason="max_tokens", usage=[{"completeness": "complete", "input_tokens": 5, "output_tokens": 7}],
+        cost_status="computed", cost_amount_usd=Decimal("0.0012"), cost_calls=[{"status": "computed"}],
+        annotations={"citations": [], "numbers": []}, notices=[{"code": "history_trimmed", "message": "m"}],
+        tool_rounds=2))
+    await t.call("finish again", store.finish_assistant_message(first.id, status="completed", content="outra"))
+    await t.call("finish missing", store.finish_assistant_message(MISSING, status="completed", content="x"))
+    await t.call("finish user message", store.finish_assistant_message(user.id, status="completed", content="x"))
+    await t.call("finish bad status", store.finish_assistant_message(first.id, status="generating", content="x"))
+    second = await t.call("assistant start after final", store.start_assistant_message(scoped.id, "ollama", "llama3.2:3b"))
+    await t.call("finish completed empty", store.finish_assistant_message(second.id, status="completed", content=""))
+    await t.call("finish cost without status", store.finish_assistant_message(
+        second.id, status="completed", content="r", cost_amount_usd=1))
+    await t.call("finish bad amount", store.finish_assistant_message(
+        second.id, status="completed", content="r", cost_status="computed", cost_amount_usd="abc"))
+    await t.call("finish negative amount", store.finish_assistant_message(
+        second.id, status="completed", content="r", cost_status="computed", cost_amount_usd="-1"))
+    await t.call("finish local zero", store.finish_assistant_message(
+        second.id, status="completed", content="r", cost_status="local_zero", cost_amount_usd=0))
+    third = await store.start_assistant_message(scoped.id)
+    await t.call("finish unknown cost", store.finish_assistant_message(
+        third.id, status="error", content="", status_reason="provider_error", error_message="falha",
+        cost_status="unknown"))
+    fourth = await store.start_assistant_message(scoped.id)
+    await t.call("finish unavailable cost", store.finish_assistant_message(
+        fourth.id, status="interrupted", content="par", cost_status="unavailable"))
+    await t.call("messages", store.list_messages(scoped.id))
+    await t.call("messages window", store.list_messages(scoped.id, limit=2, offset=1))
+    await t.call("messages beyond the end", store.list_messages(scoped.id, offset=50))
+    await t.call("messages missing conversation", store.list_messages(MISSING))
+    await t.call("message", store.get_message(first.id))
+    await t.call("message missing", store.get_message(MISSING))
+    await t.call("cost totals", store.conversation_cost_totals(scoped.id))
+    await t.call("cost totals empty", store.conversation_cost_totals(read_only.id))
+    await t.call("cost totals missing", store.conversation_cost_totals(MISSING))
+
+    # propostas
+    await store.add_user_message(read_only.id, "converta tudo")
+    ro_answer = await store.start_assistant_message(read_only.id)
+    proposal = await t.call("proposal", store.create_proposal(
+        read_only.id, ro_answer.id, "convert", doc0.id, "a.pdf", project.id, "  converter  ", "docling"))
+    await t.call("proposal reprocess default engine", store.create_proposal(
+        read_only.id, ro_answer.id, "reprocess", doc1.id, "b.pdf", project.id, "melhorar"))
+    await t.call("proposal bad kind", store.create_proposal(read_only.id, ro_answer.id, "delete", doc0.id, "a", project.id, "r"))
+    await t.call("proposal bad engine", store.create_proposal(
+        read_only.id, ro_answer.id, "convert", doc0.id, "a", project.id, "r", "gpt"))
+    await t.call("proposal long reason", store.create_proposal(
+        read_only.id, ro_answer.id, "convert", doc0.id, "a", project.id, "x" * 501))
+    await t.call("proposal message of another conversation", store.create_proposal(
+        scoped.id, ro_answer.id, "convert", doc0.id, "a", project.id, "r"))
+    await t.call("proposal missing message", store.create_proposal(
+        read_only.id, MISSING, "convert", doc0.id, "a", project.id, "r"))
+    await t.call("get proposal", store.get_proposal(read_only.id, proposal.id))
+    await t.call("get proposal other conversation", store.get_proposal(scoped.id, proposal.id))
+    await t.call("decline", store.decline_proposal(read_only.id, proposal.id))
+    await t.call("decline again", store.decline_proposal(read_only.id, proposal.id))
+    await t.call("decline missing", store.decline_proposal(read_only.id, MISSING))
+    await t.call("list proposals", store.list_proposals(read_only.id))
+    await t.call("list proposals of message", store.list_proposals(read_only.id, ro_answer.id))
+    await t.call("list proposals empty", store.list_proposals(scoped.id))
+
+    # recuperação de geração órfã
+    live_conv = await store.create_conversation(None, "viva")
+    dead_conv = await store.create_conversation(None, "órfã")
+    live = await store.start_assistant_message(live_conv.id)
+    await store.start_assistant_message(dead_conv.id)
+    await t.call("interrupt stale", store.interrupt_stale_generations([live.id]))
+    await t.call("interrupt stale again", store.interrupt_stale_generations([live.id]))
+    await t.call("interrupt bad id", store.interrupt_stale_generations([0]))
+    await t.call("start after recovery", store.start_assistant_message(dead_conv.id))
+
+    # projeto excluído: conversas do escopo somem, as de "todos" ficam
+    e_user = await store.add_user_message(everywhere.id, "pergunta")
+    await store.record_passages(everywhere.id, e_user.id, [PassageInput(chunks0[1])])
+    await t.call("delete project", store.delete_project(project.id))
+    await t.call("scoped gone", store.get_conversation(scoped.id))
+    await t.call("all-scope kept", store.get_conversation(everywhere.id))
+    await t.call("passage state deleted", store.list_passages(everywhere.id))
+    await t.call("scoped messages gone", store.list_messages(scoped.id))
+    await t.call("delete conversation", store.delete_conversation(everywhere.id))
+    await t.call("delete conversation again", store.delete_conversation(everywhere.id))
+    await t.call("passages gone", store.list_passages(everywhere.id))
+
+
 async def _same(left, right):
     return left == right
 
@@ -607,6 +793,7 @@ SCENARIOS = [
     scenario_index_runs_and_swap,
     scenario_index_categories,
     scenario_index_settings_and_requests,
+    scenario_chat,
 ]
 
 

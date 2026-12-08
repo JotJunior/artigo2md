@@ -494,6 +494,31 @@ def test_every_public_operation_is_exposed_on_store_and_session():
 _TREE = ast.parse(SOURCE_FILE.read_text(encoding="utf-8"))
 
 
+def _module_sql_constants() -> dict[str, ast.expr]:
+    """Atribuições de nível de módulo cujo valor é texto constante (ou soma de textos/constantes do módulo)."""
+    found: dict[str, ast.expr] = {}
+    for stmt in _TREE.body:
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            if _constant_text(stmt.value, found):
+                found[stmt.targets[0].id] = stmt.value
+    return found
+
+
+def _constant_text(node: ast.expr, known: dict[str, ast.expr]) -> bool:
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, str)
+    if isinstance(node, ast.Name):
+        return node.id in known
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _constant_text(node.left, known) and _constant_text(node.right, known)
+    return False
+
+
+def _is_module_constant_sql(node: ast.expr) -> bool:
+    """SQL montado só de constantes do módulo (nada que dependa de entrada do usuário)."""
+    return isinstance(node, ast.Name) and node.id in _module_sql_constants()
+
+
 def test_every_sql_string_is_constant_or_uses_only_fixed_fragments():
     """4.1.4: nenhum valor do usuário é concatenado em SQL; só `_transition` monta SQL, com constantes."""
     checked = 0
@@ -506,7 +531,7 @@ def test_every_sql_string_is_constant_or_uses_only_fixed_fragments():
             continue
         sql = node.args[0]
         checked += 1
-        if isinstance(sql, ast.Constant):
+        if isinstance(sql, ast.Constant) or _is_module_constant_sql(sql):
             continue
         assert isinstance(sql, ast.JoinedStr), ast.dump(sql)
         names = {v.value.id for v in sql.values if isinstance(v, ast.FormattedValue)}

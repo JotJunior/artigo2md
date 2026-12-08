@@ -146,7 +146,10 @@ indica `deleted`; apagar a conversa os remove (US2, cenário 4).
 | `created_at` | timestamptz NOT NULL DEFAULT now() | |
 | `decided_at` | timestamptz NULL | instante da confirmação, recusa ou falha |
 
-CHECKs: `kind`, `status`, `engine` nas listas; `status = 'confirmed'` ⇒ `job_id IS NOT NULL` na gravação.
+CHECKs: `kind`, `status`, `engine` nas listas; `reason` com 1 a 500 caracteres. `status = 'confirmed'` ⇒ `job_id IS NOT NULL`
+vale **na gravação**, aplicado por gatilho (`chat_proposals_require_job`) e não por CHECK: a exclusão do documento remove o
+job em cascata e `ON DELETE SET NULL` deixa a proposta `confirmed` sem `job_id`, o que um CHECK recusaria, impedindo a
+exclusão do documento (implementação em `0006_chat.sql`, tarefa 2.1).
 
 ### Validação ao propor (FR-021, FR-022)
 
@@ -183,15 +186,15 @@ conforme o docstring dele):
 
 | Operação | Efeito |
 |----------|--------|
-| `create_conversation(project_id, title, mode)` | 404 se o projeto não existe; recusa projeto arquivado |
-| `list_conversations(project_id \| None, include_all_scope, limit, offset)` | lista por `updated_at DESC, id DESC` |
-| `get_conversation(conversation_id)` / `delete_conversation(conversation_id)` | `ConversationNotFoundError` |
-| `add_user_message` / `start_assistant_message` / `finish_assistant_message` | gravação da pergunta, abertura `generating` (viola o índice parcial → erro próprio) e fechamento final |
-| `interrupt_stale_generations(exclude_message_ids)` | Decision 15 da research |
-| `list_messages(conversation_id, limit, offset)` | com citações, avisos e custo |
-| `record_passages(conversation_id, message_id, chunk_ids)` | lê `chunks`/`documents`/`projects` e grava retratos, devolvendo as `ref` (reaproveita a existente) |
-| `get_passage_by_ref(conversation_id, ref)` / `get_neighbor_chunk(run_id, ordinal, direction)` | ferramenta de vizinho |
-| `record_tool_call(...)` / `list_tool_results(conversation_id)` | base da conferência de números (devolve também `name` e `outcome`, para separar numeral estruturado de texto de trecho) |
-| `record_citations(message_id, citations)` | |
-| `create_proposal(...)` / `confirm_proposal(...)` / `decline_proposal(...)` / `list_proposals(conversation_id)` | máquina de estados acima |
+| `create_conversation(project_id, title, mode)` | `ProjectNotFoundError` se o projeto não existe; `ProjectArchivedError` se arquivado; `title` omitido = "Nova conversa" |
+| `list_conversations(project_id, include_all_scope, limit, offset)` | por `updated_at DESC, id DESC`; sem `project_id` lista todas; com ele, as do projeto e, só com `include_all_scope`, também as de escopo "todos" |
+| `get_conversation(conversation_id)` / `delete_conversation(conversation_id)` | `ConversationNotFoundError`; a conversa traz `project_name` (nulo no escopo "todos") |
+| `add_user_message` / `start_assistant_message` / `finish_assistant_message` / `get_message` | gravação da pergunta (`completed`), abertura `generating` (viola o índice parcial → `GenerationActiveError`) e fechamento final (estado final não muda: `ChatMessageStateError`) |
+| `interrupt_stale_generations(exclude_message_ids)` | Decision 15 da research: `interrupted`, `status_reason = api_restarted`, custo `unavailable` |
+| `list_messages(conversation_id, limit, offset)` | com citações (cada uma com o trecho e o `document_state`), avisos e custo |
+| `record_passages(conversation_id, message_id, passages)` | `passages` = `PassageInput(chunk_id, outdated, document_absent)`: os indicadores vêm da busca na hora (categoria do documento), o store lê `chunks`/`documents`/`projects` e grava os retratos, devolvendo um `RetrievedPassage` por item (reaproveita a `ref` existente) |
+| `list_passages(conversation_id, refs)` / `get_passage_by_ref(conversation_id, ref)` / `get_neighbor_chunk(run_id, ordinal, direction)` | retrato com `document_state` calculado na leitura; vizinho da MESMA run, `None` nos extremos e com a run removida |
+| `record_tool_call(...)` / `list_tool_results(conversation_id, message_id)` | base da conferência de números (devolve também `name` e `outcome`, para separar numeral estruturado de texto de trecho) |
+| `record_citations(message_id, citations)` | substitui as citações da resposta (idempotente); `verified` só aponta para trecho da mesma conversa |
+| `create_proposal(...)` / `get_proposal` / `list_proposals` / `decline_proposal` / `confirm_proposal(...)` | máquina de estados acima (`confirm_proposal` é a tarefa 4.2) |
 | `conversation_cost_totals(conversation_id)` | soma `computed` e conta os demais estados |

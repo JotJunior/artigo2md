@@ -69,49 +69,49 @@ Ref: checklists/api.md CHK019 [Ambiguity]; spec.md FR-021, US5; data-model.md, "
 
 Ref: data-model.md (seis entidades); plan.md, fase 1; src/artigo2md/store/migrations/0004_assistant.sql e 0005_document_index.sql (estilo; migrações anteriores são imutáveis, o runner confere o checksum). Pendência humana: checklists/security.md CHK019 {humano} (retenção, limite de tamanho por conversa, criptografia em repouso) — esta tarefa NÃO cria política de retenção nem limite além dos declarados em data-model.md e FR-031; a resposta do dono do produto, quando vier (9.2), entra como incremento
 
-- [ ] 2.1.1 Ler `0004_assistant.sql`, `0005_document_index.sql` e o runner de migrações em src/artigo2md/store/ para reproduzir o estilo e a regra de checksum; citar arquivo e linha na Decisão
-- [ ] 2.1.2 Escrever `chat_conversations` e `chat_messages` (CHECKs de `mode`, `role`, `status`, `cost_status` e `cost_amount_usd`, índice único parcial de uma mensagem `generating` por conversa, índice da lista)
-- [ ] 2.1.3 Escrever `chat_passages` (UNIQUE `(conversation_id, ref)` e `(conversation_id, chunk_id)`, CHECK de páginas no padrão de `chunks_pages_check`), `chat_citations` (CHECK `verified` equivale a `passage_id` não nulo) e `chat_tool_calls`
-- [ ] 2.1.4 Escrever `chat_proposals` (FK para `jobs` com ON DELETE SET NULL, CHECK `confirmed` implica `job_id`) e as cascatas (projeto remove conversas do escopo dele; conversa remove mensagens, trechos, citações, chamadas e propostas)
-- [ ] 2.1.5 Teste de migração com banco real (`ARTIGO2MD_DB_TESTS=1`): aplica 0001 a 0006, checksum estável, CHECKs recusam valores fora da lista, índice parcial recusa a segunda `generating`, exclusão de projeto remove conversas do escopo do projeto e preserva as de "todos"
-- [ ] 2.1.6 Conferir que nenhuma coluna, limite ou política de retenção além do declarado foi criada (a pendência CHK019 segue aberta e registrada na tarefa 9.2)
+- [x] 2.1.1 Ler `0004_assistant.sql`, `0005_document_index.sql` e o runner de migrações em src/artigo2md/store/ para reproduzir o estilo e a regra de checksum; citar arquivo e linha na Decisão
+- [x] 2.1.2 Escrever `chat_conversations` e `chat_messages` (CHECKs de `mode`, `role`, `status`, `cost_status` e `cost_amount_usd`, índice único parcial de uma mensagem `generating` por conversa, índice da lista)
+- [x] 2.1.3 Escrever `chat_passages` (UNIQUE `(conversation_id, ref)` e `(conversation_id, chunk_id)`, CHECK de páginas no padrão de `chunks_pages_check`), `chat_citations` (CHECK `verified` equivale a `passage_id` não nulo) e `chat_tool_calls`
+- [x] 2.1.4 Escrever `chat_proposals` (FK para `jobs` com ON DELETE SET NULL, CHECK `confirmed` implica `job_id`) e as cascatas (projeto remove conversas do escopo dele; conversa remove mensagens, trechos, citações, chamadas e propostas)
+- [x] 2.1.5 Teste de migração com banco real (`ARTIGO2MD_DB_TESTS=1`): aplica 0001 a 0006, checksum estável, CHECKs recusam valores fora da lista, índice parcial recusa a segunda `generating`, exclusão de projeto remove conversas do escopo do projeto e preserva as de "todos"
+- [x] 2.1.6 Conferir que nenhuma coluna, limite ou política de retenção além do declarado foi criada (a pendência CHK019 segue aberta e registrada na tarefa 9.2)
 
 ### 2.2 Modelos e erros do store `[A]`
 
 Ref: data-model.md; src/artigo2md/store/models.py e src/artigo2md/store/errors.py (padrão de `__post_init__` e das listas fechadas); spec.md Key Entities
 
-- [ ] 2.2.1 Dataclasses `Conversation`, `ChatMessage`, `RetrievedPassage`, `Citation`, `ToolInvocation`, `ActionProposal` e o agregado de custo da conversa, com `__post_init__` no padrão de models.py
-- [ ] 2.2.2 Constantes das listas fechadas (modos, papéis, estados, resultados de ferramenta, tipos e estados de proposta) reaproveitando `REQUESTED_ENGINES`
-- [ ] 2.2.3 Erros `ConversationNotFoundError`, `GenerationActiveError` e `ProposalStateError` em errors.py, no padrão dos existentes
-- [ ] 2.2.4 Testes unitários: `__post_init__` recusa valor fora da lista e combinação inválida; erros têm a hierarquia esperada
+- [x] 2.2.1 Dataclasses `Conversation`, `ChatMessage`, `RetrievedPassage`, `Citation`, `ToolInvocation`, `ActionProposal` e o agregado de custo da conversa, com `__post_init__` no padrão de models.py
+- [x] 2.2.2 Constantes das listas fechadas (modos, papéis, estados, resultados de ferramenta, tipos e estados de proposta) reaproveitando `REQUESTED_ENGINES`
+- [x] 2.2.3 Erros `ConversationNotFoundError`, `GenerationActiveError` e `ProposalStateError` em errors.py, no padrão dos existentes
+- [x] 2.2.4 Testes unitários: `__post_init__` recusa valor fora da lista e combinação inválida; erros têm a hierarquia esperada
 
 ### 2.3 Operações do repositório: conversas e mensagens `[A]`
 
 Ref: data-model.md, tabela "Repositório"; spec.md FR-001, FR-002, FR-003, FR-007, FR-033, FR-034; research.md Decision 15; src/artigo2md/store/repository.py (`_OPERATIONS`)
 
-- [ ] 2.3.1 `create_conversation` (404 de projeto inexistente, recusa projeto arquivado), `list_conversations` (por `updated_at` e `id` decrescentes, filtro opcional de projeto), `get_conversation` e `delete_conversation`
-- [ ] 2.3.2 `add_user_message`, `start_assistant_message` (violação do índice parcial vira `GenerationActiveError`) e `finish_assistant_message` (estados finais não mudam mais; pergunta gravada antes da primeira chamada ao provedor)
-- [ ] 2.3.3 `interrupt_stale_generations(exclude_message_ids)` com aviso `api_restarted` e `list_messages` com citações, avisos e custo, ordenadas por `id`
-- [ ] 2.3.4 Delegar as operações em `_OPERATIONS` e cobrir com teste de banco real (`ARTIGO2MD_DB_TESTS=1`): ordem estável, cascata, estados finais imutáveis, segunda geração recusada
+- [x] 2.3.1 `create_conversation` (404 de projeto inexistente, recusa projeto arquivado), `list_conversations` (por `updated_at` e `id` decrescentes, filtro opcional de projeto), `get_conversation` e `delete_conversation`
+- [x] 2.3.2 `add_user_message`, `start_assistant_message` (violação do índice parcial vira `GenerationActiveError`) e `finish_assistant_message` (estados finais não mudam mais; pergunta gravada antes da primeira chamada ao provedor)
+- [x] 2.3.3 `interrupt_stale_generations(exclude_message_ids)` com aviso `api_restarted` e `list_messages` com citações, avisos e custo, ordenadas por `id`
+- [x] 2.3.4 Delegar as operações em `_OPERATIONS` e cobrir com teste de banco real (`ARTIGO2MD_DB_TESTS=1`): ordem estável, cascata, estados finais imutáveis, segunda geração recusada
 
 ### 2.4 Operações do repositório: trechos, ferramentas, citações, propostas e custo `[A]`
 
 Ref: data-model.md, entidades `chat_passages`, `chat_citations`, `chat_tool_calls`, `chat_proposals`; research.md Decisions 3, 10, 12; spec.md FR-011, FR-015, FR-020
 
-- [ ] 2.4.1 `record_passages` (lê `chunks`, `documents` e `projects`, grava o retrato, `ref` sequencial por conversa, reaproveita a `ref` do mesmo `chunk_id`), `get_passage_by_ref` e `get_neighbor_chunk` (mesmo `run_id`, `ordinal` mais ou menos 1)
-- [ ] 2.4.2 `record_tool_call` e `list_tool_results` devolvendo o nome da ferramenta junto de cada resultado, para a conferência de números separar numeral estruturado de texto de trecho (regra decidida em 1.1)
-- [ ] 2.4.3 `record_citations` e o cálculo de `document_state` (`current`, `changed`, `absent`, `deleted`) na leitura, sem gravar
-- [ ] 2.4.4 `create_proposal`, `decline_proposal` e `list_proposals` com a máquina de estados do data-model (a confirmação transacional é a tarefa 4.2)
-- [ ] 2.4.5 `conversation_cost_totals`: soma só as mensagens `computed` e conta à parte os demais estados
-- [ ] 2.4.6 Testes de banco real de cada operação: `ref` reaproveitada, vizinho nos extremos e com run removida, `document_state` nos quatro casos, totais de custo, propostas nas transições válidas e inválidas
+- [x] 2.4.1 `record_passages` (lê `chunks`, `documents` e `projects`, grava o retrato, `ref` sequencial por conversa, reaproveita a `ref` do mesmo `chunk_id`), `get_passage_by_ref` e `get_neighbor_chunk` (mesmo `run_id`, `ordinal` mais ou menos 1)
+- [x] 2.4.2 `record_tool_call` e `list_tool_results` devolvendo o nome da ferramenta junto de cada resultado, para a conferência de números separar numeral estruturado de texto de trecho (regra decidida em 1.1)
+- [x] 2.4.3 `record_citations` e o cálculo de `document_state` (`current`, `changed`, `absent`, `deleted`) na leitura, sem gravar
+- [x] 2.4.4 `create_proposal`, `decline_proposal` e `list_proposals` com a máquina de estados do data-model (a confirmação transacional é a tarefa 4.2)
+- [x] 2.4.5 `conversation_cost_totals`: soma só as mensagens `computed` e conta à parte os demais estados
+- [x] 2.4.6 Testes de banco real de cada operação: `ref` reaproveitada, vizinho nos extremos e com run removida, `document_state` nos quatro casos, totais de custo, propostas nas transições válidas e inválidas
 
 ### 2.5 Paridade do `fake_store` `[A]`
 
 Ref: tests/fake_store.py; tests/test_fake_store_parity.py (compara o fake com o `Store` real); plan.md, fase 1
 
-- [ ] 2.5.1 Implementar em tests/fake_store.py cada operação das tarefas 2.3 e 2.4 com o mesmo contrato e os mesmos erros
-- [ ] 2.5.2 Acrescentar a tests/test_fake_store_parity.py os cenários de conversas, mensagens, índice parcial, `ref`, vizinho, propostas e custo
-- [ ] 2.5.3 Rodar `uv run pytest tests/test_fake_store_parity.py` e o conjunto completo, todos verdes
+- [x] 2.5.1 Implementar em tests/fake_store.py cada operação das tarefas 2.3 e 2.4 com o mesmo contrato e os mesmos erros
+- [x] 2.5.2 Acrescentar a tests/test_fake_store_parity.py os cenários de conversas, mensagens, índice parcial, `ref`, vizinho, propostas e custo
+- [x] 2.5.3 Rodar `uv run pytest tests/test_fake_store_parity.py` e o conjunto completo, todos verdes
 
 ---
 

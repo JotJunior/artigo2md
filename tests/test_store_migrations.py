@@ -24,6 +24,7 @@ SQL_0001 = (MIGRATIONS_DIR / "0001_initial.sql").read_text(encoding="utf-8")
 SQL_0002 = (MIGRATIONS_DIR / "0002_project_api.sql").read_text(encoding="utf-8")
 SQL_0004 = (MIGRATIONS_DIR / "0004_assistant.sql").read_text(encoding="utf-8")
 SQL_0005 = (MIGRATIONS_DIR / "0005_document_index.sql").read_text(encoding="utf-8")
+SQL_0006 = (MIGRATIONS_DIR / "0006_chat.sql").read_text(encoding="utf-8")
 
 
 def _current_check_lists() -> dict[str, tuple[str, ...]]:
@@ -115,7 +116,7 @@ def test_sql_declares_the_documented_objects():
 def test_sql_identifiers_are_ascii_snake_case_english_shape():
     """Quickstart, cenário 14.4 (FR-020): todo identificador declarado é ASCII `snake_case`."""
     names: list[str] = []
-    for sql in (SQL_0001, SQL_0002, SQL_0004, SQL_0005):
+    for sql in (SQL_0001, SQL_0002, SQL_0004, SQL_0005, SQL_0006):
         names += re.findall(
             r"CREATE (?:OR REPLACE )?(?:UNIQUE )?(?:TABLE|INDEX|FUNCTION|TRIGGER|CONSTRAINT TRIGGER) (\w+)", sql
         )
@@ -479,7 +480,8 @@ def test_migration_0005_only_adds_and_never_touches_other_tables_but_the_event_c
 def test_runner_applies_0005_in_one_migration_with_the_extension_first():
     migration = next(m for m in migrator.known_migrations() if m.version == 5)
     connection = FakeConnection(history=[(m.version, m.checksum) for m in migrator.known_migrations() if m.version < 5])
-    report = asyncio.run(migrator.apply_migrations_on(connection, list(migrator.known_migrations())))
+    # Só até a 0005: as migrações seguintes têm testes próprios.
+    report = asyncio.run(migrator.apply_migrations_on(connection, list(migrator.known_migrations())[:5]))
     assert report.applied == (5,)
     executed = [s for s in connection.statements if s == migration.sql]
     assert len(executed) == 1  # o arquivo inteiro roda numa só chamada, dentro da transação do runner

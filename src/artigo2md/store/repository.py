@@ -17,9 +17,11 @@ import contextlib
 import functools
 import json
 import math
+import re
 import unicodedata
 from collections.abc import AsyncIterator, Sequence
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import asyncpg
@@ -28,8 +30,12 @@ from .config import DbSettings
 from .errors import (
     ActiveIndexRunExistsError,
     ActiveJobExistsError,
+    ChatMessageNotFoundError,
+    ChatMessageStateError,
+    ConversationNotFoundError,
     DatabaseUnavailableError,
     DocumentNotFoundError,
+    GenerationActiveError,
     IndexRunIncompleteError,
     IndexRunNotFoundError,
     IndexScopeError,
@@ -37,8 +43,11 @@ from .errors import (
     InvalidIndexRunTransitionError,
     InvalidJobTransitionError,
     JobNotFoundError,
+    ProjectArchivedError,
     ProjectNameTakenError,
     ProjectNotFoundError,
+    ProposalNotFoundError,
+    ProposalStateError,
     StoreDatabaseError,
     StoreError,
     StoreNotFoundError,
@@ -46,25 +55,40 @@ from .errors import (
 )
 from .models import (
     ASSISTANT_PROVIDERS,
+    CHAT_COST_STATUSES,
+    CHAT_MODES,
+    CHAT_TOOL_OUTCOMES,
     DEFAULT_ASSISTANT_PROVIDER,
+    DEFAULT_CHAT_MODE,
+    DEFAULT_CHAT_TITLE,
     DEFAULT_REMOTE_MODEL,
     EMBEDDING_DIMENSION,
     EVENT_TYPES,
+    FINAL_CHAT_MESSAGE_STATUSES,
     INDEX_DOCUMENT_STATES,
     INDEX_ORIGINS,
     INDEX_REMOVAL_OPERATIONS,
     INDEX_REQUEST_KINDS,
     INDEX_SCOPES,
+    MAX_CHAT_TITLE_CHARS,
+    MAX_PROPOSAL_REASON_CHARS,
+    PROPOSAL_KINDS,
     REMOVAL_OPERATIONS,
     NOT_PROCESSED,
     REQUESTED_ENGINES,
     SOURCE_KINDS,
     SOURCE_MODES,
     AbsentSync,
+    ActionProposal,
     ArchiveOutcome,
     AssistantSettings,
     Attempt,
+    ChatCostTotals,
+    ChatMessage,
     ChunkInput,
+    Citation,
+    CitationInput,
+    Conversation,
     Document,
     DocumentStatus,
     EmbeddingModel,
@@ -91,13 +115,16 @@ from .models import (
     PageMapEntryRecord,
     PageMapRecord,
     NoticeAcceptance,
+    PassageInput,
     Project,
     ProjectDeletionAudit,
     QualityRecord,
     Result,
     ResultSummary,
+    RetrievedPassage,
     Source,
     TextHit,
+    ToolInvocation,
     VectorHit,
     VectorWriteOutcome,
     is_test_database_name,
@@ -121,7 +148,14 @@ INDEX_CANDIDATES = 50
 MAX_INDEX_QUERY_CHARS = 1000
 MAX_INDEX_DOCUMENTS_PAGE = 500
 
+# Assistente do acervo (feature chat-engine): página de mensagens/conversas (contracts/chat-http.md: 1..500), aviso gravado
+# nas respostas órfãs (Decision 15) e a regra do identificador de modelo (a mesma de `api/routes/assistant.py`).
+MAX_CHAT_PAGE = 500
+API_RESTARTED_MESSAGE = "A API foi reiniciada durante a geração; a resposta ficou incompleta."
+_MODEL_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
 _NAME_INDEX = "projects_active_name_key"
+_ACTIVE_GENERATION_INDEX = "chat_messages_one_generating_per_conversation"
 _ACTIVE_JOB_INDEX = "jobs_one_active_per_document"
 _ACTIVE_INDEX_RUN_INDEX = "index_runs_one_active_per_document"
 
@@ -196,6 +230,8 @@ def _translate(
                 return ActiveJobExistsError("O documento já tem um job pendente ou em andamento.")
             if constraint == _ACTIVE_INDEX_RUN_INDEX:
                 return ActiveIndexRunExistsError("O documento já tem uma indexação pendente ou em andamento.")
+            if constraint == _ACTIVE_GENERATION_INDEX:
+                return GenerationActiveError("A conversa já tem uma resposta em geração.")
             return StoreDatabaseError("O banco recusou a gravação por duplicidade.")
         if isinstance(exc, asyncpg.ForeignKeyViolationError):
             return fk_error or StoreValidationError(
@@ -448,6 +484,151 @@ def _row_to_index_document_state(row: Any) -> IndexDocumentState:
         last_error_code=row["last_error_code"], last_error_message=row["last_error_message"],
         last_finished_at=row["last_finished_at"], last_attempts=row["last_attempts"],
         path=row["path"], active_job_id=row["active_job_id"], stale_active=bool(row["stale_active"]),
+    )
+
+
+# --- Assistente do acervo (migração 0006): validação e mapeamento ---------------------------------------------
+
+
+def _chat_title(title: Any) -> str:
+    if title is None:
+        return DEFAULT_CHAT_TITLE
+    clean = _text(title, "title").strip()
+    if not 1 <= len(clean) <= MAX_CHAT_TITLE_CHARS:
+        raise StoreValidationError(f"O título precisa ter de 1 a {MAX_CHAT_TITLE_CHARS} caracteres.")
+    return clean
+
+
+def _page_limit(limit: Any, maximum: int) -> int:
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= maximum:
+        raise StoreValidationError(f"O limite precisa estar entre 1 e {maximum}.")
+    return limit
+
+
+def _page_offset(offset: Any) -> int:
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise StoreValidationError("O deslocamento (offset) não pode ser negativo.")
+    return offset
+
+
+def _optional_text(value: Any, label: str) -> str | None:
+    return None if value is None else _text(value, label, allow_empty=True)
+
+
+def _strip_nul(value: Any) -> Any:
+    """Remove o caractere nulo de todo texto de um valor JSON (o `jsonb` do Postgres não o aceita)."""
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, dict):
+        return {_strip_nul(key): _strip_nul(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_strip_nul(item) for item in value]
+    return value
+
+
+def _json(value: Any) -> str:
+    try:
+        return json.dumps(_strip_nul(value), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except (TypeError, ValueError):
+        raise StoreValidationError("Algum valor informado não pode ser gravado como JSON.") from None
+
+
+def _json_or_none(value: Any) -> str | None:
+    return None if value is None else _json(value)
+
+
+def _from_json(value: Any) -> Any:
+    """`jsonb` sem codec registrado chega como texto (mesma convenção de `_row_to_page_map`)."""
+    return json.loads(value) if isinstance(value, (str, bytes)) else value
+
+
+def _cost_amount(value: Any) -> Decimal | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (Decimal, int, str)):
+        raise StoreValidationError("O valor do custo precisa ser um decimal, inteiro ou texto numérico.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        raise StoreValidationError("O valor do custo não é um número.") from None
+    if not amount.is_finite() or amount < 0:
+        raise StoreValidationError("O valor do custo precisa ser finito e não negativo.")
+    return amount
+
+
+def _document_name(path: str) -> str:
+    """Último componente do caminho (mesma regra de `api/search_service.py`, contracts/http-index.md)."""
+    return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+
+
+# Trecho recuperado com o estado ATUAL do documento (calculado na leitura, nunca gravado): `deleted` (documento não
+# existe mais), `absent` (`index_documents.absent_at`), `changed` (outra run ativa) ou `current` (data-model.md).
+_PASSAGE_SELECT = (
+    "SELECT p.*, CASE WHEN d.id IS NULL THEN 'deleted' WHEN idx.absent_at IS NOT NULL THEN 'absent' "
+    "WHEN idx.active_run_id IS DISTINCT FROM p.run_id THEN 'changed' ELSE 'current' END AS document_state "
+    "FROM chat_passages p LEFT JOIN documents d ON d.id = p.document_id "
+    "LEFT JOIN index_documents idx ON idx.document_id = p.document_id"
+)
+_PASSAGES_LIST_SQL = (
+    _PASSAGE_SELECT + " WHERE p.conversation_id = $1 AND ($2::int[] IS NULL OR p.ref = ANY($2::int[])) ORDER BY p.ref"
+)
+_PASSAGE_BY_REF_SQL = _PASSAGE_SELECT + " WHERE p.conversation_id = $1 AND p.ref = $2"
+_CITATIONS_SQL = (
+    "SELECT ci.id AS citation_id, ci.message_id, ci.ref AS citation_ref, ci.status AS citation_status, "
+    "ci.span_start, ci.span_end, ps.* FROM chat_citations ci LEFT JOIN ("
+    + _PASSAGE_SELECT
+    + ") ps ON ps.id = ci.passage_id "
+    "WHERE ci.message_id = ANY($1::bigint[]) ORDER BY ci.message_id, ci.span_start, ci.id"
+)
+
+
+def _row_to_conversation(row: Any) -> Conversation:
+    return Conversation(
+        id=row["id"], project_id=row["project_id"], title=row["title"], mode=row["mode"],
+        created_at=row["created_at"], updated_at=row["updated_at"], project_name=row["project_name"],
+    )
+
+
+def _row_to_chat_message(row: Any, citations: tuple[Citation, ...] = ()) -> ChatMessage:
+    return ChatMessage(
+        id=row["id"], conversation_id=row["conversation_id"], role=row["role"], content=row["content"],
+        status=row["status"], status_reason=row["status_reason"], error_message=row["error_message"],
+        provider=row["provider"], model=row["model"], finish_reason=row["finish_reason"],
+        provider_finish_reason=row["provider_finish_reason"],
+        usage=_from_json(row["usage"]), cost_status=row["cost_status"], cost_amount_usd=row["cost_amount_usd"],
+        cost_calls=_from_json(row["cost_calls"]), annotations=_from_json(row["annotations"]),
+        notices=_from_json(row["notices"]), tool_rounds=row["tool_rounds"], created_at=row["created_at"],
+        finished_at=row["finished_at"], citations=citations,
+    )
+
+
+def _row_to_passage(row: Any) -> RetrievedPassage:
+    return RetrievedPassage(
+        id=row["id"], conversation_id=row["conversation_id"], ref=row["ref"], chunk_id=row["chunk_id"],
+        run_id=row["run_id"], ordinal=row["ordinal"], project_id=row["project_id"],
+        project_name=row["project_name"], document_id=row["document_id"], document_name=row["document_name"],
+        page_kind=row["page_kind"], page_start=row["page_start"], page_end=row["page_end"], text=row["text"],
+        outdated=row["outdated"], document_absent=row["document_absent"],
+        source_message_id=row["source_message_id"], retrieved_at=row["retrieved_at"],
+        document_state=row["document_state"],
+    )
+
+
+def _row_to_tool_invocation(row: Any) -> ToolInvocation:
+    return ToolInvocation(
+        id=row["id"], message_id=row["message_id"], round=row["round"], call_id=row["call_id"], name=row["name"],
+        arguments=_from_json(row["arguments"]), outcome=row["outcome"], result=_from_json(row["result"]),
+        truncated=row["truncated"], created_at=row["created_at"],
+    )
+
+
+def _row_to_proposal(row: Any) -> ActionProposal:
+    return ActionProposal(
+        id=row["id"], conversation_id=row["conversation_id"], message_id=row["message_id"], kind=row["kind"],
+        document_id=row["document_id"], document_name=row["document_name"], project_id=row["project_id"],
+        engine=row["engine"], reason=row["reason"], status=row["status"], job_id=row["job_id"],
+        failure_code=row["failure_code"], failure_message=row["failure_message"], created_at=row["created_at"],
+        decided_at=row["decided_at"],
     )
 
 
@@ -2140,6 +2321,492 @@ class StoreSession:
             await self._require_project(project_id)
         return [VectorHit(chunk=_row_to_index_chunk(row), job_id=row["job_id"], distance=float(row["distance"])) for row in rows]
 
+    # -- Assistente do acervo (migração 0006, feature chat-engine) --
+
+    async def create_conversation(
+        self, project_id: int | None, title: str | None = None, mode: str = DEFAULT_CHAT_MODE
+    ) -> Conversation:
+        """Cria a conversa de um projeto ativo (ou de todos, com `project_id` nulo). O `mode` é fixado aqui e nenhuma
+        operação o altera (FR-026). Projeto inexistente → `ProjectNotFoundError`; arquivado → `ProjectArchivedError`."""
+        _choice(mode, CHAT_MODES, "mode")
+        clean = _chat_title(title)
+        if project_id is not None:
+            project = await self._db.fetchrow(
+                "SELECT status FROM projects WHERE id = $1 FOR SHARE", _id(project_id, "project_id")
+            )
+            if project is None:
+                raise ProjectNotFoundError("Projeto não encontrado.")
+            if project["status"] == "archived":
+                raise ProjectArchivedError("O projeto está arquivado; desarquive para abrir uma conversa.")
+        row = await self._db.fetchrow(
+            "WITH c AS (INSERT INTO chat_conversations (project_id, title, mode) VALUES ($1, $2, $3) RETURNING *) "
+            "SELECT c.*, p.name AS project_name FROM c LEFT JOIN projects p ON p.id = c.project_id",
+            project_id, clean, mode, fk_error=ProjectNotFoundError("Projeto não encontrado."),
+        )
+        return _row_to_conversation(row)
+
+    async def get_conversation(self, conversation_id: int) -> Conversation:
+        row = await self._db.fetchrow(
+            "SELECT c.*, p.name AS project_name FROM chat_conversations c "
+            "LEFT JOIN projects p ON p.id = c.project_id WHERE c.id = $1",
+            _id(conversation_id, "conversation_id"),
+        )
+        if row is None:
+            raise ConversationNotFoundError("Conversa não encontrada.")
+        return _row_to_conversation(row)
+
+    async def list_conversations(
+        self, project_id: int | None = None, include_all_scope: bool = False, limit: int = 100, offset: int = 0
+    ) -> list[Conversation]:
+        """Mais recentes primeiro (`updated_at`, depois `id`, decrescentes). Sem `project_id`, lista todas as conversas;
+        com ele, as do projeto e, só se `include_all_scope`, também as de escopo "todos os projetos"."""
+        limit = _page_limit(limit, MAX_CHAT_PAGE)
+        offset = _page_offset(offset)
+        if project_id is not None:
+            project_id = _id(project_id, "project_id")
+        rows = await self._db.fetch(
+            "SELECT c.*, p.name AS project_name FROM chat_conversations c "
+            "LEFT JOIN projects p ON p.id = c.project_id "
+            "WHERE ($1::bigint IS NULL OR c.project_id = $1 OR ($2::boolean AND c.project_id IS NULL)) "
+            "ORDER BY c.updated_at DESC, c.id DESC LIMIT $3 OFFSET $4",
+            project_id, bool(include_all_scope), limit, offset,
+        )
+        return [_row_to_conversation(row) for row in rows]
+
+    async def delete_conversation(self, conversation_id: int) -> None:
+        """Remove a conversa e, em cascata, mensagens, trechos, citações, chamadas e propostas (US2)."""
+        deleted = await self._db.fetchval(
+            "DELETE FROM chat_conversations WHERE id = $1 RETURNING id", _id(conversation_id, "conversation_id")
+        )
+        if deleted is None:
+            raise ConversationNotFoundError("Conversa não encontrada.")
+
+    async def _touch_conversation(self, conversation_id: int) -> None:
+        await self._db.execute(
+            "UPDATE chat_conversations SET updated_at = clock_timestamp() WHERE id = $1", conversation_id
+        )
+
+    async def _require_conversation(self, conversation_id: int, *, lock: bool = False) -> None:
+        if lock:
+            found = await self._db.fetchval("SELECT 1 FROM chat_conversations WHERE id = $1 FOR UPDATE", conversation_id)
+        else:
+            found = await self._db.fetchval("SELECT 1 FROM chat_conversations WHERE id = $1", conversation_id)
+        if found is None:
+            raise ConversationNotFoundError("Conversa não encontrada.")
+
+    async def add_user_message(self, conversation_id: int, content: str) -> ChatMessage:
+        """Grava a pergunta (`completed`) ANTES da primeira chamada ao provedor: falha do provedor nunca a perde."""
+        conversation_id = _id(conversation_id, "conversation_id")
+        text = _text(content, "content")
+        row = await self._db.fetchrow(
+            "INSERT INTO chat_messages (conversation_id, role, content, status, finished_at) "
+            "VALUES ($1, 'user', $2, 'completed', clock_timestamp()) RETURNING *",
+            conversation_id, text, fk_error=ConversationNotFoundError("Conversa não encontrada."),
+        )
+        await self._touch_conversation(conversation_id)
+        return _row_to_chat_message(row)
+
+    async def start_assistant_message(
+        self, conversation_id: int, provider: str | None = None, model: str | None = None
+    ) -> ChatMessage:
+        """Abre a resposta em `generating`. A segunda numa conversa viola o índice único parcial e vira
+        `GenerationActiveError` (FR-007)."""
+        conversation_id = _id(conversation_id, "conversation_id")
+        if provider is not None:
+            _choice(provider, ASSISTANT_PROVIDERS, "provider")
+        if model is not None and not _MODEL_ID.fullmatch(model):
+            raise StoreValidationError("O campo model precisa ter de 1 a 128 caracteres de [A-Za-z0-9._:-].")
+        row = await self._db.fetchrow(
+            "INSERT INTO chat_messages (conversation_id, role, content, status, provider, model) "
+            "VALUES ($1, 'assistant', '', 'generating', $2, $3) RETURNING *",
+            conversation_id, provider, model, fk_error=ConversationNotFoundError("Conversa não encontrada."),
+        )
+        await self._touch_conversation(conversation_id)
+        return _row_to_chat_message(row)
+
+    async def finish_assistant_message(
+        self,
+        message_id: int,
+        *,
+        status: str,
+        content: str,
+        status_reason: str | None = None,
+        error_message: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        finish_reason: str | None = None,
+        provider_finish_reason: str | None = None,
+        usage: Sequence[Any] | None = None,
+        cost_status: str | None = None,
+        cost_amount_usd: Any = None,
+        cost_calls: Sequence[Any] | None = None,
+        annotations: Any = None,
+        notices: Sequence[Any] = (),
+        tool_rounds: int = 0,
+    ) -> ChatMessage:
+        """`generating` → estado final (`completed`, `interrupted`, `error` ou `incomplete`). Estado final não muda
+        mais: uma segunda gravação é `ChatMessageStateError`."""
+        message_id = _id(message_id, "message_id")
+        _choice(status, FINAL_CHAT_MESSAGE_STATUSES, "status")
+        text = _text(content, "content", allow_empty=status != "completed")
+        if provider is not None:
+            _choice(provider, ASSISTANT_PROVIDERS, "provider")
+        if model is not None and not _MODEL_ID.fullmatch(model):
+            raise StoreValidationError("O campo model precisa ter de 1 a 128 caracteres de [A-Za-z0-9._:-].")
+        if cost_status is not None:
+            _choice(cost_status, CHAT_COST_STATUSES, "cost_status")
+        amount = _cost_amount(cost_amount_usd)
+        if amount is not None and cost_status not in ("computed", "local_zero"):
+            raise StoreValidationError("O valor do custo só existe em computed e local_zero.")
+        if not isinstance(tool_rounds, int) or isinstance(tool_rounds, bool) or tool_rounds < 0:
+            raise StoreValidationError("O campo tool_rounds precisa ser um inteiro maior ou igual a 0.")
+        row = await self._db.fetchrow(
+            "UPDATE chat_messages SET status = $2, content = $3, status_reason = $4, error_message = $5, "
+            "provider = COALESCE($6, provider), model = COALESCE($7, model), finish_reason = $8, "
+            "provider_finish_reason = $9, usage = $10::jsonb, cost_status = $11, cost_amount_usd = $12, "
+            "cost_calls = $13::jsonb, annotations = $14::jsonb, notices = $15::jsonb, tool_rounds = $16, "
+            "finished_at = clock_timestamp() "
+            "WHERE id = $1 AND role = 'assistant' AND status = 'generating' RETURNING *",
+            message_id, status, text, _optional_text(status_reason, "status_reason"),
+            _optional_text(error_message, "error_message"), provider, model,
+            _optional_text(finish_reason, "finish_reason"),
+            _optional_text(provider_finish_reason, "provider_finish_reason"),
+            _json_or_none(usage), cost_status, amount, _json_or_none(cost_calls), _json_or_none(annotations),
+            _json(list(notices)), tool_rounds,
+        )
+        if row is None:
+            existing = await self._db.fetchval(
+                "SELECT 1 FROM chat_messages WHERE id = $1 AND role = 'assistant'", message_id
+            )
+            if existing is None:
+                raise ChatMessageNotFoundError("Mensagem não encontrada.")
+            raise ChatMessageStateError("A resposta já está em estado final e não pode mais ser alterada.")
+        await self._touch_conversation(row["conversation_id"])
+        return _row_to_chat_message(row)
+
+    async def get_message(self, message_id: int) -> ChatMessage:
+        row = await self._db.fetchrow("SELECT * FROM chat_messages WHERE id = $1", _id(message_id, "message_id"))
+        if row is None:
+            raise ChatMessageNotFoundError("Mensagem não encontrada.")
+        return _row_to_chat_message(row)
+
+    async def interrupt_stale_generations(self, exclude_message_ids: Sequence[int] = ()) -> list[ChatMessage]:
+        """Respostas `generating` que NÃO estão em `exclude_message_ids` (o registro em memória da API) passam a
+        `interrupted` com o aviso `api_restarted` e custo `unavailable` (Decision 15)."""
+        excluded = [_id(item, "exclude_message_ids") for item in exclude_message_ids]
+        rows = await self._db.fetch(
+            "UPDATE chat_messages SET status = 'interrupted', status_reason = 'api_restarted', "
+            "cost_status = 'unavailable', cost_amount_usd = NULL, "
+            "notices = notices || $2::jsonb, finished_at = clock_timestamp() "
+            "WHERE status = 'generating' AND NOT (id = ANY($1::bigint[])) RETURNING *",
+            excluded, _json([{"code": "api_restarted", "message": API_RESTARTED_MESSAGE}]),
+        )
+        messages = sorted((_row_to_chat_message(row) for row in rows), key=lambda message: message.id)
+        for conversation_id in sorted({message.conversation_id for message in messages}):
+            await self._touch_conversation(conversation_id)
+        return messages
+
+    async def list_messages(self, conversation_id: int, limit: int = 100, offset: int = 0) -> list[ChatMessage]:
+        """Mensagens por `id` crescente (ordem da conversa, SC-005), com as citações já conferidas e o trecho de cada
+        uma (`document_state` calculado agora, sem gravar)."""
+        conversation_id = _id(conversation_id, "conversation_id")
+        limit = _page_limit(limit, MAX_CHAT_PAGE)
+        offset = _page_offset(offset)
+        rows = await self._db.fetch(
+            "SELECT * FROM chat_messages WHERE conversation_id = $1 ORDER BY id LIMIT $2 OFFSET $3",
+            conversation_id, limit, offset,
+        )
+        if not rows:
+            await self._require_conversation(conversation_id)
+            return []
+        citations = await self._citations_of([row["id"] for row in rows])
+        return [
+            _row_to_chat_message(row, tuple(citations.get(row["id"], ()))) for row in rows
+        ]
+
+    # -- Assistente: trechos recuperados, chamadas de ferramenta e citações --
+
+    async def record_passages(
+        self, conversation_id: int, message_id: int, passages: Sequence[PassageInput]
+    ) -> list[RetrievedPassage]:
+        """Grava o retrato de cada trecho recuperado (FR-015) e devolve um `RetrievedPassage` por item, na ordem da
+        entrada. O mesmo `chunk_id` reaproveita a `ref` da conversa; os novos recebem a `ref` seguinte (sequencial por
+        conversa, a partir de 1). Trecho inexistente → `StoreValidationError`."""
+        conversation_id = _id(conversation_id, "conversation_id")
+        message_id = _id(message_id, "message_id")
+        items = list(passages)
+        for item in items:
+            if not isinstance(item, PassageInput):
+                raise StoreValidationError("Os trechos a registrar precisam ser PassageInput.")
+        # Serializa a alocação de `ref` por conversa.
+        await self._require_conversation(conversation_id, lock=True)
+        if await self._db.fetchval(
+            "SELECT 1 FROM chat_messages WHERE id = $1 AND conversation_id = $2", message_id, conversation_id
+        ) is None:
+            raise ChatMessageNotFoundError("Mensagem não encontrada.")
+        wanted = list(dict.fromkeys(item.chunk_id for item in items))
+        existing = {
+            row["chunk_id"]: row["ref"]
+            for row in await self._db.fetch(
+                "SELECT chunk_id, ref FROM chat_passages WHERE conversation_id = $1 AND chunk_id = ANY($2::bigint[])",
+                conversation_id, wanted,
+            )
+        }
+        fresh = [chunk_id for chunk_id in wanted if chunk_id not in existing]
+        if fresh:
+            sources = {
+                row["id"]: row
+                for row in await self._db.fetch(
+                    "SELECT c.id, c.run_id, c.ordinal, c.project_id, pr.name AS project_name, c.document_id, "
+                    "d.path AS document_path, c.page_kind, c.page_start, c.page_end, c.text "
+                    "FROM chunks c JOIN documents d ON d.id = c.document_id JOIN projects pr ON pr.id = c.project_id "
+                    "WHERE c.id = ANY($1::bigint[])",
+                    fresh,
+                )
+            }
+            missing = [chunk_id for chunk_id in fresh if chunk_id not in sources]
+            if missing:
+                raise StoreValidationError("Algum trecho a registrar não existe no índice.")
+            flags = {item.chunk_id: item for item in items}
+            next_ref = (
+                await self._db.fetchval(
+                    "SELECT COALESCE(max(ref), 0) FROM chat_passages WHERE conversation_id = $1", conversation_id
+                )
+            ) + 1
+            for chunk_id in fresh:
+                source = sources[chunk_id]
+                await self._db.execute(
+                    "INSERT INTO chat_passages (conversation_id, ref, chunk_id, run_id, ordinal, project_id, "
+                    "project_name, document_id, document_name, page_kind, page_start, page_end, text, outdated, "
+                    "document_absent, source_message_id) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+                    conversation_id, next_ref, chunk_id, source["run_id"], source["ordinal"], source["project_id"],
+                    source["project_name"], source["document_id"], _document_name(source["document_path"]),
+                    source["page_kind"], source["page_start"], source["page_end"], source["text"],
+                    flags[chunk_id].outdated, flags[chunk_id].document_absent, message_id,
+                )
+                existing[chunk_id] = next_ref
+                next_ref += 1
+        by_ref = {
+            passage.ref: passage
+            for passage in await self.list_passages(conversation_id, [existing[chunk_id] for chunk_id in wanted])
+        }
+        return [by_ref[existing[item.chunk_id]] for item in items]
+
+    async def list_passages(
+        self, conversation_id: int, refs: Sequence[int] | None = None
+    ) -> list[RetrievedPassage]:
+        """Trechos recuperados da conversa por `ref` crescente (todos, ou só os de `refs`), com `document_state`."""
+        conversation_id = _id(conversation_id, "conversation_id")
+        wanted = None if refs is None else [_id(ref, "ref") for ref in refs]
+        rows = await self._db.fetch(
+            _PASSAGES_LIST_SQL, conversation_id, wanted,
+        )
+        return [_row_to_passage(row) for row in rows]
+
+    async def get_passage_by_ref(self, conversation_id: int, ref: int) -> RetrievedPassage | None:
+        """O trecho da conversa com essa `ref`, ou `None` (a `ref` nunca foi recuperada nesta conversa)."""
+        if isinstance(ref, bool) or not isinstance(ref, int) or not 0 < ref < 2**31:
+            return None  # `ref` fora do inteiro positivo nunca existe (marcador inventado pelo modelo)
+        rows = await self._db.fetch(_PASSAGE_BY_REF_SQL, _id(conversation_id, "conversation_id"), ref)
+        return _row_to_passage(rows[0]) if rows else None
+
+    async def get_neighbor_chunk(self, run_id: int, ordinal: int, direction: str) -> IndexChunk | None:
+        """Trecho vizinho (`ordinal` mais ou menos 1) da MESMA run; `None` nos extremos e quando a run não existe
+        mais (reindexação remove a run antiga em cascata)."""
+        _choice(direction, ("previous", "next"), "direction")
+        target = _count(ordinal, "ordinal") + (1 if direction == "next" else -1)
+        if target < 0:
+            return None
+        row = await self._db.fetchrow(
+            "SELECT * FROM chunks WHERE run_id = $1 AND ordinal = $2", _id(run_id, "run_id"), target
+        )
+        return None if row is None else _row_to_index_chunk(row)
+
+    async def record_tool_call(
+        self,
+        message_id: int,
+        round: int,
+        call_id: str,
+        name: str,
+        arguments: dict[str, Any],
+        outcome: str,
+        result: dict[str, Any] | None = None,
+        truncated: bool = False,
+    ) -> ToolInvocation:
+        """Grava uma chamada de ferramenta, válida ou não (FR-012). `arguments` e `result` são conteúdo: ficam só
+        no banco local (FR-028)."""
+        message_id = _id(message_id, "message_id")
+        _count(round, "round", minimum=1)
+        _choice(outcome, CHAT_TOOL_OUTCOMES, "outcome")
+        if not isinstance(arguments, dict):
+            raise StoreValidationError("Os argumentos da chamada precisam ser um objeto.")
+        if result is not None and not isinstance(result, dict):
+            raise StoreValidationError("O resultado da chamada precisa ser um objeto.")
+        row = await self._db.fetchrow(
+            "INSERT INTO chat_tool_calls (message_id, round, call_id, name, arguments, outcome, result, truncated) "
+            "VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8) RETURNING *",
+            message_id, round, _text(call_id, "call_id"), _text(name, "name"), _json(arguments), outcome,
+            _json_or_none(result), bool(truncated), fk_error=ChatMessageNotFoundError("Mensagem não encontrada."),
+        )
+        return _row_to_tool_invocation(row)
+
+    async def list_tool_results(
+        self, conversation_id: int, message_id: int | None = None
+    ) -> list[ToolInvocation]:
+        """Chamadas com resultado gravado, em ordem de `id`, com `name` e `outcome` junto de cada `result`: a
+        conferência de números separa, pela ferramenta de origem, o numeral estruturado do texto de trecho (FR-018)."""
+        conversation_id = _id(conversation_id, "conversation_id")
+        if message_id is not None:
+            message_id = _id(message_id, "message_id")
+        rows = await self._db.fetch(
+            "SELECT t.* FROM chat_tool_calls t JOIN chat_messages m ON m.id = t.message_id "
+            "WHERE m.conversation_id = $1 AND ($2::bigint IS NULL OR t.message_id = $2) AND t.result IS NOT NULL "
+            "ORDER BY t.id",
+            conversation_id, message_id,
+        )
+        return [_row_to_tool_invocation(row) for row in rows]
+
+    async def record_citations(self, message_id: int, citations: Sequence[CitationInput]) -> list[Citation]:
+        """Grava as citações da resposta (substitui as já gravadas dela: a gravação é idempotente). Uma citação
+        `verified` só pode apontar para trecho da MESMA conversa."""
+        message_id = _id(message_id, "message_id")
+        items = list(citations)
+        for item in items:
+            if not isinstance(item, CitationInput):
+                raise StoreValidationError("As citações a gravar precisam ser CitationInput.")
+        conversation_id = await self._db.fetchval(
+            "SELECT conversation_id FROM chat_messages WHERE id = $1 AND role = 'assistant'", message_id
+        )
+        if conversation_id is None:
+            raise ChatMessageNotFoundError("Mensagem não encontrada.")
+        passage_ids = sorted({item.passage_id for item in items if item.passage_id is not None})
+        if passage_ids:
+            found = await self._db.fetchval(
+                "SELECT count(*) FROM chat_passages WHERE conversation_id = $1 AND id = ANY($2::bigint[])",
+                conversation_id, passage_ids,
+            )
+            if found != len(passage_ids):
+                raise StoreValidationError("Alguma citação aponta para um trecho que não é desta conversa.")
+        await self._db.execute("DELETE FROM chat_citations WHERE message_id = $1", message_id)
+        if items:
+            await self._db.execute(
+                "INSERT INTO chat_citations (message_id, ref, passage_id, status, span_start, span_end) "
+                "SELECT $1, ref, passage_id, status, span_start, span_end FROM unnest("
+                "$2::int[], $3::bigint[], $4::text[], $5::int[], $6::int[]) "
+                "AS t(ref, passage_id, status, span_start, span_end)",
+                message_id, [item.ref for item in items], [item.passage_id for item in items],
+                [item.status for item in items], [item.span_start for item in items],
+                [item.span_end for item in items],
+            )
+        return (await self._citations_of([message_id])).get(message_id, [])
+
+    async def _citations_of(self, message_ids: Sequence[int]) -> dict[int, list[Citation]]:
+        rows = await self._db.fetch(_CITATIONS_SQL, list(message_ids))
+        grouped: dict[int, list[Citation]] = {}
+        for row in rows:
+            passage = _row_to_passage(row) if row["id"] is not None else None
+            grouped.setdefault(row["message_id"], []).append(
+                Citation(
+                    id=row["citation_id"], message_id=row["message_id"], ref=row["citation_ref"],
+                    status=row["citation_status"], span_start=row["span_start"], span_end=row["span_end"],
+                    passage=passage,
+                )
+            )
+        return grouped
+
+    # -- Assistente: propostas de ação e custo --
+
+    async def create_proposal(
+        self,
+        conversation_id: int,
+        message_id: int,
+        kind: str,
+        document_id: int,
+        document_name: str,
+        project_id: int,
+        reason: str,
+        engine: str = "auto",
+    ) -> ActionProposal:
+        """Grava a proposta `pending`. Só grava: nenhuma regra de elegibilidade nem job (validação ao propor é do
+        chamador; a confirmação é a única que cria job, FR-022)."""
+        _choice(kind, PROPOSAL_KINDS, "kind")
+        _choice(engine, REQUESTED_ENGINES, "engine")
+        clean_reason = _text(reason, "reason").strip()
+        if not 1 <= len(clean_reason) <= MAX_PROPOSAL_REASON_CHARS:
+            raise StoreValidationError(f"O campo reason precisa ter de 1 a {MAX_PROPOSAL_REASON_CHARS} caracteres.")
+        row = await self._db.fetchrow(
+            "INSERT INTO chat_proposals (conversation_id, message_id, kind, document_id, document_name, project_id, "
+            "engine, reason) SELECT $1, $2, $3, $4, $5, $6, $7, $8 "
+            "WHERE EXISTS (SELECT 1 FROM chat_messages WHERE id = $2 AND conversation_id = $1 AND role = 'assistant') "
+            "RETURNING *",
+            _id(conversation_id, "conversation_id"), _id(message_id, "message_id"), kind,
+            _id(document_id, "document_id"), _text(document_name, "document_name"), _id(project_id, "project_id"),
+            engine, clean_reason,
+        )
+        if row is None:
+            raise ChatMessageNotFoundError("Mensagem não encontrada.")
+        return _row_to_proposal(row)
+
+    async def get_proposal(self, conversation_id: int, proposal_id: int) -> ActionProposal:
+        row = await self._db.fetchrow(
+            "SELECT * FROM chat_proposals WHERE id = $1 AND conversation_id = $2",
+            _id(proposal_id, "proposal_id"), _id(conversation_id, "conversation_id"),
+        )
+        if row is None:
+            raise ProposalNotFoundError("Proposta não encontrada.")
+        return _row_to_proposal(row)
+
+    async def list_proposals(self, conversation_id: int, message_id: int | None = None) -> list[ActionProposal]:
+        """Propostas da conversa (ou de uma resposta) por `id` crescente."""
+        if message_id is not None:
+            message_id = _id(message_id, "message_id")
+        rows = await self._db.fetch(
+            "SELECT * FROM chat_proposals WHERE conversation_id = $1 AND ($2::bigint IS NULL OR message_id = $2) "
+            "ORDER BY id",
+            _id(conversation_id, "conversation_id"), message_id,
+        )
+        return [_row_to_proposal(row) for row in rows]
+
+    async def decline_proposal(self, conversation_id: int, proposal_id: int) -> ActionProposal:
+        """`pending → declined`; `declined` é idempotente; `confirmed` e `failed` não podem ser recusadas
+        (`ProposalStateError`, 409 `invalid_transition`)."""
+        row = await self._db.fetchrow(
+            "SELECT * FROM chat_proposals WHERE id = $1 AND conversation_id = $2 FOR UPDATE",
+            _id(proposal_id, "proposal_id"), _id(conversation_id, "conversation_id"),
+        )
+        if row is None:
+            raise ProposalNotFoundError("Proposta não encontrada.")
+        if row["status"] == "declined":
+            return _row_to_proposal(row)
+        if row["status"] != "pending":
+            raise ProposalStateError("Uma proposta já confirmada ou que falhou não pode ser recusada.")
+        updated = await self._db.fetchrow(
+            "UPDATE chat_proposals SET status = 'declined', decided_at = clock_timestamp() WHERE id = $1 RETURNING *",
+            row["id"],
+        )
+        return _row_to_proposal(updated)
+
+    async def conversation_cost_totals(self, conversation_id: int) -> ChatCostTotals:
+        """Soma só as mensagens `computed`; conta à parte `local_zero`, `unknown` e `unavailable` (Decision 12)."""
+        row = await self._db.fetchrow(
+            "SELECT COALESCE(sum(m.cost_amount_usd) FILTER (WHERE m.cost_status = 'computed'), 0) AS computed_usd, "
+            "count(m.id) FILTER (WHERE m.cost_status = 'computed') AS computed_messages, "
+            "count(m.id) FILTER (WHERE m.cost_status = 'local_zero') AS local_zero_messages, "
+            "count(m.id) FILTER (WHERE m.cost_status = 'unknown') AS unknown_messages, "
+            "count(m.id) FILTER (WHERE m.cost_status = 'unavailable') AS unavailable_messages "
+            "FROM chat_conversations c LEFT JOIN chat_messages m ON m.conversation_id = c.id AND m.role = 'assistant' "
+            "WHERE c.id = $1 GROUP BY c.id",
+            _id(conversation_id, "conversation_id"),
+        )
+        if row is None:
+            raise ConversationNotFoundError("Conversa não encontrada.")
+        return ChatCostTotals(
+            computed_usd=Decimal(row["computed_usd"]), computed_messages=row["computed_messages"],
+            local_zero_messages=row["local_zero_messages"], unknown_messages=row["unknown_messages"],
+            unavailable_messages=row["unavailable_messages"],
+        )
+
 
 # Operações públicas replicadas em `Store` (cada uma numa transação curta).
 _OPERATIONS = (
@@ -2171,6 +2838,12 @@ _OPERATIONS = (
     "get_live_index_removal_confirmation", "consume_index_removal_confirmation", "record_index_removal",
     "record_index_removal_refusal", "record_project_deletion_audit", "list_project_deletion_audit",
     "delete_project_index", "mark_absent_documents", "list_absent_indexed_documents", "delete_documents_index",
+    # chat-engine (migração 0006)
+    "create_conversation", "get_conversation", "list_conversations", "delete_conversation", "add_user_message",
+    "start_assistant_message", "finish_assistant_message", "get_message", "interrupt_stale_generations",
+    "list_messages", "record_passages", "list_passages", "get_passage_by_ref", "get_neighbor_chunk",
+    "record_tool_call", "list_tool_results", "record_citations", "create_proposal", "get_proposal",
+    "list_proposals", "decline_proposal", "conversation_cost_totals",
 )
 
 
