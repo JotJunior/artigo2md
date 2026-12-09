@@ -264,13 +264,13 @@ Ref: checklists/security.md CHK021; plan Constitution Check II "PASS CONDICIONAL
 
 Ref: research Decision 1 "NAO VERIFICADO" (1) a (5); checklists/security.md CHK022; depende de 5.1
 
-- [ ] 5.2.1 Verificar se o build moderno ou o `legacy/` roda no WKWebView do macOS mínimo suportado (`build.target = "safari14"`) e registrar a decisão
-- [ ] 5.2.2 Verificar se fontes não embutidas e CMaps exigem `cMapUrl`/`standardFontDataUrl`/`wasmUrl` e se o carregamento local desses ativos passa pela CSP atual (`connect-src ipc: http://ipc.localhost`)
-- [ ] 5.2.3 Verificar se `FontFace` gera `blob:`/`data:` barrados por `font-src 'self'` e se há WebAssembly sob a CSP; só alterar `tauri.conf.json` se houver prova de necessidade, sem origem remota, `data:` nem `unsafe-eval`
-- [ ] 5.2.4 Conferir na API real da versão os nomes de opções (`isEvalSupported`, `enableXfa`, `disableAutoFetch`, `maxImageSize`, `canvasMaxAreaInBytes`, `stopAtErrors`) e usar só as que existirem
-- [ ] 5.2.5 Testar com PDF de `MediaBox` gigante, PDF com JavaScript, XFA e recurso remoto, e confirmar `MAX_PDF_BYTES` e a área de canvas com PDF real (fecha 1.6.1 e 1.6.4)
-- [ ] 5.2.6 Registrar a decisão do spike em research (o painel só é implementado depois dela) e, se `tauri.conf.json` mudar, atualizar `security-config.test.ts`
-- [ ] 5.2.7 Gate D
+- [x] 5.2.1 Verificar se o build moderno ou o `legacy/` roda no WKWebView do macOS mínimo suportado (`build.target = "safari14"`) e registrar a decisão — `legacy/` escolhido; `vite build` com `safari14` passou; execução no WKWebView real NÃO VERIFICADA (pendência do operador); registro em research, "Resultado do spike T-pdf"
+- [x] 5.2.2 Verificar se fontes não embutidas e CMaps exigem `cMapUrl`/`standardFontDataUrl`/`wasmUrl` e se o carregamento local desses ativos passa pela CSP atual (`connect-src ipc: http://ipc.localhost`) — sem `cMapUrl`/`standardFontDataUrl`/`wasmUrl` o pdf.js não faz `fetch`; com eles o `fetch` de `'self'` seria barrado pela CSP; decisão: não usar (limite declarado no research)
+- [x] 5.2.3 Verificar se `FontFace` gera `blob:`/`data:` barrados por `font-src 'self'` e se há WebAssembly sob a CSP; só alterar `tauri.conf.json` se houver prova de necessidade, sem origem remota, `data:` nem `unsafe-eval` — `disableFontFace: true` evita `FontFace`/`blob:`/`data:`; `eval` e `new Function` ausentes; `WebAssembly` só com `wasmUrl`; `tauri.conf.json` NÃO alterado
+- [x] 5.2.4 Conferir na API real da versão os nomes de opções (`isEvalSupported`, `enableXfa`, `disableAutoFetch`, `maxImageSize`, `canvasMaxAreaInBytes`, `stopAtErrors`) e usar só as que existirem — existem: `enableXfa`, `disableAutoFetch`, `maxImageSize`, `canvasMaxAreaInBytes`, `stopAtErrors`; `isEvalSupported` NÃO existe e não será usada
+- [~] 5.2.5 Testar com PDF de `MediaBox` gigante, PDF com JavaScript, XFA e recurso remoto, e confirmar `MAX_PDF_BYTES` e a área de canvas com PDF real (fecha 1.6.1 e 1.6.4) — feito em Node com PDFs gerados (MediaBox 200000, JS+link URI, XFA, não-PDF; 0 chamadas de rede); NÃO feito: PDF real do acervo e WKWebView (pendência do operador, `MAX_PDF_BYTES` e área de canvas mantidos em 50 MB e 16 Mpx)
+- [x] 5.2.6 Registrar a decisão do spike em research (o painel só é implementado depois dela) e, se `tauri.conf.json` mudar, atualizar `security-config.test.ts` — decisão registrada em research (Decision 1, "Resultado do spike T-pdf"); `tauri.conf.json` não mudou, `security-config.test.ts` sem alteração
+- [x] 5.2.7 Gate D — só documentação mudou desde o Gate D da 5.1.7 (`cargo test` 695, `npm test` 897, `uv run pytest` 4076 ok), sem código novo a validar
 
 ### 5.3 Leitura segura do PDF no núcleo `[C]`
 
