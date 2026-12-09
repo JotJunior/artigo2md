@@ -609,6 +609,7 @@ export const messages = {
   chatProviderNextQuestion: "A nova escolha vale a partir da próxima pergunta.",
   chatProviderSetFailed: "Não foi possível trocar o provedor.",
   chatProviderLoadFailed: "Não foi possível ler o provedor do assistente.",
+  chatProviderRetry: "Ler o provedor de novo",
   chatProviderOpenSettings: "Abrir Configurações",
   chatProviderLocalSettings: "Modelo local e porta do Ollama",
   chatProviderLoading: "Lendo o provedor…",

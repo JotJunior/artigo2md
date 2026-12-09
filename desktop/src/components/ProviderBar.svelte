@@ -38,6 +38,9 @@
 <div class="provider-bar" role="group" aria-label={messages.chatProviderBarLabel}>
   {#if store.settings === null}
     <span class="provider-loading">{store.loading ? messages.chatProviderLoading : messages.chatProviderLoadFailed}</span>
+    {#if !store.loading}
+      <button type="button" class="button button-small provider-retry" onclick={() => void store.reload()}>{messages.chatProviderRetry}</button>
+    {/if}
   {:else}
     <label class="provider-select">
       <span>{messages.chatProviderSelectLabel}</span>

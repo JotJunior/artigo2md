@@ -809,7 +809,7 @@ Ref: FR-018 / FR-017 · tipo: `contradicts` · severidade: `MEDIUM`
 
 `ProviderStore.ensureLoaded` (`desktop/src/lib/provider.svelte.ts:46-51`) lê configurações e `ollama_diagnose` uma única vez (`if (this.attempted) return;`), e a `AssistantView` fica sempre montada (`desktop/src/App.svelte`, FR-002). Nada mais chama `load()`. Assim: depois de instalar o Ollama ou baixar um modelo pelo guia das Configurações, a barra continua com o Ollama indisponível até reiniciar o app; se o app abrir com a stack fora do ar, a barra mostra para sempre "Não foi possível ler o provedor do assistente." (`desktop/src/components/ProviderBar.svelte:40`), sem como tentar de novo; e o modelo local trocado nas Configurações não aparece na barra.
 
-- [ ] 12.2.1 Reler configurações e diagnóstico do provedor ao entrar na aba "Assistente" (como `gateStore.refresh()` em `desktop/src/components/AssistantView.svelte`) e depois de uma falha de leitura, sem laço de releitura, com teste em `desktop/src/lib/provider.svelte.ts`/`ProviderBar.svelte`
+- [x] 12.2.1 Reler configurações e diagnóstico do provedor ao entrar na aba "Assistente" (como `gateStore.refresh()` em `desktop/src/components/AssistantView.svelte`) e depois de uma falha de leitura, sem laço de releitura, com teste em `desktop/src/lib/provider.svelte.ts`/`ProviderBar.svelte` — `ProviderStore.reload()` (leituras simultâneas viram uma) chamado pelo `AssistantView` ao entrar na aba e pelo botão "Ler o provedor de novo" da `ProviderBar` após falha, sem releitura automática; testes em `desktop/tests/chat-provider.test.ts` (inclui o `AssistantView` real via `tests/AssistantTabHost.svelte`); Gate D: `npm test` ok
 
 <!-- converge-key: d7ac35b29598 -->
 

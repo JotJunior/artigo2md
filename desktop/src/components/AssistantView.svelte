@@ -121,6 +121,8 @@
       void list.loadProjects();
       void list.load();
       void gateStore.refresh();
+      // Ollama instalado ou modelo trocado nas Configurações enquanto a aba estava fora: a barra relê (FR-018).
+      void (providerStore ?? defaultProvider).reload();
     }
     wasActive = active;
   });

@@ -40,10 +40,11 @@ export class ProviderStore {
   error = $state<string | null>(null);
 
   private attempted = false;
+  private inflight: Promise<void> | null = null;
 
   constructor(private readonly client: ProviderClient = defaultClient) {}
 
-  /** Lê uma única vez ao montar a barra (uma falha não entra em laço de releitura). */
+  /** Lê ao montar a barra (uma falha não entra em laço de releitura: nova leitura só em `reload`, por ação da pessoa ou do app). */
   ensureLoaded(): void {
     if (this.attempted) return;
     this.attempted = true;
@@ -69,7 +70,24 @@ export class ProviderStore {
     return this.settings.provider === "ollama" ? this.settings.local_model : this.remoteModel;
   }
 
-  async load(): Promise<void> {
+  /**
+   * Relê configurações e diagnóstico do Ollama (FR-018): ao entrar na aba "Assistente" e no "Tentar atualizar" depois de
+   * uma falha. Uma leitura em andamento é reaproveitada, então chamadas seguidas não empilham leituras nem fazem laço.
+   */
+  reload(): Promise<void> {
+    this.attempted = true;
+    return this.load();
+  }
+
+  load(): Promise<void> {
+    if (this.inflight !== null) return this.inflight;
+    this.inflight = this.read().finally(() => {
+      this.inflight = null;
+    });
+    return this.inflight;
+  }
+
+  private async read(): Promise<void> {
     this.loading = true;
     this.error = null;
     const [settings, diagnosis] = await Promise.allSettled([this.client.assistantSettingsGet(), this.client.ollamaDiagnose()]);

@@ -2,14 +2,17 @@
 // falso: Ollama não instalado, pronto e troca durante outra geração. Nenhum IPC, nenhuma rede.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AssistantTabHost from "./AssistantTabHost.svelte";
 import MessageView from "../src/components/MessageView.svelte";
 import ProviderBar from "../src/components/ProviderBar.svelte";
 import type { AssistantSettings, OllamaDiagnosis, OllamaState } from "../src/lib/assistant";
 import type { Message, Provider, ProviderChoice } from "../src/lib/chat";
 import { ProviderStore, type ProviderClient } from "../src/lib/provider.svelte";
+import { ChatStore, type ChatClient } from "../src/lib/chat.svelte";
+import { ConversationListStore, type ConversationListClient } from "../src/lib/chat-list.svelte";
 import type { AppError } from "../src/lib/types";
 import fixtures from "./fixtures/chat-contract.json";
-import { Harness, tick, until } from "./ui-helpers";
+import { Harness, readyGate, tick, until } from "./ui-helpers";
 
 const h = new Harness();
 beforeEach(() => h.setup());
@@ -161,5 +164,77 @@ describe("provedor e modelo de cada resposta (FR-018)", () => {
     const header = root.querySelector(".message-role")!.textContent!;
     expect(header).toContain("Ollama (local)");
     expect(header).toContain("llama3.2:3b");
+  });
+});
+
+describe("tarefa 12.2.1: a barra relê o provedor e o diagnóstico do Ollama (FR-018)", () => {
+  function flaky(first: { settings?: boolean; state?: OllamaState }) {
+    const ok = fakeClient({ provider: "anthropic", state: "ready" });
+    let calls = 0;
+    const state: { failSettings: boolean; ollama: OllamaState } = { failSettings: first.settings ?? false, ollama: first.state ?? "ready" };
+    const client: ProviderClient = {
+      assistantSettingsGet: vi.fn(async () => {
+        calls += 1;
+        if (state.failSettings) throw { code: "apiError", detail: null, api: { status: 503, code: "unavailable", message: "x" } } as AppError;
+        return ok.client.assistantSettingsGet();
+      }),
+      ollamaDiagnose: vi.fn(async () => diagnosis(state.ollama)),
+      assistantProviderSet: ok.set,
+    };
+    return { client, state, calls: () => calls };
+  }
+
+  it("falha ao abrir: a barra oferece \"Ler o provedor de novo\" e, ao clicar, lê de novo e mostra o provedor", async () => {
+    const fake = flaky({ settings: true });
+    const store = new ProviderStore(fake.client);
+    const root = h.render(ProviderBar, { store });
+    await until(() => !store.loading && store.error !== null);
+    await tick();
+    expect(root.querySelector(".provider-loading")!.textContent).toBe("Não foi possível ler o provedor do assistente.");
+    // sem laço: nenhuma releitura sozinha
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.calls()).toBe(1);
+    fake.state.failSettings = false;
+    root.querySelector<HTMLButtonElement>(".provider-retry")!.click();
+    await until(() => store.settings !== null);
+    await tick();
+    expect(fake.calls()).toBe(2);
+    expect(root.querySelector(".provider-retry")).toBeNull();
+    expect(select(root).value).toBe("anthropic");
+  });
+
+  it("reload relê o diagnóstico: Ollama instalado depois passa a ser oferecido; leituras simultâneas viram uma só", async () => {
+    const fake = flaky({ state: "not_installed" });
+    const store = new ProviderStore(fake.client);
+    await store.load();
+    expect(store.ollamaOffered).toBe(false);
+    fake.state.ollama = "ready";
+    await Promise.all([store.reload(), store.reload()]);
+    expect(store.ollamaOffered).toBe(true);
+    expect(fake.calls()).toBe(2);
+  });
+
+  it("entrar de novo na aba Assistente relê configurações e diagnóstico pelo AssistantView real", async () => {
+    const fake = flaky({ state: "not_installed" });
+    const store = new ProviderStore(fake.client);
+    const chat = new ChatStore({ conversationMessages: vi.fn(async () => ({ messages: [] })), conversationGet: vi.fn(), chatSend: vi.fn(), chatStop: vi.fn() } as unknown as ChatClient);
+    const listClient = { conversationList: vi.fn(async () => ({ conversations: [] })), conversationCreate: vi.fn(), conversationDrop: vi.fn(), listProjects: vi.fn(async () => []) };
+    const list = new ConversationListStore(listClient as unknown as ConversationListClient, chat);
+    const root = h.render(AssistantTabHost, { store: chat, list, gateStore: readyGate(), providerStore: store });
+    await until(() => store.settings !== null);
+    await tick();
+    expect(fake.calls()).toBe(1);
+    expect(root.querySelector(".provider-hint")).not.toBeNull();
+    // a pessoa instala o Ollama pelo guia, sai da aba e volta
+    fake.state.ollama = "ready";
+    const toggle = root.querySelector<HTMLButtonElement>("#toggle-tab")!;
+    toggle.click();
+    await tick();
+    expect(fake.calls()).toBe(1);
+    toggle.click();
+    await until(() => store.ollamaOffered);
+    await tick();
+    expect(fake.calls()).toBe(2);
+    expect(root.querySelector(".provider-hint")).toBeNull();
   });
 });
