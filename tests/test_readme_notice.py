@@ -35,3 +35,10 @@ def test_the_readme_states_the_notice_version_and_the_four_modes_of_the_spec():
     assert "nunca saem" in text  # arquivo original e Markdown completo
     assert "Visualizador de PDF: local" in text
     assert "provisório" not in text  # o texto foi aprovado em 2026-12-08 (dec-046)
+
+
+def test_the_readme_no_longer_says_the_pdf_viewer_is_pending():
+    # Tarefa 10.13: a FASE 5 entregou o visualizador; o README não pode mais dizer o contrário.
+    text = section()
+    assert "ainda não está entregue" not in text
+    assert "pendente" not in text

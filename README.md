@@ -146,8 +146,8 @@ com modelos; não instala nem baixa nada.
 que o modelo remoto recebe de um documento são só os trechos recuperados do índice local para responder a pergunta.
 
 **Visualizador de PDF: local.** O visualizador de PDF do assistente (abrir a página de origem de um trecho citado) lê
-o arquivo no próprio computador e não faz nenhuma requisição de rede. Ele ainda não está entregue: depende da tarefa 5
-de `docs/specs/desktop-chat/tasks.md`, pendente.
+o arquivo no próprio computador e não faz nenhuma requisição de rede. Ele está entregue: abre o PDF ao lado da
+conversa, na página do trecho citado.
 
 **Chave e custo.** A chave é guardada no Keychain do macOS e nunca vai a arquivo, banco nem log. O app mostra o custo
 real de cada resposta e da conversa, calculado a partir do uso que a API da Anthropic devolve, ou "desconhecido"
