@@ -363,18 +363,18 @@ def test_a_dead_api_is_gateway_unavailable_for_every_route(caplog):
 
 
 # ── fluxo SSE ───────────────────────────────────────────────────────────────────
-def test_the_stream_hands_over_lines_and_close_releases_the_connection():
+def test_the_stream_hands_over_raw_bytes_and_close_releases_the_connection():
     payload = b"event: message_started\ndata: {\"a\": 1}\n\n: keep-alive\n\n"
     client, _ = make(lambda r: httpx.Response(200, headers={"content-type": "text/event-stream; charset=utf-8"}, content=payload))
 
     async def go():
         stream = await client.open_stream(token=TOKEN, origin=None, conversation_id=7, content="x")
         try:
-            return [line async for line in stream.aiter_lines()]
+            return b"".join([chunk async for chunk in stream.aiter_bytes()])
         finally:
             await stream.aclose()
 
-    assert run(go()) == ["event: message_started", 'data: {"a": 1}', "", ": keep-alive", ""]
+    assert run(go()) == payload
 
 
 @pytest.mark.parametrize(("status", "code"), PASSING[:6])

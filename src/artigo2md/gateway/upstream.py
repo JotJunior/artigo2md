@@ -133,15 +133,16 @@ def map_error(status: int, body: bytes, headers: httpx.Headers) -> UpstreamError
 
 
 class UpstreamStream:
-    """Fluxo SSE aberto da API (já com status 200 e `text/event-stream`). Quem consome (`sse.py`) lê linha a linha e
+    """Fluxo SSE aberto da API (já com status 200 e `text/event-stream`). Quem consome (`sse.py`) lê o fluxo e
     SEMPRE chama `aclose()`: fechar cancela a geração na API. A leitura ociosa estoura em `STREAM_IDLE_TIMEOUT`
-    (`httpx.ReadTimeout`), tratada por quem consome."""
+    (`httpx.ReadTimeout`), tratada por quem consome. Entrega BYTES, não linhas: o `httpx` quebra linha também em U+2028,
+    U+0085 etc., que o SSE da API (só quebra de linha ASCII) carrega dentro do JSON de `data:`."""
 
     def __init__(self, response: httpx.Response) -> None:
         self._response = response
 
-    def aiter_lines(self) -> AsyncIterator[str]:
-        return self._response.aiter_lines()
+    def aiter_bytes(self) -> AsyncIterator[bytes]:
+        return self._response.aiter_bytes()
 
     async def aclose(self) -> None:
         await self._response.aclose()

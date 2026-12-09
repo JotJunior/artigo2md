@@ -343,10 +343,10 @@ Ref: research D9; contracts/gateway-external-http.md "Representações" (`Conver
 
 Ref: research D9; data-model.md ("SSE"); contracts/gateway-external-http.md `POST .../messages`; spec.md P6, US1; plan.md Riscos 10; resultado de 1.4. Depende de 1.4, 6.2 e 6.3
 
-- [ ] 6.4.1 Ler o fluxo da API quadro a quadro (`event:`/`data:`) e emitir só quadros que o gateway serializa a partir da projeção (nunca repasse de bytes); preservar o keep-alive de 15 s sem bufferizar
-- [ ] 6.4.2 Terminar em `message_final`; tratar ruptura antes dele conforme 1.4 e repassar os cabeçalhos de SSE decididos
-- [ ] 6.4.3 Fechar a conexão com a API quando o cliente externo desconecta (cancela a geração) e quando a API encerra por revogação
-- [ ] 6.4.4 Testes `tests/test_gateway_sse.py`: quadro injetado com quebra de linha em `data`, evento desconhecido, `proposal_created`, ruptura, desconexão do cliente cancela a geração, keep-alive
+- [x] 6.4.1 Ler o fluxo da API quadro a quadro (`event:`/`data:`) e emitir só quadros que o gateway serializa a partir da projeção (nunca repasse de bytes); preservar o keep-alive de 15 s sem bufferizar
+- [x] 6.4.2 Terminar em `message_final`; tratar ruptura antes dele conforme 1.4 e repassar os cabeçalhos de SSE decididos
+- [x] 6.4.3 Fechar a conexão com a API quando o cliente externo desconecta (cancela a geração) e quando a API encerra por revogação
+- [x] 6.4.4 Testes `tests/test_gateway_sse.py`: quadro injetado com quebra de linha em `data`, evento desconhecido, `proposal_created`, ruptura, desconexão do cliente cancela a geração, keep-alive
 
 ### 6.5 Limite por origem e proteção contra adivinhação (`origin_limiter.py`) `[A]`
 
