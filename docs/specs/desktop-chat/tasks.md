@@ -822,3 +822,24 @@ Em `desktop/src/lib/chat.svelte.ts`, `refreshConversation` só é chamada depois
 - [x] 12.3.1 Chamar `refreshConversation` também quando `lost()` ou "Tentar atualizar" relê a cauda com sucesso, em `desktop/src/lib/chat.svelte.ts`, com teste em `desktop/tests/chat-conversations.test.ts` — `lost()` (e `failed()`, que o usa) chama `refreshConversation` quando a releitura da cauda dá certo; `ChatStore.retry()` (usado pelos dois "Tentar atualizar" da `MessageList`) relê a conversa quando a leitura das mensagens dá certo; testes em `desktop/tests/chat-conversations.test.ts` (montam o `AssistantView`/`MessageList` reais); Gate D: `npm test` ok
 
 <!-- converge-key: 509a92602340 -->
+
+## FASE 13 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009).
+
+### 13.1 Releitura do provedor ao entrar na aba desfaz uma troca feita durante a leitura `[A]`
+
+Ref: FR-017 / task 12.2.1 · tipo: `contradicts` · severidade: `MEDIUM`
+
+A 12.2.1 passou a chamar `ProviderStore.reload()` ao entrar na aba "Assistente" com a barra já visível. Em `desktop/src/lib/provider.svelte.ts`, `read()` dispara `assistantSettingsGet` e `ollamaDiagnose` juntos e só grava `settings`/`remoteModel` depois que os dois terminam (`Promise.allSettled`; o diagnóstico pode levar até 5 s, `desktop/src-tauri/src/assistant/commands.rs:211`). O `<select>` de `desktop/src/components/ProviderBar.svelte` fica desabilitado só com `store.busy`, não com `store.loading`. Se a pessoa troca o provedor enquanto a releitura está em curso, `select()` grava a escolha nova e, em seguida, `read()` sobrescreve `settings` com o valor lido antes da troca: a barra volta a mostrar o provedor, o modelo e a nota de privacidade antigos enquanto o servidor usa o novo (FR-017 exige mostrar o provedor e o modelo em uso), até a próxima entrada na aba.
+
+- [ ] 13.1.1 Corrigir `desktop/src/lib/provider.svelte.ts` conforme FR-017: uma releitura não pode sobrescrever uma troca de provedor concluída depois que ela começou (por exemplo, descartar `settings` lidos antes de uma `select()` bem-sucedida, ou não permitir a troca durante a leitura), com teste em `desktop/tests/chat-provider.test.ts` que inicie `reload()` com diagnóstico pendente, conclua `select()` e confirme que a barra mantém o provedor escolhido
+
+<!-- converge-key: 796f1e69aa14 -->
