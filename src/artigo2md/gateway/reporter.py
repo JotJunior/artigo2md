@@ -82,6 +82,11 @@ def route_model(path: str) -> str:
     return UNMATCHED_ROUTE
 
 
+def _is_health(method: object, path: str) -> bool:
+    """`GET /health` não gera registro (decisão 1.2, dec-038); outro método nele é rota inexistente e é relatado."""
+    return path == HEALTH_PATH and isinstance(method, str) and method.upper() == "GET"
+
+
 def normalize_method(method: object) -> str:
     return method.upper() if isinstance(method, str) and method.upper() in METHODS else "OTHER"
 
@@ -136,7 +141,7 @@ class AccessReporter:
         try:
             outcome = CODE_TO_OUTCOME.get(code)
             path = str(scope.get("path", ""))
-            if outcome is None or path == HEALTH_PATH:  # `GET /health` não gera registro (dec-038)
+            if outcome is None or _is_health(scope.get("method"), path):  # `GET /health` não gera registro (dec-038)
                 return
             self.report(method=scope.get("method"), path=path, status=status, outcome=outcome, origin=client_origin(scope))
         except Exception:  # noqa: BLE001 - o relato nunca muda a resposta
@@ -145,7 +150,7 @@ class AccessReporter:
     def report(self, *, method: object, path: str, status: int, outcome: str, origin: str | None) -> bool:
         """Enfileira um relato. Devolve `False` (sem levantar) quando o par `outcome`/`status` não é relatável."""
         try:
-            if path == HEALTH_PATH or status not in REPORTABLE_OUTCOMES.get(outcome, frozenset()):
+            if _is_health(method, path) or status not in REPORTABLE_OUTCOMES.get(outcome, frozenset()):
                 return False
             item = _Pending(
                 self._now(), normalize_method(method), route_model(path), status, outcome, origin, 1, self._clock())

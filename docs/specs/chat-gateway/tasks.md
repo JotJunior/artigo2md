@@ -370,11 +370,11 @@ Ref: research D8; contracts/gateway-engine-http.md `access-records`; spec.md FR-
 
 Ref: contracts/gateway-external-http.md (`GET /health` e 4 rotas de conversa, "Ordem de decisão"); spec.md FR-002, FR-003, FR-007, FR-010, FR-011; checklists/api.md CHK040, CHK044, CHK048, CHK070. Depende de 1.1, 1.7, 6.1 a 6.6 e 4.3 a 4.5
 
-- [ ] 6.7.1 Implementar `GET /health` sem credencial, sem tocar API nem banco, conforme a decisão de 1.2
-- [ ] 6.7.2 Implementar `POST /v1/conversations`, `GET /v1/conversations/{id}` e `GET .../messages` repassando à API e projetando a resposta, com `extra="forbid"` e o código unificado em 1.1
-- [ ] 6.7.3 Implementar `POST /v1/conversations/{id}/messages` com o fluxo de `sse.py` e `Retry-After` conforme 1.7
-- [ ] 6.7.4 Garantir o 401 único para qualquer falha de credencial e que nenhuma outra rota existe (escrita, conversão, reprocessamento, gestão, download, cancelamento)
-- [ ] 6.7.5 Testes `tests/test_gateway_external.py`: conversa completa com citações (US1), 50 pedidos sem credencial válida recusados sem dado e sem chegar ao provedor (SC-001), token do app recusado (FR-004), rotas inexistentes
+- [x] 6.7.1 Implementar `GET /health` sem credencial, sem tocar API nem banco, conforme a decisão de 1.2
+- [x] 6.7.2 Implementar `POST /v1/conversations`, `GET /v1/conversations/{id}` e `GET .../messages` repassando à API e projetando a resposta, com `extra="forbid"` e o código unificado em 1.1
+- [x] 6.7.3 Implementar `POST /v1/conversations/{id}/messages` com o fluxo de `sse.py` e `Retry-After` conforme 1.7
+- [x] 6.7.4 Garantir o 401 único para qualquer falha de credencial e que nenhuma outra rota existe (escrita, conversão, reprocessamento, gestão, download, cancelamento)
+- [x] 6.7.5 Testes `tests/test_gateway_external.py`: conversa completa com citações (US1), 50 pedidos sem credencial válida recusados sem dado e sem chegar ao provedor (SC-001), token do app recusado (FR-004), rotas inexistentes
 
 ---
 
