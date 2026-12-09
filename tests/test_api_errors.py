@@ -75,7 +75,7 @@ def assistant_contract_rows() -> dict[str, int]:
 
 
 def test_error_table_equals_the_contract_table():
-    skipped = errors.ASSISTANT_ERROR_CODES | errors.INDEX_ERROR_CODES | errors.CHAT_ERROR_CODES
+    skipped = errors.ASSISTANT_ERROR_CODES | errors.INDEX_ERROR_CODES | errors.CHAT_ERROR_CODES | errors.GATEWAY_ERROR_CODES
     base = {code: spec.status for code, spec in ERRORS.items() if code not in skipped}
     assert base == contract_rows()
 
@@ -303,3 +303,28 @@ def test_importing_errors_does_not_load_conversion_or_driver_modules():
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == ""
+
+
+GATEWAY_CONTRACTS = CONTRACT.parent.parent.parent / "chat-gateway" / "contracts"
+
+
+def gateway_contract_rows() -> dict[str, tuple[int, str]]:
+    rows: dict[str, tuple[int, str]] = {}
+    for name in ("gateway-external-http.md", "gateway-engine-http.md"):
+        text = (GATEWAY_CONTRACTS / name).read_text(encoding="utf-8")
+        for status, code, message in re.findall(r'^\| (\d{3}) \| `(gateway_[a-z_]+)` \| "([^"]+)"', text, re.M):
+            rows[code] = (int(status), message)
+    return rows
+
+
+def test_gateway_error_codes_match_the_gateway_contracts_status_and_message():
+    contract = gateway_contract_rows()
+    ours = {code: (ERRORS[code].status, ERRORS[code].message) for code in errors.GATEWAY_ERROR_CODES}
+    # `gateway_unavailable` é só do contrato externo (o gateway de borda o monta); a API nunca o devolve.
+    assert ours == {code: row for code, row in contract.items() if code != "gateway_unavailable"}
+
+
+def test_api_error_carries_headers_into_the_response():
+    response = errors.error_response("gateway_rate_limited", headers={"Retry-After": "7"})
+    assert response.status_code == 429 and response.headers["retry-after"] == "7"
+    assert errors.ApiError("gateway_rate_limited", headers={"Retry-After": "7"}).headers == {"Retry-After": "7"}

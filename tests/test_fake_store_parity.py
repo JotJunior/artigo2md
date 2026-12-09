@@ -842,6 +842,180 @@ async def scenario_confirm_proposal(store, t: Transcript) -> None:
     await t.call("list proposals all scope", store.list_proposals(everywhere.id))
 
 
+async def scenario_gateway(store, t: Transcript) -> None:
+    """Tokens, escopo, conversas externas, uso derivado e registros de acesso (chat-gateway, tarefas 2.3 e 2.4)."""
+    from datetime import timedelta, timezone
+    from decimal import Decimal
+
+    soon = datetime.now(timezone.utc) + timedelta(days=1)
+    hash_a, hash_b, hash_c = b"\x01" * 32, b"\x02" * 32, b"\x03" * 32
+    p1 = await store.create_project("Gateway 1")
+    p2 = await store.create_project("Gateway 2")
+    p3 = await store.create_project("Gateway 3")
+    archived = await store.create_project("Gateway arquivado")
+    await store.archive_project(archived.id)
+
+    # emissão: validações, escopo e unicidade do hash
+    await t.call("issue empty scope", store.create_gateway_token("A", hash_a, "5", soon, []))
+    await t.call("issue repeated scope", store.create_gateway_token("A", hash_a, "5", soon, [p1.id, p1.id]))
+    await t.call("issue scope not a list", store.create_gateway_token("A", hash_a, "5", soon, "12"))
+    await t.call("issue bad project id", store.create_gateway_token("A", hash_a, "5", soon, [0]))
+    await t.call("issue missing project", store.create_gateway_token("A", hash_a, "5", soon, [p1.id, MISSING]))
+    await t.call("issue archived project", store.create_gateway_token("A", hash_a, "5", soon, [p1.id, archived.id]))
+    await t.call("issue empty label", store.create_gateway_token("   ", hash_a, "5", soon, [p1.id]))
+    await t.call("issue long label", store.create_gateway_token("x" * 201, hash_a, "5", soon, [p1.id]))
+    await t.call("issue nul label", store.create_gateway_token("a\x00b", hash_a, "5", soon, [p1.id]))
+    await t.call("issue short hash", store.create_gateway_token("A", b"\x01" * 31, "5", soon, [p1.id]))
+    await t.call("issue text hash", store.create_gateway_token("A", "abc", "5", soon, [p1.id]))
+    await t.call("issue zero cap", store.create_gateway_token("A", hash_a, "0", soon, [p1.id]))
+    await t.call("issue negative cap", store.create_gateway_token("A", hash_a, "-1", soon, [p1.id]))
+    await t.call("issue nan cap", store.create_gateway_token("A", hash_a, "NaN", soon, [p1.id]))
+    await t.call("issue float cap", store.create_gateway_token("A", hash_a, 1.5, soon, [p1.id]))
+    await t.call("issue past expiry", store.create_gateway_token("A", hash_a, "5", datetime(2020, 1, 1, tzinfo=timezone.utc), [p1.id]))
+    await t.call("issue naive expiry", store.create_gateway_token("A", hash_a, "5", datetime(2099, 1, 1), [p1.id]))
+    a = await t.call("issue a", store.create_gateway_token("  Cliente A  ", hash_a, "5.25", soon, [p2.id, p1.id]))
+    await t.call("issue duplicate hash", store.create_gateway_token("A2", hash_a, "1", soon, [p1.id]))
+    b = await t.call("issue b", store.create_gateway_token("Cliente B", hash_b, Decimal("0.000001"), soon, [p3.id]))
+    await t.call("get a", store.get_gateway_token(a.id))
+    await t.call("get missing", store.get_gateway_token(MISSING))
+    await t.call("find a", store.find_gateway_token_by_hash(hash_a))
+    await t.call("find unknown", store.find_gateway_token_by_hash(hash_c))
+    await t.call("find bad hash", store.find_gateway_token_by_hash(b"curto"))
+    await t.call("list tokens", store.list_gateway_tokens())
+    await t.call("list tokens window", store.list_gateway_tokens(limit=1, offset=1))
+    await t.call("list tokens bad limit", store.list_gateway_tokens(limit=501))
+    await t.call("list tokens bad offset", store.list_gateway_tokens(offset=-1))
+    await t.call("touch a", store.touch_gateway_token(a.id))
+    await t.call("touch missing", store.touch_gateway_token(MISSING))
+    await t.call("get a after touch", store.get_gateway_token(a.id))
+
+    # conversas externas: só do escopo do token, sempre read_only, isoladas por token
+    c1 = await t.call("conversation p1", store.create_gateway_conversation(a.id, p1.id, "  Externa  "))
+    await t.call("conversation default title", store.create_gateway_conversation(a.id, p2.id))
+    await t.call("conversation out of scope", store.create_gateway_conversation(a.id, p3.id))
+    await t.call("conversation missing project", store.create_gateway_conversation(a.id, MISSING))
+    await t.call("conversation missing token", store.create_gateway_conversation(MISSING, p1.id))
+    await t.call("conversation bad title", store.create_gateway_conversation(a.id, p1.id, "x" * 201))
+    own = await t.call("conversation of b", store.create_gateway_conversation(b.id, p3.id, "Do B"))
+    app_conv = await t.call("app conversation", store.create_conversation(p1.id, "Do app"))
+    await t.call("get own", store.get_gateway_conversation(a.id, c1.id))
+    await t.call("get of another token", store.get_gateway_conversation(a.id, own.id))
+    await t.call("get of the app", store.get_gateway_conversation(a.id, app_conv.id))
+    await t.call("get missing conversation", store.get_gateway_conversation(a.id, MISSING))
+    await t.call("app get shows the token", store.get_conversation(c1.id))
+    await t.call("app get of app conversation", store.get_conversation(app_conv.id))
+    await t.call("app list marks external", store.list_conversations(limit=10))
+
+    # uso derivado: soma só `computed`; unknown/unavailable contam como sem custo; local_zero à parte
+    async def answer(conversation_id, status, **cost):
+        message = await store.start_assistant_message(conversation_id)
+        await store.finish_assistant_message(message.id, status="completed", content="r", **({"cost_status": status} | cost))
+        return message
+
+    await t.call("usage empty", store.get_gateway_usage(a.id))
+    await store.add_user_message(c1.id, "pergunta")
+    first = await answer(c1.id, "computed", cost_amount_usd="0.5")
+    await answer(c1.id, "computed", cost_amount_usd="0.25")
+    await answer(c1.id, "unknown")
+    await answer(c1.id, "unavailable")
+    await answer(c1.id, "local_zero", cost_amount_usd=0)
+    await answer(own.id, "computed", cost_amount_usd="9")
+    await answer(app_conv.id, "computed", cost_amount_usd="7")  # conversa do app nunca entra no uso do token
+    pending = await store.start_assistant_message(c1.id)
+    await t.call("usage a", store.get_gateway_usage(a.id))
+    await t.call("usage b", store.get_gateway_usage(b.id))
+    await t.call("usage missing", store.get_gateway_usage(MISSING))
+    await t.call("usages", store.list_gateway_usages([b.id, a.id, MISSING, a.id]))
+    await t.call("usages none", store.list_gateway_usages([]))
+    await t.call("generations a", store.list_gateway_generations(a.id))
+    await store.finish_assistant_message(pending.id, status="interrupted", content="", cost_status="unavailable")
+    await t.call("generations a after finish", store.list_gateway_generations(a.id))
+    await t.call("usage a after finish", store.get_gateway_usage(a.id))
+    await t.call("delete conversation of a", store.delete_conversation(c1.id))
+    await t.call("usage a after delete", store.get_gateway_usage(a.id))
+    await t.call("get deleted", store.get_gateway_conversation(a.id, c1.id))
+    assert first.id > 0
+
+    # registros de acesso
+    await t.call("access of a", store.record_gateway_access(
+        method="POST", route="/v1/conversations/{conversation_id}/messages", status=200, outcome="accepted",
+        source="api", token_id=a.id, origin="203.0.113.7"))
+    await t.call("access of a, invalid origin", store.record_gateway_access(
+        method="GET", route="/v1/conversations/{conversation_id}", status=404, outcome="not_found", source="api",
+        token_id=a.id, origin="isto não é ip"))
+    await t.call("access of a, ipv6", store.record_gateway_access(
+        method="OPTIONS", route="unmatched", status=403, outcome="origin_not_allowed", source="gateway",
+        token_id=a.id, origin="::1"))
+    await t.call("access of missing token", store.record_gateway_access(
+        method="GET", route="x", status=200, outcome="accepted", source="api", token_id=MISSING))
+    await t.call("access bad method", store.record_gateway_access(method="TRACE", route="x", status=200, outcome="accepted", source="api", token_id=a.id))
+    await t.call("access bad outcome", store.record_gateway_access(method="GET", route="x", status=200, outcome="ok", source="api", token_id=a.id))
+    await t.call("access bad source", store.record_gateway_access(method="GET", route="x", status=200, outcome="accepted", source="app", token_id=a.id))
+    await t.call("access bad status", store.record_gateway_access(method="GET", route="x", status=99, outcome="accepted", source="api", token_id=a.id))
+    await t.call("access bad occurrences", store.record_gateway_access(method="GET", route="x", status=200, outcome="accepted", source="api", token_id=a.id, occurrences=0))
+    await t.call("access empty route", store.record_gateway_access(method="GET", route=" ", status=200, outcome="accepted", source="api", token_id=a.id))
+    await t.call("access without cap", store.record_gateway_access(
+        method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway"))
+    await t.call("access bad window", store.record_gateway_access(
+        method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway",
+        unattributed_cap=3, coalesce_window=timedelta(0)))
+    window = timedelta(seconds=60)
+    for index in range(2):  # mesma origem e mesmo outcome na janela: uma linha só, occurrences soma
+        await t.call(f"access unattributed {index}", store.record_gateway_access(
+            method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway",
+            origin="198.51.100.1", coalesce_window=window, unattributed_cap=3))
+    await t.call("access unattributed aggregate", store.record_gateway_access(
+        method="POST", route="unmatched", status=429, outcome="origin_blocked", source="gateway",
+        origin="198.51.100.1", occurrences=40, coalesce_window=window, unattributed_cap=3))
+    await t.call("access unattributed other origin", store.record_gateway_access(
+        method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway",
+        origin="198.51.100.2", coalesce_window=window, unattributed_cap=3))
+    await t.call("access unattributed no origin", store.record_gateway_access(
+        method="GET", route="unmatched", status=401, outcome="token_invalid", source="gateway",
+        coalesce_window=window, unattributed_cap=3))
+    await t.call("access unattributed over the cap", store.record_gateway_access(
+        method="GET", route="unmatched", status=401, outcome="token_invalid", source="gateway",
+        origin="198.51.100.3", coalesce_window=window, unattributed_cap=3))
+    await t.call("access unattributed no window", store.record_gateway_access(
+        method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway",
+        origin="198.51.100.2", unattributed_cap=3))
+    await t.call("list records of a", store.list_gateway_access_records(a.id))
+    await t.call("list records window", store.list_gateway_access_records(a.id, limit=1, offset=1))
+    await t.call("list records of b", store.list_gateway_access_records(b.id))
+    await t.call("list records missing", store.list_gateway_access_records(MISSING))
+    await t.call("list records bad limit", store.list_gateway_access_records(a.id, limit=0))
+    # `occurred_at` informado (lote relatado pelo gateway): vale o instante dado; sem fuso é recusado
+    stamp = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    await t.call("record with occurred_at", store.record_gateway_access(
+        method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway", origin="203.0.113.5",
+        occurred_at=stamp))
+    await t.call("record naive occurred_at", store.record_gateway_access(
+        method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway",
+        occurred_at=datetime(2026, 1, 2, 3, 4, 5)))
+    await t.call("delete records of a", store.delete_gateway_access_records(a.id))
+    await t.call("delete records of a again", store.delete_gateway_access_records(a.id))
+    await t.call("delete records missing", store.delete_gateway_access_records(MISSING))
+    await t.call("token a kept after deleting records", store.get_gateway_token(a.id))
+
+    # revogação: idempotente, nunca volta a nulo; revoga-todos só pega os ativos
+    first_revoke = await t.call("revoke a", store.revoke_gateway_token(a.id))
+    again = await t.call("revoke a again", store.revoke_gateway_token(a.id))
+    assert first_revoke.revoked_at == again.revoked_at
+    await t.call("revoke missing", store.revoke_gateway_token(MISSING))
+    c = await t.call("issue c", store.create_gateway_token("Cliente C", hash_c, "1", soon, [p1.id]))
+    await t.call("revoke all", store.revoke_all_gateway_tokens())
+    await t.call("revoke all again", store.revoke_all_gateway_tokens())
+    await t.call("list after revoke all", store.list_gateway_tokens())
+    await t.call("find revoked", store.find_gateway_token_by_hash(hash_c))
+    assert c.id > b.id
+
+    # projeto excluído sai do escopo (cascata), o token fica; a conversa externa vai junto
+    await t.call("delete project of b", store.delete_project(p3.id))
+    await t.call("b after project delete", store.get_gateway_token(b.id))
+    await t.call("b conversation gone", store.get_gateway_conversation(b.id, own.id))
+    await t.call("usage b after project delete", store.get_gateway_usage(b.id))
+
+
 async def _same(left, right):
     return left == right
 
@@ -861,6 +1035,7 @@ SCENARIOS = [
     scenario_index_settings_and_requests,
     scenario_chat,
     scenario_confirm_proposal,
+    scenario_gateway,
 ]
 
 

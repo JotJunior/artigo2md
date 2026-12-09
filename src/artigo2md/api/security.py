@@ -22,9 +22,11 @@ Importa só `starlette`/`fastapi` e `artigo2md.api.errors`.
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import logging
 import re
 from collections.abc import Iterable, MutableMapping
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -263,3 +265,67 @@ def require_assistant_read(request: Request) -> None:
 def require_assistant_write(request: Request) -> None:
     """Dependência do FastAPI para `PUT`/`DELETE` do assistente: token obrigatório e `Origin` recusado sempre."""
     _authorize_assistant(request, write=True)
+
+
+# ── autorização das rotas internas do gateway (chat-gateway, gateway-engine-http.md "Autorização") ───────────────
+GATEWAY_TOKEN_HEADER = "X-Gateway-Token"
+GATEWAY_ORIGIN_HEADER = "X-Gateway-Origin"
+
+
+@dataclass(frozen=True)
+class GatewayCall:
+    """O que a rota interna recebe depois da credencial interna conferida. `token` é o valor do cliente externo como
+    veio (`None` = ausente ou repetido; o serviço o trata como `token_invalid` e registra); `origin` é um IP válido
+    em forma canônica ou `None`. O valor do token nunca aparece em `repr`."""
+
+    token: str | None
+    origin: str | None
+
+    def __repr__(self) -> str:
+        return f"GatewayCall(token={'<omitido>' if self.token is not None else None}, origin={self.origin!r})"
+
+
+def _gateway_origin(request: Request) -> str | None:
+    """`X-Gateway-Origin`: só um cabeçalho com IP válido vale; qualquer outro valor é ignorado (nunca registrado)."""
+    values = request.headers.getlist(GATEWAY_ORIGIN_HEADER.lower())
+    if len(values) != 1:
+        return None
+    try:
+        return str(ipaddress.ip_address(values[0].strip()))
+    except ValueError:
+        return None
+
+
+def _gateway_token(request: Request) -> str | None:
+    values = request.headers.getlist(GATEWAY_TOKEN_HEADER.lower())
+    return values[0] if len(values) == 1 else None
+
+
+def _authorize_gateway_engine(request: Request, *, write: bool) -> GatewayCall:
+    settings = getattr(request.app.state, "settings", None)
+    gateway = getattr(settings, "gateway", None)
+    app_token = getattr(getattr(settings, "assistant", None), "app_token", None)
+    if gateway is None or not gateway.configured or (app_token and gateway.engine_key == app_token):
+        # só o acesso externo fica fora; o resto da API segue normal. A igualdade com o token do app é recusada também
+        # aqui (a leitura da configuração já a recusa): defesa em profundidade para FR-004.
+        raise ApiError("gateway_not_configured")
+    if write and request.headers.getlist("origin"):
+        # Quem chama é o serviço `gateway`, nunca um navegador: as rotas `POST` recusam qualquer `Origin`.
+        logger.warning("Pedido interno do gateway recusado: cabeçalho Origin presente.")  # o valor não é registrado
+        raise ApiError("origin_not_allowed")
+    # A credencial interna NUNCA é o token do app (FR-004): `_bearer_token` só lê `Authorization`, e a configuração já
+    # recusou uma chave igual ao token do app. O token do app apresentado aqui não confere e dá 401.
+    if not tokens_match(gateway.engine_key or "", _bearer_token(request)):
+        logger.warning("Pedido interno recusado: credencial do gateway ausente ou inválida.")  # o valor não é registrado
+        raise ApiError("gateway_engine_key_invalid")
+    return GatewayCall(token=_gateway_token(request), origin=_gateway_origin(request))
+
+
+def require_gateway_engine(request: Request) -> GatewayCall:
+    """Dependência das rotas internas `GET` do gateway: credencial interna obrigatória; `Origin` segue o `OriginGuard`."""
+    return _authorize_gateway_engine(request, write=False)
+
+
+def require_gateway_engine_write(request: Request) -> GatewayCall:
+    """Dependência das rotas internas `POST` do gateway: credencial interna obrigatória e `Origin` recusado sempre."""
+    return _authorize_gateway_engine(request, write=True)

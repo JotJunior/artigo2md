@@ -25,6 +25,7 @@ SQL_0002 = (MIGRATIONS_DIR / "0002_project_api.sql").read_text(encoding="utf-8")
 SQL_0004 = (MIGRATIONS_DIR / "0004_assistant.sql").read_text(encoding="utf-8")
 SQL_0005 = (MIGRATIONS_DIR / "0005_document_index.sql").read_text(encoding="utf-8")
 SQL_0006 = (MIGRATIONS_DIR / "0006_chat.sql").read_text(encoding="utf-8")
+SQL_0007 = (MIGRATIONS_DIR / "0007_gateway.sql").read_text(encoding="utf-8")
 
 
 def _current_check_lists() -> dict[str, tuple[str, ...]]:
@@ -116,7 +117,7 @@ def test_sql_declares_the_documented_objects():
 def test_sql_identifiers_are_ascii_snake_case_english_shape():
     """Quickstart, cenário 14.4 (FR-020): todo identificador declarado é ASCII `snake_case`."""
     names: list[str] = []
-    for sql in (SQL_0001, SQL_0002, SQL_0004, SQL_0005, SQL_0006):
+    for sql in (SQL_0001, SQL_0002, SQL_0004, SQL_0005, SQL_0006, SQL_0007):
         names += re.findall(
             r"CREATE (?:OR REPLACE )?(?:UNIQUE )?(?:TABLE|INDEX|FUNCTION|TRIGGER|CONSTRAINT TRIGGER) (\w+)", sql
         )

@@ -17,6 +17,7 @@ import re
 import socket
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from ..jobqueue import settings as queue_settings
@@ -55,6 +56,29 @@ DEFAULT_CHAT_MAX_TOOL_ROUNDS = 5
 CHAT_MAX_TOOL_ROUNDS_RANGE = (1, 10)
 DEFAULT_CHAT_MAX_TOOL_RESULT_CHARS = 20_000
 CHAT_MAX_TOOL_RESULT_CHARS_RANGE = (1_000, 100_000)
+
+# Gateway externo do chat (feature chat-gateway, research D2 e D10). Nomes marcados [PROPOSTA — a validar] e padrões
+# [POLÍTICA — operador, dec-024/dec-035] (nenhuma fonte externa para os números); só `ENGINE_KEY`, `UNPRICED_LIMIT`,
+# `MAX_VALIDITY_DAYS`, `MAX_COST_CAP_USD` e `REPORT_BATCH_SIZE` já eram citados nos documentos da feature.
+GATEWAY_ENGINE_KEY_VAR = "ARTIGO2MD_GATEWAY_ENGINE_KEY"
+GATEWAY_UNPRICED_LIMIT_VAR = "ARTIGO2MD_GATEWAY_UNPRICED_LIMIT"
+GATEWAY_MAX_VALIDITY_DAYS_VAR = "ARTIGO2MD_GATEWAY_MAX_VALIDITY_DAYS"
+GATEWAY_MAX_COST_CAP_USD_VAR = "ARTIGO2MD_GATEWAY_MAX_COST_CAP_USD"
+GATEWAY_REPORT_BATCH_SIZE_VAR = "ARTIGO2MD_GATEWAY_REPORT_BATCH_SIZE"
+GATEWAY_RATE_LIMIT_VAR = "ARTIGO2MD_GATEWAY_RATE_LIMIT"  # [PROPOSTA — nome a validar]
+GATEWAY_RATE_WINDOW_VAR = "ARTIGO2MD_GATEWAY_RATE_WINDOW_SECONDS"  # [PROPOSTA — nome a validar]
+GATEWAY_MAX_GENERATIONS_VAR = "ARTIGO2MD_GATEWAY_MAX_CONCURRENT_GENERATIONS"  # [PROPOSTA — nome a validar]
+GATEWAY_ACCESS_CAP_VAR = "ARTIGO2MD_GATEWAY_ACCESS_RECORDS_CAP"  # `R` [PROPOSTA — nome a validar]
+MIN_GATEWAY_ENGINE_KEY_CHARS = 16  # `stack/up.sh:137` (mínimo do token do app)
+MAX_GATEWAY_ENGINE_KEY_CHARS = 512
+DEFAULT_GATEWAY_UNPRICED_LIMIT = 3
+DEFAULT_GATEWAY_MAX_VALIDITY_DAYS = 90
+DEFAULT_GATEWAY_MAX_COST_CAP_USD = "10"
+DEFAULT_GATEWAY_REPORT_BATCH_SIZE = 100
+DEFAULT_GATEWAY_RATE_LIMIT = 30
+DEFAULT_GATEWAY_RATE_WINDOW_SECONDS = 60.0
+DEFAULT_GATEWAY_MAX_GENERATIONS = 1
+DEFAULT_GATEWAY_ACCESS_CAP = 10_000
 
 # Índice de busca (feature document-index, contracts/http-index.md §Configuração). Os padrões dos modelos repetem os de
 # `embedding/model_registry.py` (a API NÃO importa esse módulo: ele é do worker); `tests/test_api_index_settings.py`
@@ -257,6 +281,90 @@ def _load_chat(env: Mapping[str, str], warnings: list[str]) -> ChatConfig:
     )
 
 
+# ── gateway externo do chat ─────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class GatewayConfig:
+    """Configuração do plano de controle do gateway na API. A credencial interna nunca aparece em `repr`, mensagem nem
+    log. Sem credencial válida (ausente, curta, igual ao token do app ou com caractere de controle) as rotas
+    `/v1/gateway-engine` ficam em 503 `gateway_not_configured` e o resto da API segue normal."""
+
+    engine_key: str | None = field(default=None, repr=False)
+    unpriced_limit: int = DEFAULT_GATEWAY_UNPRICED_LIMIT
+    max_validity_days: int = DEFAULT_GATEWAY_MAX_VALIDITY_DAYS
+    max_cost_cap_usd: Decimal = Decimal(DEFAULT_GATEWAY_MAX_COST_CAP_USD)
+    report_batch_size: int = DEFAULT_GATEWAY_REPORT_BATCH_SIZE
+    rate_limit: int = DEFAULT_GATEWAY_RATE_LIMIT
+    rate_window_seconds: float = DEFAULT_GATEWAY_RATE_WINDOW_SECONDS
+    max_concurrent_generations: int = DEFAULT_GATEWAY_MAX_GENERATIONS
+    access_records_cap: int = DEFAULT_GATEWAY_ACCESS_CAP
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.engine_key)
+
+    def __repr__(self) -> str:
+        state = "configurada" if self.configured else "ausente"
+        return (
+            f"GatewayConfig(credencial={state}, unpriced_limit={self.unpriced_limit}, "
+            f"max_validity_days={self.max_validity_days}, max_cost_cap_usd={self.max_cost_cap_usd}, "
+            f"report_batch_size={self.report_batch_size}, rate_limit={self.rate_limit}, "
+            f"rate_window_seconds={self.rate_window_seconds}, "
+            f"max_concurrent_generations={self.max_concurrent_generations}, access_records_cap={self.access_records_cap})"
+        )
+
+
+def _gateway_cost_cap(env: Mapping[str, str], warnings: list[str]) -> Decimal:
+    default = Decimal(DEFAULT_GATEWAY_MAX_COST_CAP_USD)
+    raw = env.get(GATEWAY_MAX_COST_CAP_USD_VAR, "").strip()
+    if raw == "":
+        return default
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        value = Decimal(-1)
+    if not (value.is_finite() and value > 0) or "e" in raw.lower() or not raw.isascii():
+        warnings.append(
+            f"Valor inválido em {GATEWAY_MAX_COST_CAP_USD_VAR}: use um decimal maior que zero, sem expoente. "
+            f"Vale o padrão {DEFAULT_GATEWAY_MAX_COST_CAP_USD}."
+        )
+        return default
+    return value
+
+
+def _load_gateway(env: Mapping[str, str], app_token: str | None, warnings: list[str]) -> GatewayConfig:
+    raw_key = env.get(GATEWAY_ENGINE_KEY_VAR, "").strip()
+    key: str | None = raw_key or None
+    if key is not None:
+        problem = None
+        if len(key) < MIN_GATEWAY_ENGINE_KEY_CHARS:
+            problem = f"use ao menos {MIN_GATEWAY_ENGINE_KEY_CHARS} caracteres"
+        elif len(key) > MAX_GATEWAY_ENGINE_KEY_CHARS or any(ord(ch) < 32 or ord(ch) == 127 for ch in key):
+            problem = "use texto sem caracteres de controle e de tamanho razoável"
+        elif app_token is not None and key == app_token:
+            problem = "use um valor diferente do token do app"
+        if problem is not None:
+            warnings.append(
+                f"Valor inválido em {GATEWAY_ENGINE_KEY_VAR}: {problem}. O acesso externo ao chat fica desligado."
+            )
+            key = None
+
+    def number(var: str, default: int | float, *, integer: bool) -> float | int:
+        return _positive_number(env, var, default, integer=integer, ceiling=None, warnings=warnings)
+
+    return GatewayConfig(
+        engine_key=key,
+        unpriced_limit=int(number(GATEWAY_UNPRICED_LIMIT_VAR, DEFAULT_GATEWAY_UNPRICED_LIMIT, integer=True)),
+        max_validity_days=int(number(GATEWAY_MAX_VALIDITY_DAYS_VAR, DEFAULT_GATEWAY_MAX_VALIDITY_DAYS, integer=True)),
+        max_cost_cap_usd=_gateway_cost_cap(env, warnings),
+        report_batch_size=int(number(GATEWAY_REPORT_BATCH_SIZE_VAR, DEFAULT_GATEWAY_REPORT_BATCH_SIZE, integer=True)),
+        rate_limit=int(number(GATEWAY_RATE_LIMIT_VAR, DEFAULT_GATEWAY_RATE_LIMIT, integer=True)),
+        rate_window_seconds=float(number(GATEWAY_RATE_WINDOW_VAR, DEFAULT_GATEWAY_RATE_WINDOW_SECONDS, integer=False)),
+        max_concurrent_generations=int(
+            number(GATEWAY_MAX_GENERATIONS_VAR, DEFAULT_GATEWAY_MAX_GENERATIONS, integer=True)),
+        access_records_cap=int(number(GATEWAY_ACCESS_CAP_VAR, DEFAULT_GATEWAY_ACCESS_CAP, integer=True)),
+    )
+
+
 # ── índice de busca ─────────────────────────────────────────────────────────────
 @dataclass(frozen=True)
 class IndexConfig:
@@ -419,6 +527,7 @@ class ApiSettings:
     assistant: AssistantConfig = field(default_factory=AssistantConfig)
     index: IndexConfig = field(default_factory=IndexConfig)
     chat: ChatConfig = field(default_factory=ChatConfig)
+    gateway: GatewayConfig = field(default_factory=GatewayConfig)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> "ApiSettings":
@@ -437,6 +546,7 @@ class ApiSettings:
         assistant = _load_assistant(env, warnings)
         index = _load_index(env, warnings)
         chat = _load_chat(env, warnings)
+        gateway = _load_gateway(env, assistant.app_token, warnings)
         for message in (data_error, broker_error, db_error):
             if message:
                 warnings.append(message)
@@ -456,4 +566,5 @@ class ApiSettings:
             assistant=assistant,
             index=index,
             chat=chat,
+            gateway=gateway,
         )

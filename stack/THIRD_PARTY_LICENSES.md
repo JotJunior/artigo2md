@@ -25,6 +25,16 @@ aqui como informação.
 | Python 3.13 (runtime da API) | `python:3.13-slim-trixie` | Python Software Foundation License Version 2 | permissiva | https://docs.python.org/3/license.html | 2026-11-24 |
 | artigo2md (código da API base) | `artigo2md-api:local` | MIT | permissiva | `pyproject.toml` (campo `license`) | 2026-11-24 |
 | uv 0.13.9 (só ferramenta de build) | `ghcr.io/astral-sh/uv:0.13.9` | dupla MIT / Apache-2.0 ("licensed under either of") | permissiva | https://raw.githubusercontent.com/astral-sh/uv/main/README.md | 2026-11-24 |
+| cloudflared 2026.12.0 (túnel opcional do gateway, perfil `tunnel`, feature `chat-gateway`; usado sem modificação) | `cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254` | Apache License 2.0: arquivo `LICENSE` com "Apache License / Version 2.0, January 2004", sem termos adicionais; página do repositório: "Apache-2.0 license" (research.md, Decision 1) | permissiva | https://github.com/cloudflare/cloudflared/blob/master/LICENSE | 2026-12-08 |
+
+Nota sobre o `cloudflared` (feature `chat-gateway`, tarefa 7.3): a licença vem da leitura registrada em
+`docs/specs/chat-gateway/research.md` (Decision 1, fonte oficial lida em 2026-12-08). A tag `2026.12.0` e o digest do índice
+multi-arquitetura (`sha256:cfe98613...0254`; amd64 `sha256:a6be94f4f1c8099e26560097c16155037e23764ac60c1bfb1274a1bf3a01a096`,
+arm64 `sha256:9279d09c5f587cdbab2ae8caceb5ea6a9b887e003973d8af2056177e51ff5640`) foram conferidos em 2026-12-09 pela coordenadora no
+Docker Hub (`hub.docker.com/v2/repositories/cloudflare/cloudflared/tags`) e no cabeçalho `docker-content-digest` de
+`registry-1.docker.io/v2/cloudflare/cloudflared/manifests/2026.12.0`, que batem; a release 2026.12.0 do GitHub
+`cloudflare/cloudflared` foi publicada em 2026-12-03 e não é pré-release (resposta ao block-004, dec-064 da execução
+feature-00c `chat-gateway`). O sistema operacional base e eventuais outros componentes dentro da imagem do `cloudflared` não foram inspecionados (pendência informativa, sem afirmação sobre eles).
 
 ## Sistema operacional base das imagens (apenas documentado, dec-013)
 

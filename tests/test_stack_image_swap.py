@@ -160,6 +160,7 @@ def harness(tmp_path):
         "ARTIGO2MD_POSTGRES_PORT": str(port), "ARTIGO2MD_RABBITMQ_PORT": str(_free_port()),
         "ARTIGO2MD_API_PORT": str(_free_port()), "ARTIGO2MD_DATA_DIR": str(data_dir),
         "RABBITMQ_DEFAULT_USER": "it_user", "RABBITMQ_DEFAULT_PASS": secrets.token_urlsafe(24),
+        "ARTIGO2MD_GATEWAY_ENGINE_KEY": secrets.token_hex(32),  # o compose a exige para interpolar o arquivo inteiro
     }
     env_file = work / "isolated.env"
     env_file.write_text("".join(f"{k}={v}\n" for k, v in env.items()))

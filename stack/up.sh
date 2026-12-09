@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sobe a infraestrutura local do artigo2md (Postgres, RabbitMQ e API do app).
+# Sobe a infraestrutura local do artigo2md (Postgres, RabbitMQ, API do app e o gateway externo do chat).
 #
 # Uso:  sh stack/up.sh [--atualizar-imagens] [--management-panel]
 #
@@ -9,6 +9,11 @@
 #
 # Roda de qualquer diretório. Valida o stack/.env ANTES de chamar o Docker e nunca imprime o valor
 # de nenhuma credencial: as mensagens citam só o nome da variável.
+#
+# Credencial interna do gateway (ARTIGO2MD_GATEWAY_ENGINE_KEY): na primeira subida o script a gera (32 bytes aleatórios, 64
+# hexadecimais, distinta do token do app), a acrescenta ao stack/.env com permissão 0600 e NUNCA a imprime nem a sobrescreve.
+# Para rotacionar: apague a linha (ou troque o valor) em stack/.env e rode `sh stack/down.sh` e `sh stack/up.sh`; os dois
+# serviços que a usam (`api` e `gateway`) são recriados com o valor novo. O token do túnel da Cloudflare NUNCA é gerado aqui.
 #
 # Ordem de implantação (page-provenance): atualize a imagem da API (--atualizar-imagens) ANTES de reiniciar o worker.
 # O worker novo publica o mapa de páginas no evento `result`, que passa de 16384 bytes; uma API anterior
@@ -25,7 +30,7 @@ COMPOSE_FILE="$STACK_DIR/compose.yaml"
 MANAGEMENT_FILE="$STACK_DIR/compose.management.yaml"
 EXAMPLE_PASSWORD="troque-esta-senha"
 API_IMAGE="artigo2md-api:local"
-SERVICES="postgres rabbitmq api"
+SERVICES="postgres rabbitmq api gateway"
 
 say() { printf '%s\n' "$*"; }
 fail() { code=$1; shift; printf '%s\n' "$*" >&2; exit "$code"; }
@@ -139,6 +144,19 @@ if has_var ARTIGO2MD_API_APP_TOKEN; then
     fi
 fi
 
+# ── passo 2d: credencial interna do gateway (ARTIGO2MD_GATEWAY_ENGINE_KEY), opcional ─
+# Ausente: o passo 4c a gera. Presente: precisa ter 16 ou mais caracteres e ser diferente do token do app (o gateway nunca
+# pode ter o poder do token do app). O valor nunca é impresso.
+if has_var ARTIGO2MD_GATEWAY_ENGINE_KEY; then
+    ENGINE_KEY_VALUE=$(get_var ARTIGO2MD_GATEWAY_ENGINE_KEY)
+    if [ "${#ENGINE_KEY_VALUE}" -lt 16 ]; then
+        fail 2 "ARTIGO2MD_GATEWAY_ENGINE_KEY está vazia ou tem menos de 16 caracteres: apague a linha (o up.sh gera uma credencial) ou use um valor maior."
+    fi
+    if [ -n "${APP_TOKEN_VALUE:-}" ] && [ "$ENGINE_KEY_VALUE" = "$APP_TOKEN_VALUE" ]; then
+        fail 2 "ARTIGO2MD_GATEWAY_ENGINE_KEY não pode ser igual a ARTIGO2MD_API_APP_TOKEN: apague a linha (o up.sh gera uma credencial) ou use outro valor."
+    fi
+fi
+
 # ── passo 3: portas ──────────────────────────────────────────────────────────────
 # A porta do painel só é exigida com --management-panel; sem a opção nada dela é validado.
 PORT_VARS="ARTIGO2MD_POSTGRES_PORT ARTIGO2MD_RABBITMQ_PORT ARTIGO2MD_API_PORT"
@@ -204,6 +222,22 @@ if ! has_var ARTIGO2MD_API_APP_TOKEN; then
     say "Token do app gerado e gravado em stack/.env (ARTIGO2MD_API_APP_TOKEN), com permissão 0600."
 fi
 
+# ── passo 4c: gerar a credencial interna do gateway quando ausente ───────────────
+# Mesma técnica do token do app (32 bytes de /dev/urandom em hexadecimal), sem imprimir o valor e sem nunca sobrescrever.
+KEY_GENERATED=0
+if ! has_var ARTIGO2MD_GATEWAY_ENGINE_KEY; then
+    NEW_KEY=$(LC_ALL=C od -An -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+    [ "${#NEW_KEY}" -eq 64 ] || fail 2 "Não foi possível gerar a credencial interna do gateway (ARTIGO2MD_GATEWAY_ENGINE_KEY): /dev/urandom indisponível."
+    chmod 600 "$ENV_FILE" 2>/dev/null || fail 2 "Não foi possível restringir a permissão de stack/.env (chmod 600) para gravar a credencial interna do gateway."
+    if [ -s "$ENV_FILE" ] && [ "$(tail -c 1 "$ENV_FILE" | od -An -c | tr -d ' ')" != '\n' ]; then
+        printf '\n' >> "$ENV_FILE" || fail 2 "Não foi possível gravar em stack/.env."
+    fi
+    printf 'ARTIGO2MD_GATEWAY_ENGINE_KEY=%s\n' "$NEW_KEY" >> "$ENV_FILE" || fail 2 "Não foi possível gravar em stack/.env."
+    unset NEW_KEY
+    KEY_GENERATED=1
+    say "Credencial interna do gateway gerada e gravada em stack/.env (ARTIGO2MD_GATEWAY_ENGINE_KEY), com permissão 0600."
+fi
+
 RUNNING=$(dc ps --status running --services 2>/dev/null)
 
 is_running() {
@@ -245,8 +279,8 @@ ALL_RUNNING=1
 for svc in $SERVICES; do
     is_running "$svc" || ALL_RUNNING=0
 done
-# Token recém-gerado com tudo no ar: a API precisa ser recriada para recebê-lo, então não há atalho.
-if [ "$ALL_RUNNING" = 1 ] && [ "$TOKEN_GENERATED" = 0 ]; then
+# Token ou credencial recém-gerados com tudo no ar: a API (e o gateway) precisam ser recriados para recebê-los, então não há atalho.
+if [ "$ALL_RUNNING" = 1 ] && [ "$TOKEN_GENERATED" = 0 ] && [ "$KEY_GENERATED" = 0 ]; then
     if panel_published; then PANEL_NOW=1; else PANEL_NOW=0; fi
     if [ "$PANEL_NOW" = "$MANAGEMENT_PANEL" ]; then
         say "A infraestrutura já estava no ar."

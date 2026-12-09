@@ -34,7 +34,7 @@ from index_support import basis, eligible_document, project_with_source
 from stack_isolation import assert_no_operator_ports
 from test_api_chat_contract import CONTRACT, assert_matches
 from test_api_search import _model, index_texts
-from test_stack_integration import _free_port, launch_stack
+from test_stack_integration import SERVICES, _free_port, launch_stack
 
 from artigo2md.store import DbSettings
 from artigo2md.store.repository import Store
@@ -218,7 +218,7 @@ def _wait_chat_tables(rig: Rig) -> None:
 
 def test_8_1_1_the_isolated_stack_is_up_with_the_chat_schema_and_only_the_isolated_project(rig):
     st = rig.st
-    assert st.service_table() == {svc: ("running", "healthy") for svc in ("postgres", "rabbitmq", "api")}
+    assert st.service_table() == {svc: ("running", "healthy") for svc in SERVICES}  # inclui o `gateway` (chat-gateway, 7.1)
     _wait_chat_tables(rig)
     migrations = rig.st.psql("SELECT count(*) FROM information_schema.tables WHERE table_name LIKE 'chat\\_%'")
     assert migrations.returncode == 0 and int(migrations.stdout.strip()) >= 5, st.show(migrations)

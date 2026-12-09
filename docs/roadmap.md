@@ -191,3 +191,10 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 **Descricao**: Levar o controle do acesso externo para o app. O usuário liga e desliga o túnel depois de ver o aviso de que o operador do túnel enxerga o conteúdo trafegado, cria, lista e revoga tokens (o token aparece uma única vez), vê o registro de acessos e o custo por token, e tem um botão que corta todo acesso externo na hora.
 
 **Justificativa**: Usuários não técnicos precisam controlar o compartilhamento sem terminal, como já fazem com a infraestrutura.
+
+**Avisos obrigatórios na tela de compartilhamento** (decisões do operador na feature `chat-gateway`, tarefa 1.9, dec-047 e dec-048): (a) o operador do túnel (Cloudflare) enxerga o conteúdo trafegado e a confidencialidade em trânsito depende da borda Cloudflare; o trecho entre `cloudflared` e o gateway usa HTTP na rede interna do compose; (b) o registro de acessos guarda o IP de quem acessa (dado pessoal de terceiros); (c) apagar conversas externas devolve orçamento ao token (reduz custo e contagem de respostas sem custo calculado); (d) o arquivo do token do túnel fica fora do repositório e é montado só para leitura (`TUNNEL_TOKEN_FILE`).
+
+## Pendências estruturais (sem feature atribuída)
+
+- **Autenticar toda a API ou segregar a rede/porta das rotas internas do gateway** (origem: feature `chat-gateway`, tarefa 1.9.4, security CHK018, dec-045): hoje só `/v1/conversations` e `/v1/assistant` exigem o token do app; as demais rotas da API (projetos, documentos, jobs, índice, busca, exportação) confiam no loopback e ficam ao alcance de um gateway comprometido na mesma rede do compose. O operador aceitou o risco residual para a feature `chat-gateway` e pediu o registro da mitigação estrutural aqui. Ainda sem ordem nem dependências definidas; fonte do risco: `docs/specs/chat-gateway/research.md`, Decision 2, "Limite do isolamento".
+- **Limite global de gerações simultâneas e de tokens ativos** (origem: security CHK025, dec-046): aceito como ausente; reavaliar se o uso externo crescer.

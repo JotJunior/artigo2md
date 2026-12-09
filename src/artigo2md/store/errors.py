@@ -71,6 +71,10 @@ class ChatMessageStateError(StoreRuleError):
     """Mensagem de conversa em estado que não aceita a gravação (por exemplo, resposta já em estado final)."""
 
 
+class GatewayScopeError(StoreRuleError):
+    """Escopo do token do gateway inválido: vazio, com repetição ou fora do escopo do token (feature chat-gateway)."""
+
+
 class StoreNotFoundError(StoreError):
     """Registro inexistente."""
 
@@ -101,6 +105,10 @@ class ChatMessageNotFoundError(StoreNotFoundError):
 
 class ProposalNotFoundError(StoreNotFoundError):
     """Proposta de ação inexistente (ou de outra conversa; feature chat-engine)."""
+
+
+class GatewayTokenNotFoundError(StoreNotFoundError):
+    """Token do gateway externo inexistente (feature chat-gateway). A mensagem nunca cita valor de token."""
 
 
 class DatabaseUnavailableError(StoreError):

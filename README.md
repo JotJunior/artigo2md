@@ -279,6 +279,38 @@ cópia isolada da stack (projeto Compose, portas e senhas próprios) e a derruba
 ciclo do app (subir, worker, parar, subir de novo com os dados) e roda também o teste Rust de roundtrip com a API
 (precisa do `cargo`).
 
+### Gateway externo do chat (opcional; feature `chat-gateway`)
+
+Deixa quem você autorizar conversar, **só para leitura**, com projetos do seu acervo por HTTP, sem expor o resto da API. Contratos em
+`docs/specs/chat-gateway/contracts/` (`gateway-external-http.md`, o canal externo; `gateway-local-http.md`, a gestão dos tokens
+pelo app; `gateway-engine-http.md`, o canal interno).
+
+- **Serviço `gateway`**: sobe junto com a stack (`sh stack/up.sh`), usa a mesma imagem da API, roda sem privilégios e com sistema de
+  arquivos somente leitura, e **não publica porta nenhuma**: só a rede do Compose o alcança. Não tem acesso ao Postgres, ao RabbitMQ,
+  ao token do app nem à chave do LLM; só fala HTTP com a API usando uma credencial interna.
+- **Credencial interna (`ARTIGO2MD_GATEWAY_ENGINE_KEY`)**: o `up.sh` a gera na primeira subida (64 caracteres hexadecimais, sem imprimi-la),
+  a grava no `stack/.env` com permissão `0600` e nunca a sobrescreve. **Para rotacionar**: apague a linha (ou troque o valor) no
+  `stack/.env`, rode `sh stack/down.sh` e depois `sh stack/up.sh`; a `api` e o `gateway` são recriados com o valor novo. Nunca a versione.
+- **Tokens de acesso**: são emitidos por você (rotas de gestão da API, autorizadas pelo token do app), com validade, teto de custo e a lista
+  de projetos liberados; o valor aparece uma única vez, na emissão. Outras variáveis `ARTIGO2MD_GATEWAY_*` (limites de pedidos, de
+  gerações simultâneas, validade e teto máximos, origens liberadas de navegador) são lidas pelos serviços, mas o `compose.yaml` ainda não as
+  repassa: valem os padrões do código (`src/artigo2md/api/settings.py` e `src/artigo2md/gateway/config.py`).
+- **Túnel opcional (perfil `tunnel`, desligado por padrão)**: o `cloudflared` (Apache-2.0, imagem fixada por digest) só existe com
+  `--profile tunnel`; sem o perfil nada dele sobe e nenhuma porta é publicada fora de `127.0.0.1`. Ele fica numa rede (`edge`) onde só há
+  ele e o `gateway`, e o destino público do túnel (`http://gateway:8000`) é configurado na **sua conta Cloudflare** (túnel nomeado, gerenciado
+  remotamente). O token do túnel é seu: coloque-o num arquivo **fora do git**, aponte `ARTIGO2MD_TUNNEL_TOKEN_FILE` (no `stack/.env`) para o
+  caminho absoluto dele e o Compose o monta **somente leitura** no contêiner (o `cloudflared` o lê por `TUNNEL_TOKEN_FILE`; nunca vai para a
+  linha de comando nem para variável de ambiente). Sem a variável, o perfil se recusa a subir com a mensagem de caminho ausente. Para ligar e
+  desligar, use o Compose com o perfil, por exemplo
+  `docker compose --project-directory stack --env-file stack/.env -f stack/compose.yaml --profile tunnel up --detach cloudflared` e
+  `... --profile tunnel stop cloudflared`. **`sh stack/down.sh` não leva o perfil e não derruba o `cloudflared`: pare-o antes.**
+- **Aviso de privacidade (constitution, Princípio I, Exceção B)**: com o túnel ligado, a borda da Cloudflare e quem opera o túnel enxergam o
+  conteúdo das perguntas, das respostas e dos trechos que passam por ele; a confidencialidade em trânsito depende dessa borda e o trecho
+  `cloudflared` -> `gateway` usa HTTP na rede `edge`. Ligue o túnel só se aceitar isso.
+- **Testes**: `uv run pytest` cobre tudo sem Docker e sem rede (`tests/test_gateway_*.py`, com provedor e banco falsos). O roundtrip contra a
+  stack real é opt-in: `ARTIGO2MD_STACK=1 ARTIGO2MD_DB_TESTS=1 uv run pytest tests/test_gateway_stack_integration.py` (projeto Compose isolado,
+  nunca sobe o perfil `tunnel`). **Subir o túnel real (conta Cloudflare) é conferência manual do operador** e não faz parte de `uv run pytest`.
+
 ### Persistência (camada `artigo2md.store`)
 
 O pacote `artigo2md.store` guarda projetos, fontes, documentos, jobs, tentativas, resultados e o histórico no

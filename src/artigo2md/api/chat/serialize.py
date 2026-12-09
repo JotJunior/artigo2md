@@ -31,6 +31,7 @@ def conversation_to_json(conversation: Conversation, *, generating: bool, cost: 
         "project_name": conversation.project_name,
         "title": conversation.title,
         "mode": conversation.mode,
+        "gateway_token_id": conversation.gateway_token_id,
         "created_at": _iso(conversation.created_at),
         "updated_at": _iso(conversation.updated_at),
         "generating": bool(generating),

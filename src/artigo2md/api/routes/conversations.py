@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import unicodedata
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Path, Query, Response
@@ -279,24 +279,39 @@ async def _close_provider(provider: Any) -> None:
         await closer()
 
 
-@router.post("/{conversation_id}/messages", dependencies=_write)
-async def post_message(
-    conversation_id: ConversationId, body: MessageBody, services: Services = Depends(get_services)
+async def start_answer(
+    services: Services,
+    store: Any,
+    conversation: Any,
+    content: str,
+    *,
+    on_finish: Callable[[], Awaitable[None]] | None = None,
 ) -> StreamingResponse:
-    content = parse_content(body.content)  # 1 (formato, pelo FastAPI) e 2 (conteúdo, 422)
-    store = await _open(services)
+    """Passos 4 a 7 da pergunta e o início da geração, compartilhados pela rota do app e pela rota interna do gateway
+    (chat-gateway, tarefa 4.2): conversa ocupada (409), projeto arquivado (409), marca do índice (503), provedor e
+    modelo (503) e `ChatEngine.ask`. Devolve o SSE da resposta. `conversation` já foi lida e AUTORIZADA por quem chama
+    (404 e propriedade são decididos antes); `content` já passou por `parse_content`.
+
+    `on_finish` (opcional) roda uma vez quando a geração termina, depois de fechado o provedor; o gateway o usa para
+    tirar a geração do registro do token. Se a geração nem começa (recusa ou erro antes do primeiro quadro), o
+    provedor é fechado e a exceção propaga: o chamador que registrou algo por conta própria desfaz."""
     chat = services.chat
-    conversation = await store.get_conversation(conversation_id)  # 3: 404
-    if chat.is_active(conversation_id):
+    if chat.is_active(conversation.id):
         raise ApiError("conversation_busy")  # 4
     if conversation.project_id is not None and (await store.get_project(conversation.project_id)).status == "archived":
         raise ApiError("project_archived", "O projeto desta conversa está arquivado; desarquive para perguntar.")  # 5
     await require_real_index(store)  # 6: 503 index_test_scope
     provider, model = await _chat_provider(services)  # 7: 503 assistant_unavailable
+
+    async def finish() -> None:
+        try:
+            await _close_provider(provider)
+        finally:
+            if on_finish is not None:
+                await on_finish()
+
     try:
-        stream = await chat.ask(
-            conversation, content, provider=provider, model=model, on_finish=lambda: _close_provider(provider)
-        )
+        stream = await chat.ask(conversation, content, provider=provider, model=model, on_finish=finish)
     except BaseException:
         await _close_provider(provider)
         raise
@@ -306,6 +321,16 @@ async def post_message(
         headers=SSE_HEADERS,
         background=BackgroundTask(stream.close),  # cliente que sai antes do primeiro quadro: o gerador nunca roda
     )
+
+
+@router.post("/{conversation_id}/messages", dependencies=_write)
+async def post_message(
+    conversation_id: ConversationId, body: MessageBody, services: Services = Depends(get_services)
+) -> StreamingResponse:
+    content = parse_content(body.content)  # 1 (formato, pelo FastAPI) e 2 (conteúdo, 422)
+    store = await _open(services)
+    conversation = await store.get_conversation(conversation_id)  # 3: 404
+    return await start_answer(services, store, conversation, content)
 
 
 # ── cancelamento e propostas ────────────────────────────────────────────────────

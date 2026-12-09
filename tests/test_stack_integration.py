@@ -58,7 +58,7 @@ pytestmark = pytest.mark.skipif(
 
 ROOT = Path(__file__).resolve().parent.parent
 API_IMAGE = PROCESS_IMAGE  # tag própria do teste; a `artigo2md-api:local` é do operador e nunca é tocada (13.6)
-SERVICES = ("postgres", "rabbitmq", "api")
+SERVICES = ("postgres", "rabbitmq", "api", "gateway")
 PORT_VARS = (
     "ARTIGO2MD_POSTGRES_PORT",
     "ARTIGO2MD_RABBITMQ_PORT",
@@ -256,6 +256,7 @@ def launch_stack(tmp_path_factory: pytest.TempPathFactory, *, rebuild_api: bool 
         f"POSTGRES_USER={user}\nPOSTGRES_PASSWORD={password}\nPOSTGRES_DB={db}\n"
         f"RABBITMQ_DEFAULT_USER={user}\nRABBITMQ_DEFAULT_PASS={password}\n"
         f"ARTIGO2MD_DATA_DIR={data_dir}\n"
+        f"ARTIGO2MD_GATEWAY_ENGINE_KEY={secrets.token_hex(32)}\n"  # credencial interna do gateway (o compose a exige)
     )
     for key, value in (extra_env or {}).items():
         assert key.startswith("ARTIGO2MD_") and "\n" not in value
@@ -308,7 +309,7 @@ def test_up_from_scratch_all_services_healthy(stack: Stack):
 
     assert res.returncode == 0, stack.show(res)
     assert elapsed <= UP_DEADLINE, f"subiu em {elapsed:.0f} s (limite {UP_DEADLINE} s)"
-    assert res.stdout.count("saudável") == 3, stack.show(res)
+    assert res.stdout.count("saudável") == len(SERVICES), stack.show(res)  # postgres, rabbitmq, api e gateway
     mgmt = stack.ports["ARTIGO2MD_RABBITMQ_MANAGEMENT_PORT"]
     assert f"http://127.0.0.1:{mgmt}/" in res.stdout
 
@@ -423,9 +424,11 @@ def test_health_endpoint_and_doctor_see_the_stack(stack: Stack):
     # (a) portas pelas variáveis de ambiente
     env_ports = {**stack.env, **{var: str(port) for var, port in stack.ports.items()}}
     res = stack.run(*doctor_cmd, env=env_ports, cwd=stack.work, timeout=300)
-    lines = {ln.split()[0]: ln for ln in res.stdout.splitlines() if ln.split() and ln.split()[0] in SERVICES}
-    assert set(lines) == set(SERVICES), stack.show(res)
-    for svc in SERVICES:
+    # o `doctor` só confere os serviços com porta publicada em loopback; o `gateway` não publica porta (chat-gateway, FR-001)
+    published = tuple(svc for svc in SERVICES if svc != "gateway")
+    lines = {ln.split()[0]: ln for ln in res.stdout.splitlines() if ln.split() and ln.split()[0] in published}
+    assert set(lines) == set(published), stack.show(res)
+    for svc in published:
         assert lines[svc].rstrip().endswith("acessível") and "inacessível" not in lines[svc], lines[svc]
     assert "(portas: ambiente)" in res.stdout
 

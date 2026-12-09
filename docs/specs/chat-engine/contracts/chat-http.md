@@ -51,6 +51,7 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
   "project_name": "string | null",
   "title": "string",
   "mode": "full | read_only",
+  "gateway_token_id": "int | null",
   "created_at": "ISO-8601",
   "updated_at": "ISO-8601",
   "generating": false,
@@ -69,6 +70,10 @@ Códigos existentes reutilizados: `invalid_request` (400), `app_token_invalid` (
   (FR-020, SC-007). `"0"` quando não há mensagem `computed`.
 - `generating`: há geração ativa agora nesta API.
 - `mode`: fixado na criação da conversa e imutável; nenhuma rota o altera (FR-026).
+- `gateway_token_id`: **emenda aditiva da feature `chat-gateway`** (tarefa 1.8/4.2.2, decisão 043). Identificador do token do
+  gateway que criou a conversa, derivado por junção com `gateway_conversations`; `null` = conversa do próprio app. Só leitura:
+  nenhuma rota de entrada o aceita. Campo novo e opcional para o cliente: quem o ignora segue igual (compatível). Rótulo, aviso
+  e filtro de tela das conversas externas ficam com a `desktop-sharing`.
 
 ### `Message`
 

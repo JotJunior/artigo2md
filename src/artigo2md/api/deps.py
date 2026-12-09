@@ -95,6 +95,8 @@ class Services:
         self._embedding_model: Any | None = None  # modelo vigente já registrado em `embedding_models`
         self._embedding_model_lock = asyncio.Lock()
         self._chat: Any | None = None
+        self._gateway: Any | None = None
+        self._gateway_lock = asyncio.Lock()
 
     @property
     def search_semaphore(self) -> asyncio.Semaphore:
@@ -143,6 +145,20 @@ class Services:
                 max_request_chars=assistant.max_request_chars, max_tokens=assistant.default_max_tokens,
             ))
         return self._chat
+
+    async def get_gateway(self) -> Any:
+        """`GatewayService` do plano de controle do gateway (chat-gateway, tarefa 3.5.1): criado na primeira necessidade
+        sobre o `Store` aberto e guardado, porque o limite de requisições, o lock por token e o registro de gerações
+        vivem na memória DELE (um por processo da API). Falha de abertura do banco propaga e nada é guardado.
+        Importação tardia: só as rotas `gateway-engine` e `gateway` carregam o pacote."""
+        if self._gateway is not None:
+            return self._gateway
+        async with self._gateway_lock:
+            if self._gateway is None:
+                from .gateway.service import build_gateway_service
+
+                self._gateway = build_gateway_service(await self.get_store(), self.settings.gateway)
+            return self._gateway
 
     @property
     def vault(self) -> Any:
@@ -212,6 +228,7 @@ class Services:
         return self.index_broker
 
     async def close(self) -> None:
+        self._gateway = None  # estado em memória do plano de controle morre com a API
         if self._chat is not None:
             await self._chat.shutdown()  # respostas em geração terminam `interrupted`, com o texto já gravado
         self.live.close_all()  # os fluxos SSE terminam com a API
@@ -232,6 +249,11 @@ def get_services(request: Request) -> Services:
 async def get_store(request: Request) -> Any:
     """Dependência do FastAPI: `Depends(get_store)`."""
     return await get_services(request).get_store()
+
+
+async def get_gateway(request: Request) -> Any:
+    """Dependência do FastAPI: `Depends(get_gateway)` (rotas `gateway-engine` e de gestão local do gateway)."""
+    return await get_services(request).get_gateway()
 
 
 def get_broker(request: Request) -> Publisher:

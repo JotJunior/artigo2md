@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from test_stack_integration import Stack, launch_stack
+from test_stack_integration import SERVICES, Stack, launch_stack
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("ARTIGO2MD_STACK"),
@@ -74,7 +74,7 @@ def test_desktop_lifecycle_up_workers_down_up_preserves_data(stack: Stack, tmp_p
     # ── subir ──────────────────────────────────────────────────────────────────
     res = stack.script("up.sh")
     assert res.returncode == 0, stack.show(res)
-    assert stack.service_table() == {svc: ("running", "healthy") for svc in ("postgres", "rabbitmq", "api")}
+    assert stack.service_table() == {svc: ("running", "healthy") for svc in SERVICES}  # inclui o `gateway` (chat-gateway, 7.1)
     assert "Painel do RabbitMQ: não publicado" in res.stdout
 
     # ── roundtrip de GET /v1/status (cenário 8): consumer.connected booleano, a consumidora da API ligada ─────────
