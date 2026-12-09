@@ -334,10 +334,10 @@ Ref: research D2 ("O gateway monta os cabeçalhos da chamada à API do zero"), D
 
 Ref: research D9; contracts/gateway-external-http.md "Representações" (`Conversation`, `Message`, `Annotations`); spec.md FR-003, FR-006, SC-003; checklists/api.md CHK043. Depende de 1.1
 
-- [ ] 6.3.1 Implementar a projeção de `Conversation` e `Message` campo a campo, descartando tudo que não está na lista (modo, custo, propostas, ferramentas, caminhos de arquivo, Markdown completo)
-- [ ] 6.3.2 Implementar a projeção de `Annotations` e citações (documento, página ou "página desconhecida", trecho citado) sem arquivo original nem endereço de host
-- [ ] 6.3.3 Ignorar campo desconhecido e evento `proposal_created` (descartado e contado, sem conteúdo)
-- [ ] 6.3.4 Testes `tests/test_gateway_projection.py` campo a campo contra o contrato, incluindo campo novo da chat-engine que não pode vazar e conteúdo hostil nos trechos tratado como dado
+- [x] 6.3.1 Implementar a projeção de `Conversation` e `Message` campo a campo, descartando tudo que não está na lista (modo, custo, propostas, ferramentas, caminhos de arquivo, Markdown completo)
+- [x] 6.3.2 Implementar a projeção de `Annotations` e citações (documento, página ou "página desconhecida", trecho citado) sem arquivo original nem endereço de host
+- [x] 6.3.3 Ignorar campo desconhecido e evento `proposal_created` (descartado e contado, sem conteúdo)
+- [x] 6.3.4 Testes `tests/test_gateway_projection.py` campo a campo contra o contrato, incluindo campo novo da chat-engine que não pode vazar e conteúdo hostil nos trechos tratado como dado
 
 ### 6.4 Reescrita do SSE (`sse.py`) `[A]`
 
