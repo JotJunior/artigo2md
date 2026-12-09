@@ -255,27 +255,27 @@ Ref: contracts/gateway-engine-http.md (`POST /v1/gateway-engine/conversations`, 
 
 Ref: contracts/gateway-engine-http.md `POST .../messages`; research D2, D6, D9; spec.md FR-013, FR-016 a FR-019, SC-005, SC-007; checklists/security.md CHK004, CHK006, CHK021, CHK022. Depende de 1.1, 3.5, 4.1, 4.2
 
-- [ ] 4.4.1 Implementar `POST .../conversations/{id}/messages` reutilizando a função extraída em 4.2, com as checagens de teto, `unpriced`, gerações e requisições sob o lock do token antes de qualquer chamada ao provedor
-- [ ] 4.4.2 Reconferir validade e revogação do token a cada pedido e durante a geração (expiração durante a geração e revogação encerram o fluxo e a geração sem vazar texto interno)
-- [ ] 4.4.3 Garantir que desconexão do cliente cancela a geração e que o custo `unavailable` resultante conta em `unpriced_responses` (plan.md Riscos 5)
-- [ ] 4.4.4 Testes: teto atingido recusa sem chamada ao provedor (SC-005), concorrência de pedidos com excesso máximo, revogação durante a geração encerra 100% das gerações (SC-007), `proposal_created` nunca emitido, instruções plantadas em trechos não criam proposta nem job (SC-003)
+- [x] 4.4.1 Implementar `POST .../conversations/{id}/messages` reutilizando a função extraída em 4.2, com as checagens de teto, `unpriced`, gerações e requisições sob o lock do token antes de qualquer chamada ao provedor
+- [x] 4.4.2 Reconferir validade e revogação do token a cada pedido e durante a geração (expiração durante a geração e revogação encerram o fluxo e a geração sem vazar texto interno)
+- [x] 4.4.3 Garantir que desconexão do cliente cancela a geração e que o custo `unavailable` resultante conta em `unpriced_responses` (plan.md Riscos 5)
+- [x] 4.4.4 Testes: teto atingido recusa sem chamada ao provedor (SC-005), concorrência de pedidos com excesso máximo, revogação durante a geração encerra 100% das gerações (SC-007), `proposal_created` nunca emitido, instruções plantadas em trechos não criam proposta nem job (SC-003)
 
 ### 4.5 Rota interna de relato de registros de acesso `[A]`
 
 Ref: contracts/gateway-engine-http.md `POST /v1/gateway-engine/access-records`; research D8; spec.md FR-020, FR-021; resultado de 1.2 e 1.4. Depende de 1.2, 1.4, 3.4 e 4.1
 
-- [ ] 4.5.1 Implementar a rota com lote limitado, `extra="forbid"` e o código de erro unificado em 1.1; gravar com `source = 'gateway'`
-- [ ] 4.5.2 Aplicar a coalescência dos registros sem token e o teto `R` ao relato
-- [ ] 4.5.3 Testes: lote válido, lote acima do máximo, `outcome` fora da lista, campo extra, ausência de conteúdo no registro e nos logs da API
+- [x] 4.5.1 Implementar a rota com lote limitado, `extra="forbid"` e o código de erro unificado em 1.1; gravar com `source = 'gateway'`
+- [x] 4.5.2 Aplicar a coalescência dos registros sem token e o teto `R` ao relato
+- [x] 4.5.3 Testes: lote válido, lote acima do máximo, `outcome` fora da lista, campo extra, ausência de conteúdo no registro e nos logs da API
 
 ### 4.6 Higiene de log, recusa cruzada e `Host` fixo da chamada interna `[C]`
 
 Ref: research D2 ("Cada chamada interna carrega DOIS segredos", `Host` fixo em `127.0.0.1` pelo `HostGuard`), D8; spec.md FR-004, FR-021, SC-008; plan.md Riscos 7 e 10. Depende de 4.1, 4.3, 4.4 e 4.5
 
-- [ ] 4.6.1 Garantir que nenhuma rota nova grava valor ou prefixo de token, cabeçalhos, corpo ou texto de conversa em log, em exceção ou em mensagem de erro
-- [ ] 4.6.2 Garantir que a API recusa, nas rotas internas, qualquer cabeçalho `Authorization` do cliente externo repassado por engano (o gateway monta os cabeçalhos do zero; a API só confia em `X-Gateway-*` quando a credencial interna confere)
-- [ ] 4.6.3 Teste de SC-008 na API: marcadores únicos de token, pergunta, resposta e trecho procurados em tabelas, logs e saída padrão após um roundtrip completo
-- [ ] 4.6.4 Rodar `uv run pytest` e conferir que o isolamento de imports da API (`tests/test_api_isolation.py`, `tests/test_chat_isolation.py`) continua verde
+- [x] 4.6.1 Garantir que nenhuma rota nova grava valor ou prefixo de token, cabeçalhos, corpo ou texto de conversa em log, em exceção ou em mensagem de erro
+- [x] 4.6.2 Garantir que a API recusa, nas rotas internas, qualquer cabeçalho `Authorization` do cliente externo repassado por engano (o gateway monta os cabeçalhos do zero; a API só confia em `X-Gateway-*` quando a credencial interna confere)
+- [x] 4.6.3 Teste de SC-008 na API: marcadores únicos de token, pergunta, resposta e trecho procurados em tabelas, logs e saída padrão após um roundtrip completo
+- [x] 4.6.4 Rodar `uv run pytest` e conferir que o isolamento de imports da API (`tests/test_api_isolation.py`, `tests/test_chat_isolation.py`) continua verde
 
 ---
 

@@ -74,7 +74,7 @@ não tem `404` nesta rota.
 
 ## `POST /v1/gateway-engine/conversations/{conversation_id}/messages`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 4.4)
 
 Corpo `{"content": "string"}` (validação `parse_content` da chat-engine, 1 a 4000 caracteres). Executa (etapas E6 a E12 do contrato externo), sob o lock do token,
 as checagens de limite/teto/`unpriced`/gerações simultâneas e depois o MESMO caminho de `POST /v1/conversations/{id}/messages`
@@ -84,7 +84,7 @@ compartilhada sem mudança de comportamento da rota existente. Responde SSE com 
 
 ## `POST /v1/gateway-engine/access-records`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 4.5)
 
 Relato, pelo gateway, de pedidos que ELE encerrou sem chamar a API. Não exige `X-Gateway-Token`. Corpo:
 

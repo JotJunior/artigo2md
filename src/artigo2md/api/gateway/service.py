@@ -250,6 +250,14 @@ class GatewayService:
         except GatewayTokenNotFoundError:
             return None
 
+    def seconds_until_expiry(self, token: GatewayToken) -> float:
+        """Segundos até o token expirar (0 se já expirou): quem inicia a geração agenda o encerramento dela nesse
+        instante (FR-013: a expiração durante a geração a encerra)."""
+        return max(0.0, (token.expires_at - self._clock()).total_seconds())
+
+    def generation_running(self, token_id: int, conversation_id: int) -> bool:
+        return conversation_id in self._generations.conversations(token_id)
+
     def generation_started(self, token_id: int, conversation_id: int) -> None:
         self._generations.register(token_id, conversation_id)
 

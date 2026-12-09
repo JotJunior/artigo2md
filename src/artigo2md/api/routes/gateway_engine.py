@@ -13,20 +13,27 @@ chat-engine SEM filtro; quem filtra para o cliente externo é o gateway (projeç
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, TypeVar
 
 from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ...store import errors as store_errors
 from ..chat.serialize import message_to_json
 from ..deps import Services, get_services
 from ..errors import ApiError, translate_store_error, validation_message
+from ..gateway import records as gateway_records
 from ..gateway.service import GatewayRefusal, GatewayService, RequestInfo
+from ..gateway.tokens import GatewayInputError
 from ..security import GatewayCall, require_gateway_engine, require_gateway_engine_write
-from .conversations import DEFAULT_PAGE, MAX_ID, MAX_PAGE, _conversation_json, _open
+from .conversations import (
+    DEFAULT_PAGE, MAX_ID, MAX_PAGE, MessageBody, _conversation_json, _open, parse_content, start_answer,
+)
 
 logger = logging.getLogger("artigo2md.api")
 
@@ -175,3 +182,106 @@ async def list_messages(
         return {"messages": [message_to_json(item, ()) for item in messages]}  # `proposals` sempre vazio (read_only)
 
     return await accounted(gateway, info, token.id, 200, read)
+
+
+# ── pergunta com SSE, teto e revogação ──────────────────────────────────────────
+class _ExpiryTimer:
+    """Cancela a geração quando o token expira no meio dela (FR-013). Desarmado no fim da geração."""
+
+    def __init__(self) -> None:
+        self._task: asyncio.Task | None = None
+        self._done = False
+
+    def arm(self, delay: float, action: Callable[[], Awaitable[Any]]) -> None:
+        if not self._done:
+            self._task = asyncio.ensure_future(self._fire(delay, action))
+
+    async def _fire(self, delay: float, action: Callable[[], Awaitable[Any]]) -> None:
+        await asyncio.sleep(delay)
+        try:
+            await action()
+        except Exception as exc:  # noqa: BLE001 - a geração já terminou ou o motor foi desligado
+            logger.warning("Não foi possível encerrar a geração no vencimento do token (%s).", type(exc).__name__)
+
+    def disarm(self) -> None:
+        self._done = True
+        task, self._task = self._task, None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+
+
+async def cancel_generation(services: Services, conversation_id: int) -> bool:
+    """Pede o cancelamento da geração ativa da conversa; `True` se havia uma (formato esperado por `GatewayService.revoke`)."""
+    return await services.chat.cancel(conversation_id) is not None
+
+
+async def ask_as_gateway(
+    services: Services, gateway: GatewayService, token: Any, conversation: Any, content: str, info: RequestInfo
+) -> StreamingResponse:
+    """E9 a E12 de `POST .../messages`: sob o lock do token confere estado atual, teto, respostas sem custo calculado e
+    gerações simultâneas ANTES de qualquer chamada ao provedor; a geração é registrada dentro do lock (o pedido seguinte do
+    mesmo token já a enxerga) e tirada do registro no fim dela, qualquer que seja o motivo. Desconexão do cliente cancela
+    a geração (`_answer_frames`); revogação a cancela por `GatewayService.revoke`; expiração, pelo temporizador abaixo."""
+    store = await services.get_store()
+    timer = _ExpiryTimer()
+
+    async def finished() -> None:
+        timer.disarm()
+        gateway.generation_finished(token.id, conversation.id)
+
+    async with gateway.generation_slot(token, info):
+        # Conversa que já tem geração deste token: `start_answer` responde `conversation_busy` (E12) e o registro da
+        # geração que roda NÃO pode ser tirado por esta tentativa.
+        fresh = not gateway.generation_running(token.id, conversation.id)
+        if fresh:
+            gateway.generation_started(token.id, conversation.id)
+        try:
+            response = await start_answer(services, store, conversation, content, on_finish=finished)
+        except BaseException:
+            if fresh:
+                gateway.generation_finished(token.id, conversation.id)  # a geração nem começou: nada a esperar
+            raise
+    timer.arm(gateway.seconds_until_expiry(token), lambda: cancel_generation(services, conversation.id))
+    return response
+
+
+@router.post("/conversations/{conversation_id}/messages")
+async def post_message(
+    conversation_id: ConversationId, request: Request, call: GatewayCall = Depends(require_gateway_engine_write),
+    services: Services = Depends(get_services),
+) -> StreamingResponse:
+    gateway = await _service(services)
+    info = _info(request, call, ROUTE_MESSAGES)
+    token = await authenticate(gateway, call, info)  # E4 a E6
+
+    async def ask() -> StreamingResponse:
+        body = await parse_body(request, MessageBody)  # E7
+        content = parse_content(body.content)
+        conversation = await gateway.get_conversation(token, conversation_id, info)  # E8: 404 igual a inexistente
+        return await ask_as_gateway(services, gateway, token, conversation, content, info)  # E9 a E12
+
+    return await accounted(gateway, info, token.id, 200, ask)
+
+
+# ── relato de registros de acesso ───────────────────────────────────────────────
+@router.post("/access-records", status_code=204)
+async def report_access_records(
+    request: Request, _call: GatewayCall = Depends(require_gateway_engine_write),
+    services: Services = Depends(get_services),
+) -> Response:
+    """Relato, pelo gateway, do que ELE encerrou sem chamar a API (contrato, `access-records`). Não leva
+    `X-Gateway-Token` (o valor, quando existe, nunca chega a este relato) e não gera registro próprio. Corpo fora do
+    formato → 400 `invalid_request`; valor fora das listas e faixas ou lote acima do máximo → 422 `validation_failed`
+    (regra única de corpo, tarefa 1.1). Grava com `source = 'gateway'`, coalescendo os registros sem token e aplicando o
+    teto `R`; a mensagem de erro cita só o NOME do campo."""
+    gateway = await _service(services)
+    try:
+        payload = json.loads(await request.body())
+    except (ValueError, UnicodeDecodeError):
+        raise ApiError("invalid_request", "O corpo da requisição não é um JSON válido.") from None
+    try:
+        batch = gateway_records.validate_report(payload, gateway.policy.access)
+    except GatewayInputError as exc:
+        raise ApiError(exc.kind, str(exc)) from None
+    await gateway.recorder.record_reported(batch)
+    return Response(status_code=204)
