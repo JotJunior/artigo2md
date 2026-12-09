@@ -177,48 +177,48 @@ Ref: tests/fake_store.py; CLAUDE.md ("Os testes usam um canal AMQP falso..." e p
 
 Ref: research D3, D4; contracts/gateway-external-http.md "Autorização"; FR-007, FR-008, FR-009; checklists/security.md CHK001 a CHK005 (CHK005 resolvido em 1.9). Depende de 1.9
 
-- [ ] 3.1.1 Gerar o token `a2m_gw_` + 32 bytes aleatórios em base64url (43 caracteres) com `secrets`, e calcular SHA-256 (`hashlib`)
-- [ ] 3.1.2 Implementar a expressão de formato do token (recusa antes de qualquer consulta ao banco) e a regra "exatamente um cabeçalho `Authorization` com esquema `Bearer`"
-- [ ] 3.1.3 Implementar a validação de emissão: rótulo, escopo, validade futura e teto positivo no formato de 1.7, mais os limites superiores decididos em 1.9; mensagens de erro em português citando só o nome do campo
-- [ ] 3.1.4 Implementar a decisão de estado por pedido a cada chamada, sem cache: desconhecido, expirado, revogado, ativo; o motivo real só vai ao registro, o cliente recebe o 401 único
-- [ ] 3.1.5 Testes: formato, entropia mínima de tamanho, hash estável, cabeçalho duplicado ou esquema errado, token em query recusado, ausência do valor em qualquer representação de erro
+- [x] 3.1.1 Gerar o token `a2m_gw_` + 32 bytes aleatórios em base64url (43 caracteres) com `secrets`, e calcular SHA-256 (`hashlib`)
+- [x] 3.1.2 Implementar a expressão de formato do token (recusa antes de qualquer consulta ao banco) e a regra "exatamente um cabeçalho `Authorization` com esquema `Bearer`"
+- [x] 3.1.3 Implementar a validação de emissão: rótulo, escopo, validade futura e teto positivo no formato de 1.7, mais os limites superiores decididos em 1.9; mensagens de erro em português citando só o nome do campo
+- [x] 3.1.4 Implementar a decisão de estado por pedido a cada chamada, sem cache: desconhecido, expirado, revogado, ativo; o motivo real só vai ao registro, o cliente recebe o 401 único
+- [x] 3.1.5 Testes: formato, entropia mínima de tamanho, hash estável, cabeçalho duplicado ou esquema errado, token em query recusado, ausência do valor em qualquer representação de erro
 
 ### 3.2 Custo, teto e respostas sem custo calculado (`api/gateway/usage.py`) `[C]`
 
 Ref: research D6; spec.md FR-015, FR-016, FR-017, SC-005; plan.md Riscos 1 e 5; src/artigo2md/api/chat/cycle.py (fato sobre `unavailable` na desconexão); contracts/gateway-external-http.md (`gateway_cost_cap_reached`, `gateway_unpriced_limit_reached`). Depende de 1.6 e 2.4
 
-- [ ] 3.2.1 Implementar a checagem antes de gerar: custo acumulado `>= teto` recusa; `unpriced_responses >= N` recusa com código distinto; N lido de variável com padrão 3 (**[POLÍTICA — operador, dec-024]**)
-- [ ] 3.2.2 Tratar o teto menor que uma resposta (a primeira pergunta passa, a seguinte é recusada) e quantificar o excesso máximo sob concorrência (custo das gerações em andamento no instante da checagem, SC-005)
-- [ ] 3.2.3 Implementar o cálculo do estado de bloqueio exposto ao app (`blocked_reason`, 1.6) a partir dos valores derivados, sem alterar `state`
-- [ ] 3.2.4 Testes: matriz dos 5 `cost_status` (`computed`, `unknown`, `unavailable`, `local_zero`, ausente), teto exato, N exato, desconexão contando como `unavailable`, apagar conversa reduzindo o acumulado
+- [x] 3.2.1 Implementar a checagem antes de gerar: custo acumulado `>= teto` recusa; `unpriced_responses >= N` recusa com código distinto; N lido de variável com padrão 3 (**[POLÍTICA — operador, dec-024]**)
+- [x] 3.2.2 Tratar o teto menor que uma resposta (a primeira pergunta passa, a seguinte é recusada) e quantificar o excesso máximo sob concorrência (custo das gerações em andamento no instante da checagem, SC-005)
+- [x] 3.2.3 Implementar o cálculo do estado de bloqueio exposto ao app (`blocked_reason`, 1.6) a partir dos valores derivados, sem alterar `state`
+- [x] 3.2.4 Testes: matriz dos 5 `cost_status` (`computed`, `unknown`, `unavailable`, `local_zero`, ausente), teto exato, N exato, desconexão contando como `unavailable`, apagar conversa reduzindo o acumulado
 
 ### 3.3 Limites: requisições por token, lock por token e gerações simultâneas (`api/gateway/limits.py`) `[A]`
 
 Ref: research D6, D7, D10; spec.md FR-013, FR-018, FR-019, SC-006, SC-007; contracts/gateway-external-http.md (`gateway_rate_limited`, `gateway_generation_limit`); checklists/security.md CHK020, CHK025 (decidido em 1.9). Depende de 1.3, 1.7 e 1.9
 
-- [ ] 3.3.1 Implementar o limite de requisições por token com o algoritmo escolhido em 1.3 (padrão 30 por 60 s, **[POLÍTICA — operador, dec-024]**), `Retry-After` em segundos inteiros, estado em memória removido na revogação
-- [ ] 3.3.2 Implementar o lock por token que serializa a checagem de teto, de `unpriced` e de gerações simultâneas com o início da geração (padrão de 1 geração por token), de modo que pedidos concorrentes não ultrapassem o limite
-- [ ] 3.3.3 Implementar o registro das gerações em andamento por token e o encerramento delas na revogação, sob o mesmo lock (FR-013), sem afetar tokens diferentes
-- [ ] 3.3.4 Aplicar o que 1.9 decidiu sobre limite global de gerações e de tokens ativos (CHK025), ou o registro de aceitação do risco
-- [ ] 3.3.5 Testes com relógio injetável: excedente recusado, uso dentro do limite nunca recusado (SC-006), concorrência de N pedidos simultâneos, revogação durante geração, tokens independentes
+- [x] 3.3.1 Implementar o limite de requisições por token com o algoritmo escolhido em 1.3 (padrão 30 por 60 s, **[POLÍTICA — operador, dec-024]**), `Retry-After` em segundos inteiros, estado em memória removido na revogação
+- [x] 3.3.2 Implementar o lock por token que serializa a checagem de teto, de `unpriced` e de gerações simultâneas com o início da geração (padrão de 1 geração por token), de modo que pedidos concorrentes não ultrapassem o limite
+- [x] 3.3.3 Implementar o registro das gerações em andamento por token e o encerramento delas na revogação, sob o mesmo lock (FR-013), sem afetar tokens diferentes
+- [x] 3.3.4 Aplicar o que 1.9 decidiu sobre limite global de gerações e de tokens ativos (CHK025), ou o registro de aceitação do risco
+- [x] 3.3.5 Testes com relógio injetável: excedente recusado, uso dentro do limite nunca recusado (SC-006), concorrência de N pedidos simultâneos, revogação durante geração, tokens independentes
 
 ### 3.4 Registro de acesso: relato, coalescência e teto `R` (`api/gateway/records.py`) `[A]`
 
 Ref: research D8; data-model.md AccessRecord; spec.md FR-020, FR-021, SC-008; contracts/gateway-engine-http.md `access-records`; checklists/security.md CHK032, CHK036 (decidido em 1.9). Depende de 1.2, 1.4, 1.9 e 2.4
 
-- [ ] 3.4.1 Implementar a montagem do registro da API (`source = 'api'`) a partir de rota-modelo, método do conjunto fixo, status, `outcome` e `origin` válido (`inet`) ou nulo; rota inexistente vira `unmatched`
-- [ ] 3.4.2 Implementar a validação do lote relatado pelo gateway (`source = 'gateway'`): tamanho máximo de 1.4, `extra="forbid"`, valores só da lista fechada, nunca texto livre do cliente
-- [ ] 3.4.3 Implementar a coalescência dos registros sem token e o teto `R`, e a retenção/IP conforme a decisão de 1.9 (CHK036)
-- [ ] 3.4.4 Testes: nenhum campo de conteúdo, token ou cabeçalho em registro, em log nem em saída padrão (marcadores únicos procurados, SC-008), lote acima do máximo, `outcome` desconhecido recusado
+- [x] 3.4.1 Implementar a montagem do registro da API (`source = 'api'`) a partir de rota-modelo, método do conjunto fixo, status, `outcome` e `origin` válido (`inet`) ou nulo; rota inexistente vira `unmatched`
+- [x] 3.4.2 Implementar a validação do lote relatado pelo gateway (`source = 'gateway'`): tamanho máximo de 1.4, `extra="forbid"`, valores só da lista fechada, nunca texto livre do cliente
+- [x] 3.4.3 Implementar a coalescência dos registros sem token e o teto `R`, e a retenção/IP conforme a decisão de 1.9 (CHK036)
+- [x] 3.4.4 Testes: nenhum campo de conteúdo, token ou cabeçalho em registro, em log nem em saída padrão (marcadores únicos procurados, SC-008), lote acima do máximo, `outcome` desconhecido recusado
 
 ### 3.5 Serviço do plano de controle (`api/gateway/service.py`) `[A]`
 
 Ref: plan.md "Project Structure" (`service.py`); research D2, D4, D6; spec.md FR-007 a FR-020. Depende de 3.1, 3.2, 3.3 e 3.4
 
 - [ ] 3.5.1 Compor tokens, uso, limites e registros num serviço único exposto em `Services` (`api/deps.py`), com a ordem de decisão fechada em 1.1
-- [ ] 3.5.2 Implementar a operação "autorizar pedido" (credencial interna já validada + token externo + projeto/conversa) devolvendo decisão e `outcome` para o registro, sempre com o mesmo corpo de erro para falha de credencial (FR-007)
-- [ ] 3.5.3 Implementar a operação "iniciar geração" (checagens de teto, `unpriced`, gerações e limite de requisições sob o lock) e "encerrar geração"
-- [ ] 3.5.4 Testes de integração do serviço com `fake_store` e `fake_llm`: nenhum pedido recusado chega ao provedor (SC-001), ordem de decisão por rota (1.1), 404 para conversa alheia igual a inexistente
+- [x] 3.5.2 Implementar a operação "autorizar pedido" (credencial interna já validada + token externo + projeto/conversa) devolvendo decisão e `outcome` para o registro, sempre com o mesmo corpo de erro para falha de credencial (FR-007)
+- [x] 3.5.3 Implementar a operação "iniciar geração" (checagens de teto, `unpriced`, gerações e limite de requisições sob o lock) e "encerrar geração"
+- [x] 3.5.4 Testes de integração do serviço com `fake_store` e `fake_llm`: nenhum pedido recusado chega ao provedor (SC-001), ordem de decisão por rota (1.1), 404 para conversa alheia igual a inexistente
 
 ---
 
@@ -228,8 +228,8 @@ Ref: plan.md "Project Structure" (`service.py`); research D2, D4, D6; spec.md FR
 
 Ref: research D2 ("Credencial interna"), D10; contracts/gateway-engine-http.md "Autorização" e "Códigos de erro"; src/artigo2md/api/security.py, errors.py, settings.py, deps.py; FR-004, FR-005; checklists/security.md CHK015, CHK016. Depende de 1.1
 
-- [ ] 4.1.1 Ler `ARTIGO2MD_GATEWAY_ENGINE_KEY` e as variáveis `ARTIGO2MD_GATEWAY_*` em `api/settings.py` (comprimento mínimo de 16 caracteres, diferente do token do app; mal configurada ⇒ `503 gateway_not_configured`)
-- [ ] 4.1.2 Adicionar os códigos `gateway_*` em `api/errors.py` com mensagens em português e status do contrato
+- [x] 4.1.1 Ler `ARTIGO2MD_GATEWAY_ENGINE_KEY` e as variáveis `ARTIGO2MD_GATEWAY_*` em `api/settings.py` (comprimento mínimo de 16 caracteres, diferente do token do app; mal configurada ⇒ `503 gateway_not_configured`)
+- [x] 4.1.2 Adicionar os códigos `gateway_*` em `api/errors.py` com mensagens em português e status do contrato
 - [ ] 4.1.3 Implementar `require_gateway_engine` em `api/security.py` com `tokens_match` (tempo constante), sem tocar `_authorize_assistant`, exigindo a credencial interna e o `X-Gateway-Token`/`X-Gateway-Origin` no formato conferido
 - [ ] 4.1.4 Testes: credencial ausente, curta, igual ao token do app, errada, certa; token do app recusado como credencial interna (FR-004); token do gateway recusado como token do app nas rotas `/v1/conversations` e `/v1/assistant`
 

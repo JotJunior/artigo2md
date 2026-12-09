@@ -2170,6 +2170,7 @@ class FakeStoreSession:
         token_id: int | None = None,
         origin: str | None = None,
         occurrences: int = 1,
+        occurred_at: datetime | None = None,
         coalesce_window: timedelta | None = None,
         unattributed_cap: int | None = None,
     ) -> GatewayAccessRecord:
@@ -2182,13 +2183,15 @@ class FakeStoreSession:
         if isinstance(occurrences, bool) or not isinstance(occurrences, int) or not 1 <= occurrences < 2**31:
             raise errors.StoreValidationError("O campo occurrences precisa ser um inteiro maior ou igual a 1.")
         ip = _gateway_origin(origin)
+        if occurred_at is not None and (not isinstance(occurred_at, datetime) or occurred_at.tzinfo is None):
+            raise errors.StoreValidationError("O instante do registro precisa ter fuso horário.")
         if token_id is not None:
             token_id = _id(token_id, "token_id")
             if token_id not in self._s.gateway_tokens:
                 self._s.next_id("gateway_access_record")  # o INSERT que viola a chave estrangeira consome a sequência
                 raise errors.GatewayTokenNotFoundError("Token não encontrado.")
             record = GatewayAccessRecord(
-                id=self._s.next_id("gateway_access_record"), occurred_at=self._s.now(), token_id=token_id,
+                id=self._s.next_id("gateway_access_record"), occurred_at=occurred_at or self._s.now(), token_id=token_id,
                 method=method, route=clean_route, status=status, outcome=outcome, origin=ip, occurrences=occurrences,
                 source=source,
             )
@@ -2211,7 +2214,7 @@ class FakeStoreSession:
                 self._s.gateway_access[record.id] = record
         if record is None:
             record = GatewayAccessRecord(
-                id=self._s.next_id("gateway_access_record"), occurred_at=self._s.now(), token_id=None,
+                id=self._s.next_id("gateway_access_record"), occurred_at=occurred_at or self._s.now(), token_id=None,
                 method=method, route=clean_route, status=status, outcome=outcome, origin=ip, occurrences=occurrences,
                 source=source,
             )

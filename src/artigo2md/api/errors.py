@@ -97,10 +97,26 @@ ERRORS: dict[str, ErrorSpec] = {
         409, "Esta conversa já está gerando uma resposta. Aguarde ou cancele antes de perguntar de novo."
     ),
     "assistant_unavailable": ErrorSpec(503, "O assistente não está disponível agora."),
+    # Gateway externo do chat (feature chat-gateway; docs/specs/chat-gateway/contracts/gateway-engine-http.md e
+    # gateway-external-http.md). As mensagens dos seis `gateway_*` de cliente são as do contrato externo.
+    "gateway_engine_key_invalid": ErrorSpec(401, "O pedido não veio do gateway."),
+    "gateway_not_configured": ErrorSpec(503, "O acesso externo ao chat não está configurado nesta API."),
+    "gateway_token_invalid": ErrorSpec(401, "Token inválido ou sem permissão para este acesso."),
+    "gateway_project_not_allowed": ErrorSpec(403, "O projeto informado não está liberado para este token."),
+    "gateway_cost_cap_reached": ErrorSpec(403, "O teto de custo deste token foi atingido."),
+    "gateway_unpriced_limit_reached": ErrorSpec(
+        403, "Este token atingiu o limite de respostas sem custo calculado."),
+    "gateway_rate_limited": ErrorSpec(429, "Muitos pedidos em pouco tempo; tente de novo em alguns segundos."),
+    "gateway_generation_limit": ErrorSpec(
+        429, "Há gerações demais em andamento para este token; aguarde uma terminar."),
     "internal_error": ErrorSpec(500, "Erro interno da API. Tente de novo; se persistir, consulte o log."),
 }
 
 CHAT_ERROR_CODES = frozenset({"conversation_busy", "assistant_unavailable"})  # contrato: docs/specs/chat-engine/contracts/chat-http.md
+GATEWAY_ERROR_CODES = frozenset({  # contrato: docs/specs/chat-gateway/contracts/gateway-engine-http.md
+    "gateway_engine_key_invalid", "gateway_not_configured", "gateway_token_invalid", "gateway_project_not_allowed",
+    "gateway_cost_cap_reached", "gateway_unpriced_limit_reached", "gateway_rate_limited", "gateway_generation_limit",
+})
 ASSISTANT_ERROR_CODES = frozenset({"app_token_invalid", "assistant_not_configured", "credential_invalid"})
 # Códigos do índice de busca: a tabela do contrato deles é docs/specs/document-index/contracts/http-index.md.
 INDEX_ERROR_CODES = frozenset({
@@ -126,7 +142,10 @@ STATE_VALIDATION_MESSAGES = frozenset({"O projeto já está arquivado.", "O proj
 class ApiError(Exception):
     """Erro de API com código da tabela. `message` opcional substitui o padrão (sempre em português)."""
 
-    def __init__(self, code: str, message: str | None = None, extra: dict[str, Any] | None = None):
+    def __init__(
+        self, code: str, message: str | None = None, extra: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ):
         if code not in ERRORS:
             raise ValueError(f"Código de erro desconhecido: {code}")
         super().__init__(code)
@@ -135,6 +154,8 @@ class ApiError(Exception):
         self.message = _clip(message) if message else ERRORS[code].message
         # Campos de topo ao lado de `error` (hoje só `confirmation` da trava de remoção); nunca texto do cliente.
         self.extra = extra
+        # Cabeçalhos da resposta de erro (hoje só `Retry-After` do gateway); nunca texto do cliente.
+        self.headers = headers
 
     def __repr__(self) -> str:  # o `extra` pode levar o token de confirmação: nunca vai a log nem a traceback
         return f"ApiError(code={self.code!r})"
@@ -150,11 +171,13 @@ def error_body(code: str, message: str | None = None) -> dict[str, Any]:
     return {"error": {"code": code, "message": _clip(message) if message else spec.message}}
 
 
-def error_response(code: str, message: str | None = None, extra: dict[str, Any] | None = None) -> JSONResponse:
+def error_response(
+    code: str, message: str | None = None, extra: dict[str, Any] | None = None, headers: dict[str, str] | None = None
+) -> JSONResponse:
     body = error_body(code, message)
     if extra:
         body = {**body, **extra}
-    return JSONResponse(body, status_code=ERRORS[code].status)
+    return JSONResponse(body, status_code=ERRORS[code].status, headers=headers)
 
 
 # ── tradução das exceções do store ──────────────────────────────────────────────
@@ -174,6 +197,8 @@ def translate_store_error(exc: BaseException) -> ApiError | None:
         return ApiError("project_archived", str(exc))
     if isinstance(exc, store_errors.IndexScopeError):
         return ApiError("database_unavailable")  # marca do índice ausente/ilegível: falha fechada, sem texto do store
+    if isinstance(exc, store_errors.GatewayScopeError):
+        return ApiError("validation_failed", "O escopo do token não é válido.")
     if isinstance(exc, store_errors.StoreNotFoundError):
         return ApiError("not_found", str(exc))
     if isinstance(exc, store_errors.StoreValidationError):
@@ -238,7 +263,7 @@ def validation_message(errors: list[dict[str, Any]]) -> str:
 # ── handlers ────────────────────────────────────────────────────────────────────
 async def _api_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ApiError)
-    return error_response(exc.code, exc.message, exc.extra)
+    return error_response(exc.code, exc.message, exc.extra, exc.headers)
 
 
 async def _store_error_handler(_: Request, exc: Exception) -> JSONResponse:

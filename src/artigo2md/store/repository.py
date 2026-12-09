@@ -3149,10 +3149,12 @@ class StoreSession:
         token_id: int | None = None,
         origin: str | None = None,
         occurrences: int = 1,
+        occurred_at: datetime | None = None,
         coalesce_window: timedelta | None = None,
         unattributed_cap: int | None = None,
     ) -> GatewayAccessRecord:
         """Grava um registro de acesso SEM conteúdo (nunca token, cabeçalho, corpo nem texto de conversa).
+        `occurred_at` (opcional, com fuso) preserva o instante do pedido nos lotes relatados pelo gateway.
 
         Com `token_id`: uma linha por chamada. Sem `token_id` (token não reconhecido, rota inexistente, origem
         bloqueada): `unattributed_cap` (teto R de linhas sem token) é obrigatório; se `coalesce_window` vier, soma
@@ -3167,11 +3169,14 @@ class StoreSession:
         if isinstance(occurrences, bool) or not isinstance(occurrences, int) or not 1 <= occurrences < 2**31:
             raise StoreValidationError("O campo occurrences precisa ser um inteiro maior ou igual a 1.")
         ip = _gateway_origin(origin)
+        if occurred_at is not None and (not isinstance(occurred_at, datetime) or occurred_at.tzinfo is None):
+            raise StoreValidationError("O instante do registro precisa ter fuso horário.")
         if token_id is not None:
             row = await self._db.fetchrow(
                 "INSERT INTO gateway_access_records (token_id, method, route, status, outcome, origin, occurrences, "
-                "source) VALUES ($1, $2, $3, $4, $5, $6::inet, $7, $8) RETURNING *",
-                _id(token_id, "token_id"), method, clean_route, status, outcome, ip, occurrences, source,
+                "source, occurred_at) VALUES ($1, $2, $3, $4, $5, $6::inet, $7, $8, COALESCE($9::timestamptz, now())) "
+                "RETURNING *",
+                _id(token_id, "token_id"), method, clean_route, status, outcome, ip, occurrences, source, occurred_at,
                 fk_error=GatewayTokenNotFoundError("Token não encontrado."),
             )
             return _row_to_gateway_access_record(row)
@@ -3190,9 +3195,9 @@ class StoreSession:
             )
         if row is None:
             row = await self._db.fetchrow(
-                "INSERT INTO gateway_access_records (method, route, status, outcome, origin, occurrences, source) "
-                "VALUES ($1, $2, $3, $4, $5::inet, $6, $7) RETURNING *",
-                method, clean_route, status, outcome, ip, occurrences, source,
+                "INSERT INTO gateway_access_records (method, route, status, outcome, origin, occurrences, source, "
+                "occurred_at) VALUES ($1, $2, $3, $4, $5::inet, $6, $7, COALESCE($8::timestamptz, now())) RETURNING *",
+                method, clean_route, status, outcome, ip, occurrences, source, occurred_at,
             )
         await self._db.execute(
             "DELETE FROM gateway_access_records WHERE token_id IS NULL AND id NOT IN ("

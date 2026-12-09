@@ -984,6 +984,14 @@ async def scenario_gateway(store, t: Transcript) -> None:
     await t.call("list records of b", store.list_gateway_access_records(b.id))
     await t.call("list records missing", store.list_gateway_access_records(MISSING))
     await t.call("list records bad limit", store.list_gateway_access_records(a.id, limit=0))
+    # `occurred_at` informado (lote relatado pelo gateway): vale o instante dado; sem fuso é recusado
+    stamp = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    await t.call("record with occurred_at", store.record_gateway_access(
+        method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway", origin="203.0.113.5",
+        occurred_at=stamp))
+    await t.call("record naive occurred_at", store.record_gateway_access(
+        method="GET", route="unmatched", status=404, outcome="route_not_found", source="gateway",
+        occurred_at=datetime(2026, 1, 2, 3, 4, 5)))
     await t.call("delete records of a", store.delete_gateway_access_records(a.id))
     await t.call("delete records of a again", store.delete_gateway_access_records(a.id))
     await t.call("delete records missing", store.delete_gateway_access_records(MISSING))
