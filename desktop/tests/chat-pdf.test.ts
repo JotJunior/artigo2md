@@ -256,7 +256,7 @@ describe("painel", () => {
   it("trocar de documento destrói o anterior e abre o novo sem acumular painéis", async () => {
     const log: string[] = [];
     const loader = vi.fn(() => Promise.resolve(fakeHandle(3, log)));
-    const read = vi.fn(() => Promise.resolve(new Uint8Array([1]).buffer));
+    const read = vi.fn((_documentId: number) => Promise.resolve(new Uint8Array([1]).buffer));
     harness.render(PdfSwitchHost, { loader, read });
     await settle();
     harness.target.querySelector<HTMLButtonElement>("#switch")!.click();
