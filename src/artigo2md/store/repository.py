@@ -14,13 +14,15 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
+import ipaddress
 import json
 import math
 import re
 import unicodedata
 from collections.abc import AsyncIterator, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -35,6 +37,8 @@ from .errors import (
     ConversationNotFoundError,
     DatabaseUnavailableError,
     DocumentNotFoundError,
+    GatewayScopeError,
+    GatewayTokenNotFoundError,
     GenerationActiveError,
     IndexRunIncompleteError,
     IndexRunNotFoundError,
@@ -65,12 +69,16 @@ from .models import (
     EMBEDDING_DIMENSION,
     EVENT_TYPES,
     FINAL_CHAT_MESSAGE_STATUSES,
+    GATEWAY_ACCESS_METHODS,
+    GATEWAY_ACCESS_OUTCOMES,
+    GATEWAY_ACCESS_SOURCES,
     INDEX_DOCUMENT_STATES,
     INDEX_ORIGINS,
     INDEX_REMOVAL_OPERATIONS,
     INDEX_REQUEST_KINDS,
     INDEX_SCOPES,
     MAX_CHAT_TITLE_CHARS,
+    MAX_GATEWAY_LABEL_CHARS,
     MAX_PROPOSAL_REASON_CHARS,
     PROPOSAL_KINDS,
     REMOVAL_OPERATIONS,
@@ -92,6 +100,9 @@ from .models import (
     Document,
     DocumentStatus,
     EmbeddingModel,
+    GatewayAccessRecord,
+    GatewayToken,
+    GatewayUsage,
     HistoryEvent,
     IndexChunk,
     IndexClearOutcome,
@@ -557,6 +568,81 @@ def _cost_amount(value: Any) -> Decimal | None:
     return amount
 
 
+# --- Gateway externo do chat (migração 0007, feature chat-gateway) -----------------------------------------
+
+MAX_GATEWAY_PAGE = 500  # mesma página das demais listagens do assistente (`MAX_CHAT_PAGE`)
+_TOKEN_HASH_BYTES = 32  # SHA-256 do valor do token; o valor nunca chega ao store
+
+_GATEWAY_TOKEN_SELECT = (
+    "SELECT t.id, t.label, t.cost_cap_usd, t.expires_at, t.created_at, t.revoked_at, t.last_used_at, "
+    "COALESCE((SELECT array_agg(s.project_id ORDER BY s.project_id) FROM gateway_token_projects s "
+    "WHERE s.token_id = t.id), '{}'::bigint[]) AS project_ids FROM gateway_tokens t "
+)
+_GATEWAY_TOKEN_BY_ID = _GATEWAY_TOKEN_SELECT + "WHERE t.id = $1"
+_GATEWAY_TOKEN_BY_HASH = _GATEWAY_TOKEN_SELECT + "WHERE t.token_hash = $1"
+_GATEWAY_TOKEN_PAGE = _GATEWAY_TOKEN_SELECT + "ORDER BY t.id DESC LIMIT $1 OFFSET $2"
+
+
+def _row_to_gateway_token(row: Any) -> GatewayToken:
+    return GatewayToken(
+        id=row["id"], label=row["label"], cost_cap_usd=Decimal(row["cost_cap_usd"]), expires_at=row["expires_at"],
+        created_at=row["created_at"], revoked_at=row["revoked_at"], last_used_at=row["last_used_at"],
+        project_ids=tuple(row["project_ids"]),
+    )
+
+
+def _row_to_gateway_access_record(row: Any) -> GatewayAccessRecord:
+    origin = row["origin"]
+    return GatewayAccessRecord(
+        id=row["id"], occurred_at=row["occurred_at"], token_id=row["token_id"], method=row["method"],
+        route=row["route"], status=row["status"], outcome=row["outcome"],
+        origin=None if origin is None else str(origin), occurrences=row["occurrences"], source=row["source"],
+    )
+
+
+def _gateway_label(label: Any) -> str:
+    clean = _text(label, "label").strip()
+    if not 1 <= len(clean) <= MAX_GATEWAY_LABEL_CHARS:
+        raise StoreValidationError(f"O rótulo precisa ter de 1 a {MAX_GATEWAY_LABEL_CHARS} caracteres.")
+    return clean
+
+
+def _gateway_cost_cap(value: Any) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, (Decimal, int, str)):
+        raise StoreValidationError("O teto de custo precisa ser um decimal, inteiro ou texto numérico.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        raise StoreValidationError("O teto de custo não é um número.") from None
+    if not amount.is_finite() or amount <= 0:
+        raise StoreValidationError("O teto de custo precisa ser finito e maior que zero.")
+    return amount
+
+
+def _gateway_expiry(value: Any) -> datetime:
+    if not isinstance(value, datetime) or value.tzinfo is None:
+        raise StoreValidationError("A validade precisa ser uma data e hora com fuso.")
+    if value <= datetime.now(timezone.utc):
+        raise StoreValidationError("A validade precisa estar no futuro.")
+    return value
+
+
+def _gateway_token_hash(value: Any) -> bytes:
+    if not isinstance(value, bytes) or len(value) != _TOKEN_HASH_BYTES:
+        raise StoreValidationError(f"O hash do token precisa ter {_TOKEN_HASH_BYTES} bytes.")
+    return value
+
+
+def _gateway_origin(value: Any) -> str | None:
+    """IP de origem normalizado; qualquer texto que não seja um IP vira `None` (nunca texto livre do cliente)."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return str(ipaddress.ip_address(value.strip().split("%", 1)[0]))
+    except ValueError:
+        return None
+
+
 def _document_name(path: str) -> str:
     """Último componente do caminho (mesma regra de `api/search_service.py`, contracts/http-index.md)."""
     return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
@@ -587,6 +673,7 @@ def _row_to_conversation(row: Any) -> Conversation:
     return Conversation(
         id=row["id"], project_id=row["project_id"], title=row["title"], mode=row["mode"],
         created_at=row["created_at"], updated_at=row["updated_at"], project_name=row["project_name"],
+        gateway_token_id=row["gateway_token_id"],
     )
 
 
@@ -2341,15 +2428,17 @@ class StoreSession:
                 raise ProjectArchivedError("O projeto está arquivado; desarquive para abrir uma conversa.")
         row = await self._db.fetchrow(
             "WITH c AS (INSERT INTO chat_conversations (project_id, title, mode) VALUES ($1, $2, $3) RETURNING *) "
-            "SELECT c.*, p.name AS project_name FROM c LEFT JOIN projects p ON p.id = c.project_id",
+            "SELECT c.*, p.name AS project_name, NULL::bigint AS gateway_token_id "
+            "FROM c LEFT JOIN projects p ON p.id = c.project_id",
             project_id, clean, mode, fk_error=ProjectNotFoundError("Projeto não encontrado."),
         )
         return _row_to_conversation(row)
 
     async def get_conversation(self, conversation_id: int) -> Conversation:
         row = await self._db.fetchrow(
-            "SELECT c.*, p.name AS project_name FROM chat_conversations c "
-            "LEFT JOIN projects p ON p.id = c.project_id WHERE c.id = $1",
+            "SELECT c.*, p.name AS project_name, g.token_id AS gateway_token_id FROM chat_conversations c "
+            "LEFT JOIN projects p ON p.id = c.project_id "
+            "LEFT JOIN gateway_conversations g ON g.conversation_id = c.id WHERE c.id = $1",
             _id(conversation_id, "conversation_id"),
         )
         if row is None:
@@ -2366,8 +2455,9 @@ class StoreSession:
         if project_id is not None:
             project_id = _id(project_id, "project_id")
         rows = await self._db.fetch(
-            "SELECT c.*, p.name AS project_name FROM chat_conversations c "
+            "SELECT c.*, p.name AS project_name, g.token_id AS gateway_token_id FROM chat_conversations c "
             "LEFT JOIN projects p ON p.id = c.project_id "
+            "LEFT JOIN gateway_conversations g ON g.conversation_id = c.id "
             "WHERE ($1::bigint IS NULL OR c.project_id = $1 OR ($2::boolean AND c.project_id IS NULL)) "
             "ORDER BY c.updated_at DESC, c.id DESC LIMIT $3 OFFSET $4",
             project_id, bool(include_all_scope), limit, offset,
@@ -2879,6 +2969,261 @@ class StoreSession:
         )
 
 
+    # -- Gateway externo do chat (migração 0007, feature chat-gateway) --
+
+    async def create_gateway_token(
+        self, label: str, token_hash: bytes, cost_cap_usd: Any, expires_at: datetime, project_ids: Sequence[int]
+    ) -> GatewayToken:
+        """Emite o token numa transação única: linha do token e escopo. Recebe só o SHA-256 (32 bytes) do valor; o
+        valor nunca passa por aqui. Escopo com ≥ 1 projeto, sem repetição, todos existentes e ativos. Os máximos de
+        validade e de teto são política configurável conferida pelo plano de controle, não pelo store."""
+        clean = _gateway_label(label)
+        digest = _gateway_token_hash(token_hash)
+        cap = _gateway_cost_cap(cost_cap_usd)
+        expiry = _gateway_expiry(expires_at)
+        if isinstance(project_ids, (str, bytes)) or not isinstance(project_ids, Sequence):
+            raise GatewayScopeError("O escopo do token precisa ser uma lista de projetos.")
+        scope = [_id(item, "project_ids") for item in project_ids]
+        if not scope:
+            raise GatewayScopeError("O token precisa de pelo menos um projeto no escopo.")
+        if len(set(scope)) != len(scope):
+            raise GatewayScopeError("O escopo do token não pode repetir projeto.")
+        rows = await self._db.fetch(
+            "SELECT id, status FROM projects WHERE id = ANY($1::bigint[]) ORDER BY id FOR SHARE", scope
+        )
+        found = {row["id"]: row["status"] for row in rows}
+        if len(found) != len(scope):
+            raise ProjectNotFoundError("Projeto do escopo não encontrado.")
+        if any(status != "active" for status in found.values()):
+            raise ProjectArchivedError("Um projeto do escopo está arquivado.")
+        token_id = await self._db.fetchval(
+            "INSERT INTO gateway_tokens (label, token_hash, cost_cap_usd, expires_at) VALUES ($1, $2, $3, $4) "
+            "RETURNING id",
+            clean, digest, cap, expiry,
+        )
+        await self._db.execute(
+            "INSERT INTO gateway_token_projects (token_id, project_id) SELECT $1, unnest($2::bigint[])",
+            token_id, sorted(scope), fk_error=ProjectNotFoundError("Projeto do escopo não encontrado."),
+        )
+        return await self.get_gateway_token(token_id)
+
+    async def get_gateway_token(self, token_id: int) -> GatewayToken:
+        row = await self._db.fetchrow(_GATEWAY_TOKEN_BY_ID, _id(token_id, "token_id"))
+        if row is None:
+            raise GatewayTokenNotFoundError("Token não encontrado.")
+        return _row_to_gateway_token(row)
+
+    async def find_gateway_token_by_hash(self, token_hash: bytes) -> GatewayToken | None:
+        """Busca por IGUALDADE do hash (único); `None` se não existe. A comparação em tempo constante, o estado e a
+        validade ficam na camada de serviço, que decide o que fazer com o token encontrado."""
+        row = await self._db.fetchrow(_GATEWAY_TOKEN_BY_HASH, _gateway_token_hash(token_hash))
+        return None if row is None else _row_to_gateway_token(row)
+
+    async def touch_gateway_token(self, token_id: int) -> None:
+        """Marca `last_used_at`; quem chama só o faz em pedido ACEITO (data-model.md)."""
+        touched = await self._db.fetchval(
+            "UPDATE gateway_tokens SET last_used_at = clock_timestamp() WHERE id = $1 RETURNING id",
+            _id(token_id, "token_id"),
+        )
+        if touched is None:
+            raise GatewayTokenNotFoundError("Token não encontrado.")
+
+    async def list_gateway_tokens(self, limit: int = 100, offset: int = 0) -> list[GatewayToken]:
+        """Do mais recente ao mais antigo (`id` decrescente), paginado; nunca traz o valor do token."""
+        limit = _page_limit(limit, MAX_GATEWAY_PAGE)
+        offset = _page_offset(offset)
+        rows = await self._db.fetch(_GATEWAY_TOKEN_PAGE, limit, offset)
+        return [_row_to_gateway_token(row) for row in rows]
+
+    async def revoke_gateway_token(self, token_id: int) -> GatewayToken:
+        """Idempotente: `revoked_at` só é gravado se ainda nulo e nunca volta a nulo. Token expirado pode ser
+        revogado. Token inexistente → `GatewayTokenNotFoundError`."""
+        token_id = _id(token_id, "token_id")
+        await self._db.execute(
+            "UPDATE gateway_tokens SET revoked_at = clock_timestamp() WHERE id = $1 AND revoked_at IS NULL", token_id
+        )
+        return await self.get_gateway_token(token_id)
+
+    async def revoke_all_gateway_tokens(self) -> list[int]:
+        """Revoga todos os tokens ATIVOS (nem revogados nem expirados) e devolve os ids revogados agora, crescentes."""
+        rows = await self._db.fetch(
+            "UPDATE gateway_tokens SET revoked_at = clock_timestamp() "
+            "WHERE revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING id"
+        )
+        return sorted(row["id"] for row in rows)
+
+    async def _require_gateway_token(self, token_id: int, *, lock: bool = False) -> None:
+        if lock:
+            found = await self._db.fetchval("SELECT 1 FROM gateway_tokens WHERE id = $1 FOR SHARE", token_id)
+        else:
+            found = await self._db.fetchval("SELECT 1 FROM gateway_tokens WHERE id = $1", token_id)
+        if found is None:
+            raise GatewayTokenNotFoundError("Token não encontrado.")
+
+    async def create_gateway_conversation(
+        self, token_id: int, project_id: int, title: str | None = None
+    ) -> Conversation:
+        """Cria a conversa `read_only` de UM projeto do escopo do token e a marca como externa, numa transação. Projeto
+        fora do escopo → `GatewayScopeError`; inexistente → `ProjectNotFoundError`; arquivado → `ProjectArchivedError`."""
+        token_id = _id(token_id, "token_id")
+        project_id = _id(project_id, "project_id")
+        await self._require_gateway_token(token_id, lock=True)
+        in_scope = await self._db.fetchval(
+            "SELECT 1 FROM gateway_token_projects WHERE token_id = $1 AND project_id = $2", token_id, project_id
+        )
+        if in_scope is None:
+            raise GatewayScopeError("O projeto está fora do escopo do token.")
+        conversation = await self.create_conversation(project_id, title, "read_only")
+        await self._db.execute(
+            "INSERT INTO gateway_conversations (conversation_id, token_id) VALUES ($1, $2)", conversation.id, token_id
+        )
+        return dataclasses.replace(conversation, gateway_token_id=token_id)
+
+    async def get_gateway_conversation(self, token_id: int, conversation_id: int) -> Conversation:
+        """Só devolve a conversa criada por ESTE token: conversa de outro token, do app ou inexistente são
+        indistinguíveis (`ConversationNotFoundError`, FR-011)."""
+        row = await self._db.fetchrow(
+            "SELECT c.*, p.name AS project_name, g.token_id AS gateway_token_id FROM chat_conversations c "
+            "JOIN gateway_conversations g ON g.conversation_id = c.id "
+            "LEFT JOIN projects p ON p.id = c.project_id WHERE g.token_id = $1 AND c.id = $2",
+            _id(token_id, "token_id"), _id(conversation_id, "conversation_id"),
+        )
+        if row is None:
+            raise ConversationNotFoundError("Conversa não encontrada.")
+        return _row_to_conversation(row)
+
+    async def list_gateway_generations(self, token_id: int) -> list[tuple[int, int]]:
+        """Respostas em geração (`generating`) das conversas do token, como `(conversation_id, message_id)`, por
+        `message_id` crescente: o que a revogação precisa cancelar."""
+        rows = await self._db.fetch(
+            "SELECT m.conversation_id, m.id AS message_id FROM gateway_conversations g "
+            "JOIN chat_messages m ON m.conversation_id = g.conversation_id "
+            "WHERE g.token_id = $1 AND m.status = 'generating' ORDER BY m.id",
+            _id(token_id, "token_id"),
+        )
+        return [(row["conversation_id"], row["message_id"]) for row in rows]
+
+    async def list_gateway_usages(self, token_ids: Sequence[int]) -> dict[int, GatewayUsage]:
+        """Valores derivados de cada token pedido, numa consulta só sobre as mensagens das conversas dele. Soma só
+        `computed`; `unknown` e `unavailable` entram em `unpriced_responses`; `local_zero` só é contado à parte.
+        Token inexistente não aparece no resultado."""
+        ids = sorted({_id(item, "token_ids") for item in token_ids})
+        if not ids:
+            return {}
+        rows = await self._db.fetch(
+            "SELECT t.id AS token_id, "
+            "COALESCE(sum(m.cost_amount_usd) FILTER (WHERE m.role = 'assistant' AND m.cost_status = 'computed'), 0) "
+            "AS computed_usd, "
+            "count(m.id) FILTER (WHERE m.role = 'assistant' AND m.cost_status IN ('unknown', 'unavailable')) "
+            "AS unpriced_responses, "
+            "count(m.id) FILTER (WHERE m.role = 'assistant' AND m.cost_status = 'local_zero') AS local_zero_responses, "
+            "count(m.id) FILTER (WHERE m.status = 'generating') AS active_generations "
+            "FROM gateway_tokens t "
+            "LEFT JOIN gateway_conversations g ON g.token_id = t.id "
+            "LEFT JOIN chat_messages m ON m.conversation_id = g.conversation_id "
+            "WHERE t.id = ANY($1::bigint[]) GROUP BY t.id",
+            ids,
+        )
+        return {
+            row["token_id"]: GatewayUsage(
+                computed_usd=Decimal(row["computed_usd"]), unpriced_responses=row["unpriced_responses"],
+                local_zero_responses=row["local_zero_responses"], active_generations=row["active_generations"],
+            )
+            for row in rows
+        }
+
+    async def get_gateway_usage(self, token_id: int) -> GatewayUsage:
+        usages = await self.list_gateway_usages([_id(token_id, "token_id")])
+        if token_id not in usages:
+            raise GatewayTokenNotFoundError("Token não encontrado.")
+        return usages[token_id]
+
+    async def record_gateway_access(
+        self,
+        *,
+        method: str,
+        route: str,
+        status: int,
+        outcome: str,
+        source: str,
+        token_id: int | None = None,
+        origin: str | None = None,
+        occurrences: int = 1,
+        coalesce_window: timedelta | None = None,
+        unattributed_cap: int | None = None,
+    ) -> GatewayAccessRecord:
+        """Grava um registro de acesso SEM conteúdo (nunca token, cabeçalho, corpo nem texto de conversa).
+
+        Com `token_id`: uma linha por chamada. Sem `token_id` (token não reconhecido, rota inexistente, origem
+        bloqueada): `unattributed_cap` (teto R de linhas sem token) é obrigatório; se `coalesce_window` vier, soma
+        `occurrences` à linha sem token mais recente de mesmo (`outcome`, `origin`) ainda dentro da janela, em vez de
+        abrir outra; depois descarta, na MESMA transação, as linhas sem token mais antigas além do teto."""
+        _choice(method, GATEWAY_ACCESS_METHODS, "method")
+        _choice(outcome, GATEWAY_ACCESS_OUTCOMES, "outcome")
+        _choice(source, GATEWAY_ACCESS_SOURCES, "source")
+        clean_route = _text(route, "route")
+        if isinstance(status, bool) or not isinstance(status, int) or not 100 <= status <= 599:
+            raise StoreValidationError("O status precisa ser um código HTTP de 100 a 599.")
+        if isinstance(occurrences, bool) or not isinstance(occurrences, int) or not 1 <= occurrences < 2**31:
+            raise StoreValidationError("O campo occurrences precisa ser um inteiro maior ou igual a 1.")
+        ip = _gateway_origin(origin)
+        if token_id is not None:
+            row = await self._db.fetchrow(
+                "INSERT INTO gateway_access_records (token_id, method, route, status, outcome, origin, occurrences, "
+                "source) VALUES ($1, $2, $3, $4, $5, $6::inet, $7, $8) RETURNING *",
+                _id(token_id, "token_id"), method, clean_route, status, outcome, ip, occurrences, source,
+                fk_error=GatewayTokenNotFoundError("Token não encontrado."),
+            )
+            return _row_to_gateway_access_record(row)
+        if isinstance(unattributed_cap, bool) or not isinstance(unattributed_cap, int) or unattributed_cap < 1:
+            raise StoreValidationError("O teto de registros sem token precisa ser um inteiro maior ou igual a 1.")
+        if coalesce_window is not None and (not isinstance(coalesce_window, timedelta) or coalesce_window <= timedelta(0)):
+            raise StoreValidationError("A janela de coalescência precisa ser positiva.")
+        row = None
+        if coalesce_window is not None:
+            row = await self._db.fetchrow(
+                "UPDATE gateway_access_records SET occurrences = occurrences + $4 WHERE id = ("
+                "SELECT id FROM gateway_access_records WHERE token_id IS NULL AND outcome = $1 "
+                "AND origin IS NOT DISTINCT FROM $2::inet AND occurred_at >= clock_timestamp() - $3::interval "
+                "ORDER BY id DESC LIMIT 1 FOR UPDATE) RETURNING *",
+                outcome, ip, coalesce_window, occurrences,
+            )
+        if row is None:
+            row = await self._db.fetchrow(
+                "INSERT INTO gateway_access_records (method, route, status, outcome, origin, occurrences, source) "
+                "VALUES ($1, $2, $3, $4, $5::inet, $6, $7) RETURNING *",
+                method, clean_route, status, outcome, ip, occurrences, source,
+            )
+        await self._db.execute(
+            "DELETE FROM gateway_access_records WHERE token_id IS NULL AND id NOT IN ("
+            "SELECT id FROM gateway_access_records WHERE token_id IS NULL ORDER BY id DESC LIMIT $1)",
+            unattributed_cap,
+        )
+        return _row_to_gateway_access_record(row)
+
+    async def list_gateway_access_records(
+        self, token_id: int, limit: int = 100, offset: int = 0
+    ) -> list[GatewayAccessRecord]:
+        """Registros do token, mais recentes primeiro (`id` decrescente). Registros sem token não são listados aqui."""
+        token_id = _id(token_id, "token_id")
+        limit = _page_limit(limit, MAX_GATEWAY_PAGE)
+        offset = _page_offset(offset)
+        await self._require_gateway_token(token_id)
+        rows = await self._db.fetch(
+            "SELECT * FROM gateway_access_records WHERE token_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3",
+            token_id, limit, offset,
+        )
+        return [_row_to_gateway_access_record(row) for row in rows]
+
+    async def delete_gateway_access_records(self, token_id: int) -> int:
+        """Apaga os registros do token (retenção até o app apagar) e devolve quantos. Não toca o token nem as linhas
+        sem token. Idempotente."""
+        token_id = _id(token_id, "token_id")
+        await self._require_gateway_token(token_id)
+        rows = await self._db.fetch("DELETE FROM gateway_access_records WHERE token_id = $1 RETURNING id", token_id)
+        return len(rows)
+
+
 # Operações públicas replicadas em `Store` (cada uma numa transação curta).
 _OPERATIONS = (
     "create_project", "get_project", "list_projects", "archive_project", "unarchive_project", "delete_project",
@@ -2915,6 +3260,11 @@ _OPERATIONS = (
     "list_messages", "record_passages", "list_passages", "get_passage_by_ref", "get_neighbor_chunk",
     "record_tool_call", "list_tool_results", "record_citations", "create_proposal", "get_proposal",
     "list_proposals", "decline_proposal", "confirm_proposal", "conversation_cost_totals",
+    # chat-gateway (migração 0007)
+    "create_gateway_token", "get_gateway_token", "find_gateway_token_by_hash", "touch_gateway_token",
+    "list_gateway_tokens", "revoke_gateway_token", "revoke_all_gateway_tokens", "create_gateway_conversation",
+    "get_gateway_conversation", "list_gateway_generations", "list_gateway_usages", "get_gateway_usage",
+    "record_gateway_access", "list_gateway_access_records", "delete_gateway_access_records",
 )
 
 

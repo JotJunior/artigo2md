@@ -125,49 +125,49 @@ Ref: checklists/security.md CHK005, CHK018, CHK025, CHK031, CHK036, CHK039 {huma
 
 Ref: data-model.md (4 entidades); plan.md "Project Structure"; research D3, D6, D8; src/artigo2md/store/migrations/0006_chat.sql (precedente `chat_proposals_require_job`); FR-006, FR-008, FR-009, FR-011, FR-020, SC-004. Depende de 1.1, 1.2, 1.7
 
-- [ ] 2.1.1 Criar `src/artigo2md/store/migrations/0007_gateway.sql` com `gateway_tokens` (`token_hash bytea UNIQUE`, `octet_length = 32`, `cost_cap_usd > 0`, `expires_at > created_at`, `char_length(btrim(label)) BETWEEN 1 AND 200`), conforme data-model.md
-- [ ] 2.1.2 Criar `gateway_token_projects` (PK composta, FK `projects ON DELETE CASCADE`) e `gateway_conversations` (PK = `chat_conversations(id) ON DELETE CASCADE`, índice `(token_id, conversation_id)`)
-- [ ] 2.1.3 Criar o gatilho `gateway_conversations_require_read_only` (BEFORE INSERT: recusa `mode <> 'read_only'` e `project_id IS NULL`), no padrão de `chat_proposals_require_job`
-- [ ] 2.1.4 Criar `gateway_access_records` com `CHECK` da lista fechada de `outcome` e do conjunto fixo de `method` (conforme 1.2 e 1.3), `source IN ('api','gateway')`, `occurrences >= 1`, índice `(token_id, id DESC)`
-- [ ] 2.1.5 Escrever o teste de migração (padrão dos testes de store existentes: aplicação em ordem, idempotência, presença das constraints e do gatilho); testes que exigem banco real atrás de `ARTIGO2MD_DB_TESTS=1`
-- [ ] 2.1.6 Rodar `uv run pytest` e conferir que a lista de migrações e qualquer teste de contagem de migrações do repositório reflete a nova
+- [x] 2.1.1 Criar `src/artigo2md/store/migrations/0007_gateway.sql` com `gateway_tokens` (`token_hash bytea UNIQUE`, `octet_length = 32`, `cost_cap_usd > 0`, `expires_at > created_at`, `char_length(btrim(label)) BETWEEN 1 AND 200`), conforme data-model.md
+- [x] 2.1.2 Criar `gateway_token_projects` (PK composta, FK `projects ON DELETE CASCADE`) e `gateway_conversations` (PK = `chat_conversations(id) ON DELETE CASCADE`, índice `(token_id, conversation_id)`)
+- [x] 2.1.3 Criar o gatilho `gateway_conversations_require_read_only` (BEFORE INSERT: recusa `mode <> 'read_only'` e `project_id IS NULL`), no padrão de `chat_proposals_require_job`
+- [x] 2.1.4 Criar `gateway_access_records` com `CHECK` da lista fechada de `outcome` e do conjunto fixo de `method` (conforme 1.2 e 1.3), `source IN ('api','gateway')`, `occurrences >= 1`, índice `(token_id, id DESC)`
+- [x] 2.1.5 Escrever o teste de migração (padrão dos testes de store existentes: aplicação em ordem, idempotência, presença das constraints e do gatilho); testes que exigem banco real atrás de `ARTIGO2MD_DB_TESTS=1`
+- [x] 2.1.6 Rodar `uv run pytest` e conferir que a lista de migrações e qualquer teste de contagem de migrações do repositório reflete a nova
 
 ### 2.2 Modelos e erros do store `[A]`
 
 Ref: data-model.md "Convenção de nomes e mapeamento"; plan.md "Convenções de Borda"; src/artigo2md/store/models.py. Depende de 2.1
 
-- [ ] 2.2.1 Adicionar `GatewayToken` e `GatewayAccessRecord` em `models.py` como dataclasses com `__post_init__`, seguindo as invariantes do data-model (teto > 0, validade futura, `occurrences >= 1`)
-- [ ] 2.2.2 Adicionar o modelo do valor derivado de uso (`computed_usd`, `unpriced_responses`, `local_zero_responses`, `active_generations`) e o estado derivado (`active | expired | revoked`, revogação vence expiração)
-- [ ] 2.2.3 Adicionar as exceções de domínio do store usadas pelo plano de controle (token inexistente, escopo inválido, projeto arquivado ou inexistente na emissão)
-- [ ] 2.2.4 Testes unitários dos modelos (invariantes, estado derivado, precedência revogado > expirado, `"0"` sem custo calculado)
+- [x] 2.2.1 Adicionar `GatewayToken` e `GatewayAccessRecord` em `models.py` como dataclasses com `__post_init__`, seguindo as invariantes do data-model (teto > 0, validade futura, `occurrences >= 1`)
+- [x] 2.2.2 Adicionar o modelo do valor derivado de uso (`computed_usd`, `unpriced_responses`, `local_zero_responses`, `active_generations`) e o estado derivado (`active | expired | revoked`, revogação vence expiração)
+- [x] 2.2.3 Adicionar as exceções de domínio do store usadas pelo plano de controle (token inexistente, escopo inválido, projeto arquivado ou inexistente na emissão)
+- [x] 2.2.4 Testes unitários dos modelos (invariantes, estado derivado, precedência revogado > expirado, `"0"` sem custo calculado)
 
 ### 2.3 Repositório: emissão, escopo e revogação de tokens `[A]`
 
 Ref: data-model.md GatewayToken e TokenProjectScope; research D3, D4; contracts/gateway-local-http.md; src/artigo2md/store/repository.py; FR-008, FR-009, FR-012, FR-013. Depende de 2.2 e de 1.8
 
-- [ ] 2.3.1 Implementar a emissão em transação única (`token`, escopo ≥ 1 projeto existente e ativo, hash SHA-256 de 32 bytes), sem nunca receber nem gravar o valor
-- [ ] 2.3.2 Implementar a busca por hash (comparação em tempo constante na camada de serviço; no banco só igualdade do hash) e a atualização de `last_used_at` só em pedido aceito
-- [ ] 2.3.3 Implementar revogação idempotente (`revoked_at` só se nulo, nunca volta a NULL), revogação de todos os ativos e a listagem de tokens (com paginação ou teto, conforme 1.7)
-- [ ] 2.3.4 Implementar a leitura do escopo do token e a regra de projeto excluído (cascata) e arquivado (continua na tabela)
-- [ ] 2.3.5 Testes do repositório com `fake_store`/banco opt-in: emissão sem escopo/validade/teto é recusada, revogação idempotente, expirado → revogado permitido, listagem sem o valor do token
+- [x] 2.3.1 Implementar a emissão em transação única (`token`, escopo ≥ 1 projeto existente e ativo, hash SHA-256 de 32 bytes), sem nunca receber nem gravar o valor
+- [x] 2.3.2 Implementar a busca por hash (comparação em tempo constante na camada de serviço; no banco só igualdade do hash) e a atualização de `last_used_at` só em pedido aceito
+- [x] 2.3.3 Implementar revogação idempotente (`revoked_at` só se nulo, nunca volta a NULL), revogação de todos os ativos e a listagem de tokens (com paginação ou teto, conforme 1.7)
+- [x] 2.3.4 Implementar a leitura do escopo do token e a regra de projeto excluído (cascata) e arquivado (continua na tabela)
+- [x] 2.3.5 Testes do repositório com `fake_store`/banco opt-in: emissão sem escopo/validade/teto é recusada, revogação idempotente, expirado → revogado permitido, listagem sem o valor do token
 
 ### 2.4 Repositório: conversas externas, uso derivado e registros de acesso `[A]`
 
 Ref: data-model.md ExternalConversation e AccessRecord; research D6, D8; FR-011, FR-015, FR-017, FR-020, SC-004, SC-008. Depende de 2.2, 1.2, 1.6 e 1.8
 
-- [ ] 2.4.1 Implementar a criação de conversa externa (`chat_conversations` `read_only` + `gateway_conversations`) em transação, e a leitura que só devolve conversa do próprio token (conversa alheia ou do app = inexistente)
-- [ ] 2.4.2 Implementar a consulta única de valores derivados sobre `chat_messages` das conversas do token (`computed_usd`, `unpriced_responses`, `local_zero_responses`, `active_generations`), sem somar `unknown`, `unavailable` nem `local_zero`
-- [ ] 2.4.3 Implementar a gravação de registros de acesso com coalescência dos registros sem token por (`outcome`, `origin`, janela) e o teto `R` com descarte dos mais antigos na mesma transação
-- [ ] 2.4.4 Implementar a listagem de registros por token (mais recentes primeiro, paginada) e o apagamento por token que não toca o token
-- [ ] 2.4.5 Testes: isolamento entre tokens, gatilho recusando conversa não `read_only`, derivados com os 5 `cost_status`, cascata ao apagar conversa reduz custo e `unpriced_responses`, teto `R`, ausência de campos de conteúdo
+- [x] 2.4.1 Implementar a criação de conversa externa (`chat_conversations` `read_only` + `gateway_conversations`) em transação, e a leitura que só devolve conversa do próprio token (conversa alheia ou do app = inexistente)
+- [x] 2.4.2 Implementar a consulta única de valores derivados sobre `chat_messages` das conversas do token (`computed_usd`, `unpriced_responses`, `local_zero_responses`, `active_generations`), sem somar `unknown`, `unavailable` nem `local_zero`
+- [x] 2.4.3 Implementar a gravação de registros de acesso com coalescência dos registros sem token por (`outcome`, `origin`, janela) e o teto `R` com descarte dos mais antigos na mesma transação
+- [x] 2.4.4 Implementar a listagem de registros por token (mais recentes primeiro, paginada) e o apagamento por token que não toca o token
+- [x] 2.4.5 Testes: isolamento entre tokens, gatilho recusando conversa não `read_only`, derivados com os 5 `cost_status`, cascata ao apagar conversa reduz custo e `unpriced_responses`, teto `R`, ausência de campos de conteúdo
 
 ### 2.5 Paridade do `fake_store` `[A]`
 
 Ref: tests/fake_store.py; CLAUDE.md ("Os testes usam um canal AMQP falso..." e padrão dos fakes); FR-027. Depende de 2.3 e 2.4
 
-- [ ] 2.5.1 Implementar no `fake_store` todas as operações novas do repositório com as mesmas invariantes (inclusive o gatilho de `read_only` e a cascata)
-- [ ] 2.5.2 Escrever teste de paridade que executa os mesmos cenários contra o fake (sempre) e contra o banco (`ARTIGO2MD_DB_TESTS=1`)
-- [ ] 2.5.3 Rodar `uv run pytest` e conferir que nenhum teste existente quebrou
+- [x] 2.5.1 Implementar no `fake_store` todas as operações novas do repositório com as mesmas invariantes (inclusive o gatilho de `read_only` e a cascata)
+- [x] 2.5.2 Escrever teste de paridade que executa os mesmos cenários contra o fake (sempre) e contra o banco (`ARTIGO2MD_DB_TESTS=1`)
+- [x] 2.5.3 Rodar `uv run pytest` e conferir que nenhum teste existente quebrou
 
 ---
 

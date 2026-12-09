@@ -66,7 +66,7 @@ async def chunk_ids(store, run_id):
 # --- Migração (2.1.5) --------------------------------------------------------------------------------------
 
 
-def test_migrations_0001_to_0006_apply_and_checksum_is_stable(empty_database):
+def test_migrations_apply_in_order_and_checksum_is_stable(empty_database):
     async def scenario():
         connection = await raw(empty_database)
         try:
@@ -80,8 +80,9 @@ def test_migrations_0001_to_0006_apply_and_checksum_is_stable(empty_database):
             await connection.close()
 
     first, second, versions, tables = asyncio.run(scenario())
-    assert first.applied == (1, 2, 3, 4, 5, 6) and second.applied == ()
-    assert versions == [1, 2, 3, 4, 5, 6]
+    expected = tuple(m.version for m in migrator.known_migrations())  # a lista cresce a cada feature (0007 = gateway)
+    assert first.applied == expected and second.applied == ()
+    assert versions == list(expected) and expected[:6] == (1, 2, 3, 4, 5, 6)
     assert tables == {
         "chat_conversations", "chat_messages", "chat_passages", "chat_citations", "chat_tool_calls", "chat_proposals",
     }

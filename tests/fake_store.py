@@ -34,6 +34,9 @@ from artigo2md.store.models import (
     EMBEDDING_DIMENSION,
     EVENT_TYPES,
     FINAL_CHAT_MESSAGE_STATUSES,
+    GATEWAY_ACCESS_METHODS,
+    GATEWAY_ACCESS_OUTCOMES,
+    GATEWAY_ACCESS_SOURCES,
     INDEX_DOCUMENT_STATES,
     INDEX_ORIGINS,
     INDEX_REMOVAL_OPERATIONS,
@@ -59,6 +62,9 @@ from artigo2md.store.models import (
     Document,
     DocumentStatus,
     EmbeddingModel,
+    GatewayAccessRecord,
+    GatewayToken,
+    GatewayUsage,
     HistoryEvent,
     IndexChunk,
     IndexClearOutcome,
@@ -102,6 +108,7 @@ from artigo2md.store.repository import (
     INDEX_CANDIDATES,
     MAX_CHAT_PAGE,
     MAX_EVENTS_PAGE,
+    MAX_GATEWAY_PAGE,
     MAX_INDEX_DOCUMENTS_PAGE,
     INDEX_SCOPE_NAME_NOT_TEST,
     INDEX_SCOPE_NOT_TEST,
@@ -115,6 +122,11 @@ from artigo2md.store.repository import (
     _cost_amount,
     _document_name,
     _from_json,
+    _gateway_cost_cap,
+    _gateway_expiry,
+    _gateway_label,
+    _gateway_origin,
+    _gateway_token_hash,
     _json,
     _json_or_none,
     _optional_text,
@@ -196,7 +208,7 @@ class _State:
             "embedding_model": 0, "index_request": 0, "index_run": 0, "chunk": 0,
             "removal_confirmation": 0, "index_removal": 0, "deletion_audit": 0,
             "conversation": 0, "chat_message": 0, "chat_passage": 0, "chat_citation": 0, "chat_tool_call": 0,
-            "chat_proposal": 0,
+            "chat_proposal": 0, "gateway_token": 0, "gateway_access_record": 0,
         }
         self.projects: dict[int, Project] = {}
         self.name_keys: dict[int, str] = {}
@@ -225,6 +237,11 @@ class _State:
         self.chat_citations: dict[int, tuple] = {}
         self.chat_tool_calls: dict[int, ToolInvocation] = {}
         self.chat_proposals: dict[int, ActionProposal] = {}
+        # Gateway externo do chat (migração 0007): token (sem hash), hash à parte, conversa externa -> token, registros.
+        self.gateway_tokens: dict[int, GatewayToken] = {}
+        self.gateway_token_hashes: dict[int, bytes] = {}
+        self.gateway_conversations: dict[int, int] = {}
+        self.gateway_access: dict[int, GatewayAccessRecord] = {}
         # Marca do índice (FR-033): `None` = linha ausente; qualquer valor fora de ('real', 'test') = ilegível.
         self.database_name = "artigo2md_test_0000000000000000"
         self.index_scope: str | None = "real"
@@ -376,6 +393,12 @@ class FakeStoreSession:
         scoped = {k for k, v in self._s.conversations.items() if v.project_id == pid}
         self._s.conversations = {k: v for k, v in self._s.conversations.items() if k not in scoped}
         self._drop_conversation_data(scoped)
+        # Cascata do escopo dos tokens do gateway (migração 0007): o projeto excluído sai do escopo; o token fica.
+        for token_id, token in list(self._s.gateway_tokens.items()):
+            if pid in token.project_ids:
+                self._s.gateway_tokens[token_id] = replace(
+                    token, project_ids=tuple(i for i in token.project_ids if i != pid)
+                )
 
     # -- Fontes e documentos --
 
@@ -1488,7 +1511,10 @@ class FakeStoreSession:
 
     def _conversation_view(self, conversation: Conversation) -> Conversation:
         project = self._s.projects.get(conversation.project_id) if conversation.project_id is not None else None
-        return replace(conversation, project_name=None if project is None else project.name)
+        return replace(
+            conversation, project_name=None if project is None else project.name,
+            gateway_token_id=self._s.gateway_conversations.get(conversation.id),
+        )
 
     def _conversation(self, conversation_id: int) -> Conversation:
         conversation = self._s.conversations.get(conversation_id)
@@ -1503,6 +1529,9 @@ class FakeStoreSession:
 
     def _drop_conversation_data(self, conversation_ids: set[int]) -> None:
         """Cascata de `chat_conversations`: mensagens, trechos, citações, chamadas e propostas."""
+        self._s.gateway_conversations = {
+            k: v for k, v in self._s.gateway_conversations.items() if k not in conversation_ids
+        }
         message_ids = {m.id for m in self._s.chat_messages.values() if m.conversation_id in conversation_ids}
         self._s.chat_messages = {k: v for k, v in self._s.chat_messages.items() if k not in message_ids}
         self._s.chat_passages = {
@@ -1997,6 +2026,218 @@ class FakeStoreSession:
             computed_messages=count("computed"), local_zero_messages=count("local_zero"),
             unknown_messages=count("unknown"), unavailable_messages=count("unavailable"),
         )
+
+
+    # -- Gateway externo do chat (migração 0007, feature chat-gateway) --
+
+    def _gateway_token(self, token_id: int) -> GatewayToken:
+        token = self._s.gateway_tokens.get(token_id)
+        if token is None:
+            raise errors.GatewayTokenNotFoundError("Token não encontrado.")
+        return token
+
+    async def create_gateway_token(
+        self, label: str, token_hash: bytes, cost_cap_usd: Any, expires_at: datetime, project_ids: Sequence[int]
+    ) -> GatewayToken:
+        clean = _gateway_label(label)
+        digest = _gateway_token_hash(token_hash)
+        cap = _gateway_cost_cap(cost_cap_usd)
+        expiry = _gateway_expiry(expires_at)
+        if isinstance(project_ids, (str, bytes)) or not isinstance(project_ids, Sequence):
+            raise errors.GatewayScopeError("O escopo do token precisa ser uma lista de projetos.")
+        scope = [_id(item, "project_ids") for item in project_ids]
+        if not scope:
+            raise errors.GatewayScopeError("O token precisa de pelo menos um projeto no escopo.")
+        if len(set(scope)) != len(scope):
+            raise errors.GatewayScopeError("O escopo do token não pode repetir projeto.")
+        if any(item not in self._s.projects for item in scope):
+            raise errors.ProjectNotFoundError("Projeto do escopo não encontrado.")
+        if any(self._s.projects[item].status != "active" for item in scope):
+            raise errors.ProjectArchivedError("Um projeto do escopo está arquivado.")
+        if digest in self._s.gateway_token_hashes.values():
+            self._s.next_id("gateway_token")
+            raise errors.StoreDatabaseError("O banco recusou a gravação por duplicidade.")
+        created = self._s.now()
+        if expiry <= created:  # CHECK `expires_at > created_at`
+            self._s.next_id("gateway_token")
+            raise errors.StoreValidationError("Algum valor está fora do domínio aceito pelo banco.")
+        token = GatewayToken(
+            id=self._s.next_id("gateway_token"), label=clean, cost_cap_usd=cap, expires_at=expiry, created_at=created,
+            project_ids=tuple(sorted(scope)),
+        )
+        self._s.gateway_tokens[token.id] = token
+        self._s.gateway_token_hashes[token.id] = digest
+        return token
+
+    async def get_gateway_token(self, token_id: int) -> GatewayToken:
+        return self._gateway_token(_id(token_id, "token_id"))
+
+    async def find_gateway_token_by_hash(self, token_hash: bytes) -> GatewayToken | None:
+        digest = _gateway_token_hash(token_hash)
+        for token_id, stored in self._s.gateway_token_hashes.items():
+            if stored == digest:
+                return self._s.gateway_tokens[token_id]
+        return None
+
+    async def touch_gateway_token(self, token_id: int) -> None:
+        token = self._gateway_token(_id(token_id, "token_id"))
+        self._s.gateway_tokens[token.id] = replace(token, last_used_at=self._s.now())
+
+    async def list_gateway_tokens(self, limit: int = 100, offset: int = 0) -> list[GatewayToken]:
+        limit = _page_limit(limit, MAX_GATEWAY_PAGE)
+        offset = _page_offset(offset)
+        ordered = sorted(self._s.gateway_tokens.values(), key=lambda t: t.id, reverse=True)
+        return ordered[offset : offset + limit]
+
+    async def revoke_gateway_token(self, token_id: int) -> GatewayToken:
+        token = self._gateway_token(_id(token_id, "token_id"))
+        if token.revoked_at is None:
+            token = replace(token, revoked_at=self._s.now())
+            self._s.gateway_tokens[token.id] = token
+        return token
+
+    async def revoke_all_gateway_tokens(self) -> list[int]:
+        now = self._s.now()
+        revoked: list[int] = []
+        for token in sorted(self._s.gateway_tokens.values(), key=lambda t: t.id):
+            if token.revoked_at is None and token.expires_at > now:
+                self._s.gateway_tokens[token.id] = replace(token, revoked_at=self._s.now())
+                revoked.append(token.id)
+        return revoked
+
+    async def create_gateway_conversation(
+        self, token_id: int, project_id: int, title: str | None = None
+    ) -> Conversation:
+        token = self._gateway_token(_id(token_id, "token_id"))
+        project_id = _id(project_id, "project_id")
+        if project_id not in token.project_ids:
+            raise errors.GatewayScopeError("O projeto está fora do escopo do token.")
+        conversation = await self.create_conversation(project_id, title, "read_only")
+        self._s.gateway_conversations[conversation.id] = token.id
+        return replace(conversation, gateway_token_id=token.id)
+
+    async def get_gateway_conversation(self, token_id: int, conversation_id: int) -> Conversation:
+        token_id = _id(token_id, "token_id")
+        conversation_id = _id(conversation_id, "conversation_id")
+        if self._s.gateway_conversations.get(conversation_id) != token_id:
+            raise errors.ConversationNotFoundError("Conversa não encontrada.")
+        return self._conversation_view(self._conversation(conversation_id))
+
+    async def list_gateway_generations(self, token_id: int) -> list[tuple[int, int]]:
+        token_id = _id(token_id, "token_id")
+        mine = {c for c, t in self._s.gateway_conversations.items() if t == token_id}
+        return sorted(
+            ((m.conversation_id, m.id) for m in self._s.chat_messages.values()
+             if m.conversation_id in mine and m.status == "generating"),
+            key=lambda pair: pair[1],
+        )
+
+    async def list_gateway_usages(self, token_ids: Sequence[int]) -> dict[int, GatewayUsage]:
+        ids = sorted({_id(item, "token_ids") for item in token_ids})
+        usages: dict[int, GatewayUsage] = {}
+        for token_id in ids:
+            if token_id not in self._s.gateway_tokens:
+                continue
+            mine = {c for c, t in self._s.gateway_conversations.items() if t == token_id}
+            messages = [m for m in self._s.chat_messages.values() if m.conversation_id in mine]
+            assistant = [m for m in messages if m.role == "assistant"]
+            usages[token_id] = GatewayUsage(
+                computed_usd=sum(
+                    (m.cost_amount_usd for m in assistant if m.cost_status == "computed" and m.cost_amount_usd is not None),
+                    Decimal(0),
+                ),
+                unpriced_responses=sum(1 for m in assistant if m.cost_status in ("unknown", "unavailable")),
+                local_zero_responses=sum(1 for m in assistant if m.cost_status == "local_zero"),
+                active_generations=sum(1 for m in messages if m.status == "generating"),
+            )
+        return usages
+
+    async def get_gateway_usage(self, token_id: int) -> GatewayUsage:
+        token_id = _id(token_id, "token_id")
+        usages = await self.list_gateway_usages([token_id])
+        if token_id not in usages:
+            raise errors.GatewayTokenNotFoundError("Token não encontrado.")
+        return usages[token_id]
+
+    async def record_gateway_access(
+        self,
+        *,
+        method: str,
+        route: str,
+        status: int,
+        outcome: str,
+        source: str,
+        token_id: int | None = None,
+        origin: str | None = None,
+        occurrences: int = 1,
+        coalesce_window: timedelta | None = None,
+        unattributed_cap: int | None = None,
+    ) -> GatewayAccessRecord:
+        _choice(method, GATEWAY_ACCESS_METHODS, "method")
+        _choice(outcome, GATEWAY_ACCESS_OUTCOMES, "outcome")
+        _choice(source, GATEWAY_ACCESS_SOURCES, "source")
+        clean_route = _text(route, "route")
+        if isinstance(status, bool) or not isinstance(status, int) or not 100 <= status <= 599:
+            raise errors.StoreValidationError("O status precisa ser um código HTTP de 100 a 599.")
+        if isinstance(occurrences, bool) or not isinstance(occurrences, int) or not 1 <= occurrences < 2**31:
+            raise errors.StoreValidationError("O campo occurrences precisa ser um inteiro maior ou igual a 1.")
+        ip = _gateway_origin(origin)
+        if token_id is not None:
+            token_id = _id(token_id, "token_id")
+            if token_id not in self._s.gateway_tokens:
+                self._s.next_id("gateway_access_record")  # o INSERT que viola a chave estrangeira consome a sequência
+                raise errors.GatewayTokenNotFoundError("Token não encontrado.")
+            record = GatewayAccessRecord(
+                id=self._s.next_id("gateway_access_record"), occurred_at=self._s.now(), token_id=token_id,
+                method=method, route=clean_route, status=status, outcome=outcome, origin=ip, occurrences=occurrences,
+                source=source,
+            )
+            self._s.gateway_access[record.id] = record
+            return record
+        if isinstance(unattributed_cap, bool) or not isinstance(unattributed_cap, int) or unattributed_cap < 1:
+            raise errors.StoreValidationError("O teto de registros sem token precisa ser um inteiro maior ou igual a 1.")
+        if coalesce_window is not None and (not isinstance(coalesce_window, timedelta) or coalesce_window <= timedelta(0)):
+            raise errors.StoreValidationError("A janela de coalescência precisa ser positiva.")
+        record: GatewayAccessRecord | None = None
+        if coalesce_window is not None:
+            now = self._s.now()
+            candidates = [
+                r for r in self._s.gateway_access.values()
+                if r.token_id is None and r.outcome == outcome and r.origin == ip and r.occurred_at >= now - coalesce_window
+            ]
+            if candidates:
+                newest = max(candidates, key=lambda r: r.id)
+                record = replace(newest, occurrences=newest.occurrences + occurrences)
+                self._s.gateway_access[record.id] = record
+        if record is None:
+            record = GatewayAccessRecord(
+                id=self._s.next_id("gateway_access_record"), occurred_at=self._s.now(), token_id=None,
+                method=method, route=clean_route, status=status, outcome=outcome, origin=ip, occurrences=occurrences,
+                source=source,
+            )
+            self._s.gateway_access[record.id] = record
+        unattributed = sorted((r.id for r in self._s.gateway_access.values() if r.token_id is None), reverse=True)
+        for old in unattributed[unattributed_cap:]:
+            del self._s.gateway_access[old]
+        return record
+
+    async def list_gateway_access_records(
+        self, token_id: int, limit: int = 100, offset: int = 0
+    ) -> list[GatewayAccessRecord]:
+        token_id = _id(token_id, "token_id")
+        limit = _page_limit(limit, MAX_GATEWAY_PAGE)
+        offset = _page_offset(offset)
+        self._gateway_token(token_id)
+        mine = sorted((r for r in self._s.gateway_access.values() if r.token_id == token_id), key=lambda r: r.id, reverse=True)
+        return mine[offset : offset + limit]
+
+    async def delete_gateway_access_records(self, token_id: int) -> int:
+        token_id = _id(token_id, "token_id")
+        self._gateway_token(token_id)
+        doomed = [k for k, r in self._s.gateway_access.items() if r.token_id == token_id]
+        for key in doomed:
+            del self._s.gateway_access[key]
+        return len(doomed)
 
 
 class FakeStore:

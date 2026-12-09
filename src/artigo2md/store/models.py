@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from .errors import StoreValidationError
@@ -84,6 +84,19 @@ CHAT_DOCUMENT_STATES = ("current", "changed", "absent", "deleted")
 PROPOSAL_KINDS = ("convert", "reprocess")
 PROPOSAL_STATUSES = ("pending", "confirmed", "declined", "failed")
 MAX_PROPOSAL_REASON_CHARS = 500
+GATEWAY_TOKEN_STATES = ("active", "expired", "revoked")
+GATEWAY_BLOCKED_REASONS = ("cost_cap_reached", "unpriced_limit_reached")
+MAX_GATEWAY_LABEL_CHARS = 200
+GATEWAY_ACCESS_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "OTHER")
+GATEWAY_ACCESS_SOURCES = ("api", "gateway")
+# Lista fechada de `outcome` (data-model.md do chat-gateway, 22 valores; igual ao CHECK da migração 0007).
+GATEWAY_ACCESS_OUTCOMES = (
+    "accepted", "token_invalid", "token_expired", "token_revoked", "project_not_allowed", "not_found",
+    "route_not_found", "rate_limited", "origin_blocked", "cost_cap_reached", "unpriced_limit_reached",
+    "generation_limit", "origin_not_allowed", "invalid_request", "validation_failed", "payload_too_large",
+    "unsupported_media_type", "conversation_busy", "project_archived", "assistant_unavailable", "unavailable",
+    "internal_error",
+)
 NOT_PROCESSED = "not_processed"
 DOCUMENT_STATUSES = (NOT_PROCESSED,) + JOB_STATUSES
 
@@ -666,6 +679,8 @@ class Conversation:
     created_at: datetime
     updated_at: datetime
     project_name: str | None = None
+    # Token do gateway que criou a conversa (junção com `gateway_conversations`); nulo = conversa do app.
+    gateway_token_id: int | None = None
 
     def __post_init__(self) -> None:
         _one_of(self.mode, CHAT_MODES, "mode")
@@ -875,3 +890,115 @@ class PassageInput:
             raise StoreValidationError("O identificador chunk_id precisa ser um inteiro positivo.")
         if not isinstance(self.outdated, bool) or not isinstance(self.document_absent, bool):
             raise StoreValidationError("Os indicadores outdated e document_absent precisam ser booleanos.")
+
+
+# --- Gateway externo do chat (migração 0007, feature chat-gateway) -----------------------------------------
+
+
+def gateway_token_state(revoked_at: datetime | None, expires_at: datetime, now: datetime | None = None) -> str:
+    """Estado derivado do token (não é coluna): `revoked` se há `revoked_at`; senão `expired` se `expires_at <= agora`;
+    senão `active`. A revogação vence a expiração na exibição."""
+    if revoked_at is not None:
+        return "revoked"
+    moment = datetime.now(timezone.utc) if now is None else now
+    return "expired" if expires_at <= moment else "active"
+
+
+@dataclass(frozen=True)
+class GatewayToken:
+    """Token de acesso externo (`gateway_tokens`) com o escopo (`gateway_token_projects`). O valor do token e o seu
+    hash NUNCA fazem parte do registro: o valor só existe na resposta da emissão e o hash fica só no banco.
+    `project_ids` em ordem crescente; projeto excluído sai por cascata, arquivado continua."""
+
+    id: int
+    label: str
+    cost_cap_usd: Decimal
+    expires_at: datetime
+    created_at: datetime
+    revoked_at: datetime | None = None
+    last_used_at: datetime | None = None
+    project_ids: tuple[int, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.label, str) or not 1 <= len(self.label.strip()) <= MAX_GATEWAY_LABEL_CHARS:
+            raise StoreValidationError(f"O rótulo precisa ter de 1 a {MAX_GATEWAY_LABEL_CHARS} caracteres.")
+        if (
+            isinstance(self.cost_cap_usd, bool)
+            or not isinstance(self.cost_cap_usd, Decimal)
+            or not self.cost_cap_usd.is_finite()
+            or self.cost_cap_usd <= 0
+        ):
+            raise StoreValidationError("O teto de custo precisa ser um decimal finito maior que zero.")
+        if self.expires_at <= self.created_at:
+            raise StoreValidationError("A validade do token precisa ser posterior à emissão.")
+
+    def state(self, now: datetime | None = None) -> str:
+        return gateway_token_state(self.revoked_at, self.expires_at, now)
+
+
+@dataclass(frozen=True)
+class GatewayUsage:
+    """Valores derivados do token, calculados na leitura sobre as mensagens das conversas dele (nunca colunas).
+    `computed_usd` soma só respostas `computed`; `unknown` e `unavailable` entram em `unpriced_responses` e nunca
+    somam; `local_zero` é informativo (não soma nem conta como sem custo calculado)."""
+
+    computed_usd: Decimal = Decimal(0)
+    unpriced_responses: int = 0
+    local_zero_responses: int = 0
+    active_generations: int = 0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.computed_usd, Decimal) or not self.computed_usd.is_finite() or self.computed_usd < 0:
+            raise StoreValidationError("O custo calculado precisa ser um decimal finito e não negativo.")
+        for label, value in (
+            ("unpriced_responses", self.unpriced_responses),
+            ("local_zero_responses", self.local_zero_responses),
+            ("active_generations", self.active_generations),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise StoreValidationError(f"O contador {label} precisa ser um inteiro maior ou igual a 0.")
+
+
+def gateway_blocked_reason(
+    token: GatewayToken, usage: GatewayUsage, unpriced_limit: int, now: datetime | None = None
+) -> str | None:
+    """Por que um token `active` recusa novas perguntas: `cost_cap_reached` se `computed_usd >= cost_cap_usd`; senão
+    `unpriced_limit_reached` se `unpriced_responses >= unpriced_limit`; senão `None`. `None` também quando o estado não
+    é `active` (mesma precedência do contrato: teto antes do limite de respostas sem custo calculado)."""
+    if token.state(now) != "active":
+        return None
+    if usage.computed_usd >= token.cost_cap_usd:
+        return "cost_cap_reached"
+    if usage.unpriced_responses >= unpriced_limit:
+        return "unpriced_limit_reached"
+    return None
+
+
+@dataclass(frozen=True)
+class GatewayAccessRecord:
+    """Registro de acesso (`gateway_access_records`), sem conteúdo: nunca traz token (nem prefixo), cabeçalho, corpo,
+    texto de conversa ou título. `route` é o MODELO da rota (ou `unmatched`); `method`, `outcome` e `source` vêm de
+    listas fechadas; `origin` é o IP de terceiros quando válido (dado pessoal, nulo senão); `occurrences > 1` só nos
+    registros agregados."""
+
+    id: int
+    occurred_at: datetime
+    token_id: int | None
+    method: str
+    route: str
+    status: int
+    outcome: str
+    origin: str | None
+    occurrences: int
+    source: str
+
+    def __post_init__(self) -> None:
+        _one_of(self.method, GATEWAY_ACCESS_METHODS, "method")
+        _one_of(self.outcome, GATEWAY_ACCESS_OUTCOMES, "outcome")
+        _one_of(self.source, GATEWAY_ACCESS_SOURCES, "source")
+        if isinstance(self.occurrences, bool) or not isinstance(self.occurrences, int) or self.occurrences < 1:
+            raise StoreValidationError("O campo occurrences precisa ser um inteiro maior ou igual a 1.")
+        if isinstance(self.status, bool) or not isinstance(self.status, int):
+            raise StoreValidationError("O campo status precisa ser um inteiro.")
+        if not isinstance(self.route, str) or self.route.strip() == "":
+            raise StoreValidationError("O campo route não pode ficar vazio.")
