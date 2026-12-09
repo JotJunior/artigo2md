@@ -554,3 +554,55 @@ flowchart TD
 | Criptografia em repouso e limite de tamanho do registro além de `R` | Hardening de dados em repouso | Fora de escopo como em `chat_*` (P8, `dec-063`) |
 | Subir o túnel real com conta Cloudflare | Conferência de ponta a ponta com a nuvem | Conferência manual do operador; nenhum teste automatizado fala com a rede real |
 | Alterações no app desktop | `cargo` e `npm` | A feature não toca `desktop/` |
+
+## FASE 11 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009).
+
+### 11.1 Registrar as recusas 422 que o próprio gateway decide `[A]`
+
+Ref: task 6.7 (spec.md FR-020, SC-008; contracts/gateway-external-http.md "Registro de acesso" e "Validação estrutural no gateway") · tipo: `partial` · severidade: `MEDIUM`
+
+FR-020 e o contrato externo ("Cada pedido recebido, aceito ou recusado, gera registro") exigem registro de toda recusa. Desde a dec-062 o gateway responde sozinho `422 validation_failed` (`project_id`/`content` ausente, `project_id` ou `conversation_id` fora de `1..2^63-1`, `limit`/`offset` fora da faixa), mas `src/artigo2md/gateway/routes.py` (`_out_of_range`, `_missing`) levanta sem `_report`, só os `400` são relatados; `validation_failed` não está em `REPORTABLE_OUTCOMES` de `src/artigo2md/gateway/reporter.py` nem de `src/artigo2md/api/gateway/records.py`, e `data-model.md` (tabela de `outcome`) e `contracts/gateway-engine-http.md` (`access-records`) dão `validation_failed` só com `source = api`.
+
+- [ ] 11.1.1 Relatar `422 validation_failed` em `src/artigo2md/gateway/routes.py` em todos os pontos de recusa 422 do gateway; incluir `validation_failed: {422}` nas listas fechadas de `src/artigo2md/gateway/reporter.py` e `src/artigo2md/api/gateway/records.py`
+- [ ] 11.1.2 Atualizar `data-model.md` (AccessRecord, `source` de `validation_failed`) e `contracts/gateway-engine-http.md` (`outcome` relatáveis de `access-records`), com testes que fixem o registro
+
+<!-- converge-key: 3d61f1e66e5a -->
+
+### 11.2 Rota de id com mais de 64 dígitos registrada como `unmatched` `[A]`
+
+Ref: task 6.6 (spec.md FR-020; data-model.md AccessRecord `route`; contracts/gateway-external-http.md "conversation_id ... com mais de 64 dígitos ⇒ rota inexistente") · tipo: `contradicts` · severidade: `MEDIUM`
+
+O roteador só aceita `conversation_id` de 1 a 64 dígitos (`_BoundedIdConvertor` em `src/artigo2md/gateway/routes.py`); acima disso a resposta é `404 route_not_found`. Mas `_ROUTE_PATTERNS` em `src/artigo2md/gateway/reporter.py` casa `[0-9]+` sem limite e grava `route = /v1/conversations/{conversation_id}` em vez de `unmatched`, que o data-model exige para rota inexistente.
+
+- [ ] 11.2.1 Limitar os padrões de `src/artigo2md/gateway/reporter.py` ao mesmo teto de dígitos do roteador (`MAX_ID_DIGITS`), com teste de 65 dígitos ⇒ `route = unmatched`
+
+<!-- converge-key: a2f13783c6c5 -->
+
+### 11.3 Corpo interno: valor fora da faixa ou ausente é `422`, não `400` `[C]`
+
+Ref: task 4.3.1 (task 1.1.3, CHK050; contracts/gateway-external-http.md "Corpo malformado vs. valor inválido": "Regra única em todas as superfícies"; contracts/gateway-engine-http.md "Códigos de erro": mesmos códigos do contrato externo) · tipo: `contradicts` · severidade: `HIGH`
+
+`parse_body` em `src/artigo2md/api/routes/gateway_engine.py` converte TODO `ValidationError` do pydantic em `400 invalid_request`; com isso `project_id` ausente/nulo ou fora de `1..2^63-1` (`GatewayConversationBody`) e `content` ausente (`MessageBody`) viram `400`, e o registro grava `invalid_request`. O contrato fixa `422 validation_failed` para campo conhecido fora da faixa ou obrigatório ausente; `400` só para formato (não-JSON, campo desconhecido, tipo errado). O teste `tests/test_api_gateway_engine_conversations.py` fixa hoje o comportamento divergente. Não alcançável pelo cliente externo (o gateway responde 422 antes), só pela superfície interna.
+
+- [ ] 11.3.1 Separar em `src/artigo2md/api/routes/gateway_engine.py` os erros de formato (400) dos de faixa/ausência (422), mesma regra de `access-records`, e ajustar os testes da superfície interna
+
+<!-- converge-key: c2fe9b72e750 -->
+
+### 11.4 Recusa de `conversation_id`/paginação na rota interna sem registro de acesso `[C]`
+
+Ref: task 4.3.3 (contracts/gateway-engine-http.md: "Cada pedido que chega a uma rota com `X-Gateway-Token` gera registro de acesso com `source = api` (inclusive recusas reconhecidas)"; spec.md FR-020) · tipo: `contradicts` · severidade: `HIGH`
+
+Em `src/artigo2md/api/routes/gateway_engine.py`, `conversation_id` (`Path(gt=0, le=MAX_ID)`) e `limit`/`offset` (`Query(ge/le)`) são validados pelo FastAPI antes do handler; `authenticate`/`accounted` não rodam e o pedido recusado não gera registro. O STATUS dessa recusa (400 em vez de 422) já é divergência registrada para revisão (dec-058) e NÃO é objeto desta tarefa: o que falta é o registro de acesso, sem mudar o status hoje devolvido.
+
+- [ ] 11.4.1 Validar `conversation_id`, `limit` e `offset` das rotas internas depois da autenticação do token, gravando o registro de acesso da recusa e mantendo o status atual (dec-058), com teste que fixe o registro
+
+<!-- converge-key: 55a4a2518010 -->
