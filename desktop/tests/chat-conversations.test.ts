@@ -8,6 +8,7 @@ import { CHAT_PAGE_SIZE, DEFAULT_CHAT_TITLE, MAX_TITLE_CHARS, type Conversation 
 import { ChatStore, type ChatClient } from "../src/lib/chat.svelte";
 import { checkTitle, conversationDisplayTitle, hasDefaultTitle } from "../src/lib/chat-format";
 import { ConversationListStore, sortConversations, type ConversationListClient } from "../src/lib/chat-list.svelte";
+import { messages } from "../src/lib/messages";
 import { projectsState } from "../src/lib/projects.svelte";
 import type { AppError, ProjectSummary } from "../src/lib/types";
 import fixtures from "./fixtures/chat-contract.json";
@@ -143,7 +144,7 @@ describe("US6.1: lista (FR-004)", () => {
     const w = world([conv(1)]);
     w.client.conversationList.mockRejectedValueOnce(apiError(503, "database_unavailable", "Banco indisponível."));
     await open(w);
-    expect(h.target.querySelector("[role=alert]")!.textContent).toContain("Banco indisponível.");
+    expect(h.target.querySelector("[role=alert]")!.textContent).toContain(messages.chatErrorFallback_database_unavailable);
     h.button("Tentar atualizar")!.click();
     await tick();
     expect(titles()).toEqual(["Conversa 1"]);

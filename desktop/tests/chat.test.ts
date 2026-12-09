@@ -140,6 +140,19 @@ describe("erros do chat (3.1.1, decisões 1.3.2 e 1.3.3)", () => {
     expect(chat.isConversationBusy(busy)).toBe(true);
   });
 
+  it("FR-044: falhas de transporte usam a mensagem do catálogo, não o texto da API", () => {
+    const cases: Array<[number, string, string]> = [
+      [401, "app_token_invalid", messages.chatErrorFallback_app_token_invalid],
+      [503, "assistant_not_configured", messages.chatErrorFallback_assistant_not_configured],
+      [503, "database_unavailable", messages.chatErrorFallback_database_unavailable],
+      [503, "index_test_scope", messages.chatErrorFallback_index_test_scope],
+    ];
+    for (const [status, code, expected] of cases) {
+      const error = { code: "apiError" as const, detail: null, api: { status, code, message: "texto da API que não deve aparecer" } };
+      expect(chat.chatErrorMessage(error), code).toBe(expected);
+    }
+  });
+
   it("código de API fora do contrato do chat cai na mensagem genérica, sem texto da API", () => {
     const error = { code: "apiError" as const, detail: null, api: { status: 500, code: "novo_codigo", message: "texto de fora" } };
     expect(chat.chatErrorMessage(error)).toBe(messages.apiGenericError);

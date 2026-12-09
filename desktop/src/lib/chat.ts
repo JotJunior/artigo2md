@@ -268,7 +268,11 @@ export const DEFAULT_CHAT_TITLE = "Nova conversa";
 
 // ---- Erros ----
 
-/** Códigos da API de chat e do assistente cuja `message` em português vem da própria API (FR-044). */
+/**
+ * Códigos do contrato do chat cuja `message` em português vem da própria API (FR-044). As falhas de transporte
+ * (`app_token_invalid`, `assistant_not_configured`, `database_unavailable`, `index_test_scope`) ficam de fora de
+ * propósito: o FR-044 manda mapeá-las a mensagens do catálogo (`CHAT_ERROR_FALLBACKS`), com o atalho à infraestrutura.
+ */
 export const CHAT_API_CODES = [
   "conversation_busy",
   "assistant_unavailable",
@@ -276,10 +280,6 @@ export const CHAT_API_CODES = [
   "invalid_transition",
   "validation_failed",
   "not_found",
-  "database_unavailable",
-  "index_test_scope",
-  "app_token_invalid",
-  "assistant_not_configured",
 ] as const;
 
 /** Converte qualquer rejeição do `invoke` em `AppError` (código desconhecido vira `io`). */
