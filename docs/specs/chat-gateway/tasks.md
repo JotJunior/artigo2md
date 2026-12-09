@@ -352,10 +352,10 @@ Ref: research D9; data-model.md ("SSE"); contracts/gateway-external-http.md `POS
 
 Ref: research D5, D7; spec.md FR-019; plan.md Riscos 3; checklists/security.md CHK024; resultado de 1.3. Depende de 1.3 e 6.1
 
-- [ ] 6.5.1 Implementar o balde de recusas por origem (padrão 10 por 60 s, **[POLÍTICA — operador, dec-024]**) com LRU de `M` origens e balde global (10 vezes o limite), no algoritmo escolhido em 1.3
-- [ ] 6.5.2 Implementar a regra de não-bloqueio de quem apresenta token válido e a declaração da limitação de origem forjável (`CF-Connecting-IP` só informativo)
-- [ ] 6.5.3 Aplicar a decisão de 1.2 sobre `GET /health`
-- [ ] 6.5.4 Testes `tests/test_gateway_limits.py` com relógio injetável: adivinhação em rajada limitada, token válido nunca bloqueado, LRU descarta a origem mais antiga, balde global esgotado
+- [x] 6.5.1 Implementar o balde de recusas por origem (padrão 10 por 60 s, **[POLÍTICA — operador, dec-024]**) com LRU de `M` origens e balde global (10 vezes o limite), no algoritmo escolhido em 1.3
+- [x] 6.5.2 Implementar a regra de não-bloqueio de quem apresenta token válido e a declaração da limitação de origem forjável (`CF-Connecting-IP` só informativo)
+- [x] 6.5.3 Aplicar a decisão de 1.2 sobre `GET /health`
+- [x] 6.5.4 Testes `tests/test_gateway_origin_limiter.py` (o nome `test_gateway_limits.py` já é da tarefa 3.3) com relógio injetável: adivinhação em rajada limitada, token válido nunca bloqueado, LRU descarta a origem mais antiga, balde global esgotado
 
 ### 6.6 Relator de registros de acesso (`reporter.py`) `[A]`
 

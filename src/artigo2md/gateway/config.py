@@ -21,6 +21,10 @@ STREAM_IDLE_TIMEOUT_VAR = "ARTIGO2MD_GATEWAY_UPSTREAM_STREAM_IDLE_TIMEOUT"
 REPORT_QUEUE_SIZE_VAR = "ARTIGO2MD_GATEWAY_REPORT_QUEUE_SIZE"
 REPORT_BATCH_SIZE_VAR = "ARTIGO2MD_GATEWAY_REPORT_BATCH_SIZE"
 REPORT_FLUSH_SECONDS_VAR = "ARTIGO2MD_GATEWAY_REPORT_FLUSH_SECONDS"
+# [PROPOSTA — nomes a validar; research D7 só diz "configuráveis por variável de ambiente com prefixo ARTIGO2MD_GATEWAY_"]
+ORIGIN_LIMIT_VAR = "ARTIGO2MD_GATEWAY_ORIGIN_LIMIT"
+ORIGIN_WINDOW_SECONDS_VAR = "ARTIGO2MD_GATEWAY_ORIGIN_WINDOW_SECONDS"
+MAX_TRACKED_ORIGINS_VAR = "ARTIGO2MD_GATEWAY_MAX_TRACKED_ORIGINS"
 
 MIN_ENGINE_KEY_CHARS = 16  # mesmo mínimo do token do app (stack/up.sh:137; research D10)
 # Padrões de research D10 (todos **PROPOSTA — a aceitar**, exceto o ocioso, derivado de 3 x keep-alive de 15 s).
@@ -30,6 +34,10 @@ DEFAULT_STREAM_IDLE_TIMEOUT = 45.0
 DEFAULT_REPORT_QUEUE_SIZE = 1000
 DEFAULT_REPORT_BATCH_SIZE = 100
 DEFAULT_REPORT_FLUSH_SECONDS = 5.0
+# [POLÍTICA — operador, dec-024] (research D7/D10): 10 recusas por origem em 60 s; M = 10 000 origens rastreadas.
+DEFAULT_ORIGIN_LIMIT = 10
+DEFAULT_ORIGIN_WINDOW_SECONDS = 60.0
+DEFAULT_MAX_TRACKED_ORIGINS = 10_000
 
 _ORIGIN_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?$|^https?://\[[0-9A-Fa-f:.]+\](?::[0-9]{1,5})?$")
 
@@ -49,6 +57,9 @@ class EdgeConfig:
     report_queue_size: int = DEFAULT_REPORT_QUEUE_SIZE
     report_batch_size: int = DEFAULT_REPORT_BATCH_SIZE
     report_flush_seconds: float = DEFAULT_REPORT_FLUSH_SECONDS
+    origin_limit: int = DEFAULT_ORIGIN_LIMIT
+    origin_window_seconds: float = DEFAULT_ORIGIN_WINDOW_SECONDS
+    max_tracked_origins: int = DEFAULT_MAX_TRACKED_ORIGINS
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "EdgeConfig":
@@ -62,6 +73,9 @@ class EdgeConfig:
             report_queue_size=_positive_int(env, REPORT_QUEUE_SIZE_VAR, DEFAULT_REPORT_QUEUE_SIZE),
             report_batch_size=_positive_int(env, REPORT_BATCH_SIZE_VAR, DEFAULT_REPORT_BATCH_SIZE),
             report_flush_seconds=_positive_float(env, REPORT_FLUSH_SECONDS_VAR, DEFAULT_REPORT_FLUSH_SECONDS),
+            origin_limit=_positive_int(env, ORIGIN_LIMIT_VAR, DEFAULT_ORIGIN_LIMIT),
+            origin_window_seconds=_positive_float(env, ORIGIN_WINDOW_SECONDS_VAR, DEFAULT_ORIGIN_WINDOW_SECONDS),
+            max_tracked_origins=_positive_int(env, MAX_TRACKED_ORIGINS_VAR, DEFAULT_MAX_TRACKED_ORIGINS),
         )
 
 
