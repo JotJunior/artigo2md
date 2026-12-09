@@ -13,7 +13,7 @@ assistant.ts`. Erros seguem `AppError`/`ErrorCode` de `desktop/src-tauri/src/err
 | `assistant_key_status` | — | `{ present, suffix, delivered: bool }` | consulta Keychain e `GET /v1/assistant/credential` |
 | `ollama_diagnose` | — | `OllamaDiagnosis` (data-model) | diagnóstico local (research D9) + sonda do container (`GET /v1/assistant/local-provider`) quando a stack está de pé |
 | `ollama_guide` | — | lista de passos `{ id, title, body, copyable: string[], source_url }` | conteúdo embutido; sem rede |
-| `assistant_settings_get` | — | `{ provider, local_model, notice_accepted }` | `GET /v1/assistant/settings` (contracts/assistant-http.md) |
+| `assistant_settings_get` | — | `{ provider, remote_model, local_model, notice_accepted }` | `GET /v1/assistant/settings` (contracts/assistant-http.md); `remote_model` é campo aditivo (feature `desktop-chat`, tarefa 11.4): o valor devolvido pela API, para a barra do assistente mostrar o modelo remoto desde o carregamento |
 | `assistant_ollama_port_get` | — | `{ port, default_port, editable }` | lê `ARTIGO2MD_OLLAMA_PORT` de `stack/.env` (ausente ou vazia = 11434); `editable` falso sem `stack/.env` |
 | `assistant_ollama_port_set` | `{ port: integer }` | `{ port, default_port, editable }` | valida 1 a 65535 (`invalidParams` fora da faixa), recusa durante operação em andamento (`operationInProgress`) e sem `stack/.env` (`invalidStackSettings`), reescreve só a linha `ARTIGO2MD_OLLAMA_PORT`; nunca recebe host ou endereço (dec-047) |
 | `assistant_local_model_set` | `{ local_model: string }` | `{ local_model }` | `PUT /v1/assistant/settings` com `local_model`; o nome tem de estar na lista diagnosticada (tarefa 1.7.4) |

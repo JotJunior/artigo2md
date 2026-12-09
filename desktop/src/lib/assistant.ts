@@ -74,6 +74,8 @@ export interface KeyState {
 
 export interface AssistantSettings {
   provider: string;
+  /** Modelo remoto gravado na API (`GET /v1/assistant/settings`); nunca um valor fixo do app. */
+  remote_model: string;
   local_model: string | null;
   notice_accepted: boolean;
 }

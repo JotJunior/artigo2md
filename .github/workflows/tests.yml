@@ -30,15 +30,20 @@ jobs:
         run: uv run pytest
 
   desktop:
-    # Testes do app desktop (Rust e front-end). Rust e Node vêm pré-instalados na imagem do runner,
-    # então não há action nova. Nada aqui usa Docker, a stack nem modelos de conversão: os testes
-    # opt-in (ARTIGO2MD_STACK) ficam ignorados.
+    # Testes do app desktop (Rust e front-end). O Rust vem pré-instalado na imagem do runner; o Node é
+    # fixado na linha 22 pelo actions/setup-node, porque o pdfjs-dist exige Node >=22.13.0 (desktop-chat,
+    # decisão do operador). Nada aqui usa Docker, a stack nem modelos de conversão: os testes opt-in
+    # (ARTIGO2MD_STACK) ficam ignorados.
     name: desktop (macos-15)
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       # Fixado pelo SHA do commit da tag v7.0.1 (fonte do SHA: fornecido pelo operador, dec-045).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Fixado pelo SHA do commit da tag v7.2.0 (fonte: API do GitHub, repos/actions/setup-node/git/ref/tags/v7.2.0).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
       - name: Instala as dependências do front-end
         working-directory: desktop
         run: npm ci

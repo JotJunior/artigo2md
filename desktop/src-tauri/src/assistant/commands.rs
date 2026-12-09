@@ -16,6 +16,7 @@ use crate::assistant::delivery::{self, DeliveryLog, KeyState};
 use crate::assistant::guide::{self, GuideStep};
 use crate::assistant::keychain::{key_status, remove_key, save_key, KeyStore};
 use crate::assistant::ollama::{self, LocalModel, OllamaDiagnosis, OllamaState};
+use crate::async_lock::AsyncLock;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::stack::config::{
     api_port_and_token, ollama_port, ollama_port_editable, save_ollama_port, StackContext,
@@ -136,10 +137,12 @@ pub async fn key_state(
 
 // ---- Configurações ----
 
-/// `{ provider, local_model, notice_accepted }` de `assistant_settings_get`.
+/// `{ provider, remote_model, local_model, notice_accepted }` de `assistant_settings_get`. `remote_model` é o campo
+/// aditivo da tarefa 11.4: vem de `GET /v1/assistant/settings`, nunca de um valor fixo do app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SettingsView {
     pub provider: String,
+    pub remote_model: String,
     pub local_model: Option<String>,
     pub notice_accepted: bool,
 }
@@ -150,10 +153,16 @@ pub async fn settings_get(api: &ApiClient, token: Option<&Secret>) -> AppResult<
     let notice = api.get_assistant_notice(token).await?;
     Ok(SettingsView {
         provider: settings.provider,
+        remote_model: settings.remote_model,
         local_model: settings.local_model,
         notice_accepted: notice.accepted,
     })
 }
+
+/// Serializa o "ler e regravar" de `PUT /v1/assistant/settings` (regrava `provider`, `remote_model` e `local_model` de
+/// uma vez): `assistant_local_model_set` e `assistant_provider_set` passam por ela para não sobrescrever o campo um do
+/// outro (research Decision 12 H4).
+pub static SETTINGS_WRITE: AsyncLock = AsyncLock::new();
 
 /// `{ local_model }` de `assistant_local_model_set`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -182,6 +191,7 @@ pub async fn local_model_set(
         ));
     }
     let token = token.ok_or_else(assistant_not_configured_error)?;
+    let _writing = SETTINGS_WRITE.lock().await;
     let current = api.get_assistant_settings(token).await?;
     let saved = api
         .put_assistant_settings(
@@ -862,13 +872,14 @@ mod tests {
             view,
             SettingsView {
                 provider: "anthropic".into(),
+                remote_model: "modelo-remoto-ficticio".into(),
                 local_model: None,
                 notice_accepted: true
             }
         );
         assert_eq!(
             serde_json::to_value(&view).unwrap(),
-            json!({"provider": "anthropic", "local_model": null, "notice_accepted": true})
+            json!({"provider": "anthropic", "remote_model": "modelo-remoto-ficticio", "local_model": null, "notice_accepted": true})
         );
         // Sem token: erro de assistente não configurado, sem rede.
         let err = run(settings_get(&dead_api(), None)).unwrap_err();

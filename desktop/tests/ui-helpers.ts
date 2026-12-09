@@ -1,6 +1,7 @@
 // Utilitários dos testes de componente das FASES 6 a 8 (mesmo padrão de components.test.ts).
 
 import { flushSync, mount, unmount } from "svelte";
+import { AssistantGateStore } from "../src/lib/assistant-gate.svelte";
 import { renderMarkdown } from "../src/lib/markdown";
 
 export const tick = async (n = 6): Promise<void> => {
@@ -70,4 +71,21 @@ export class Harness {
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }
+}
+
+/** Store de disponibilidade, aviso e chave sempre "pronto" (Claude Haiku, chave entregue, aviso aceito): não bloqueia nada. */
+export function readyGate(): AssistantGateStore {
+  return new AssistantGateStore({
+    assistantAvailabilityGet: async () => ({
+      provider: "anthropic",
+      state: "ready",
+      missing: [],
+      message: "",
+      remote: { credential_present: true, notice_accepted: true },
+      local: { reachable: null, model_present: null },
+    }),
+    assistantNoticeGet: async () => ({ version: 1, leaves_machine: [], stays_local: [], accepted: true, accepted_at: null }),
+    assistantNoticeAccept: async () => ({ version: 1, leaves_machine: [], stays_local: [], accepted: true, accepted_at: null }),
+    assistantKeyStatus: async () => ({ present: true, suffix: "abcd", delivered: true }),
+  });
 }

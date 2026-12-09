@@ -78,7 +78,7 @@ pub fn classify_assistant_error(status: u16, body: &[u8]) -> AppError {
 }
 
 impl ApiClient {
-    async fn assistant_json<T: DeserializeOwned>(
+    pub(super) async fn assistant_json<T: DeserializeOwned>(
         &self,
         method: Method,
         path: &str,

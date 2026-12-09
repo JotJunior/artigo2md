@@ -3,7 +3,7 @@
 //! campos desconhecidos (`http-api.md`, "Versionamento"), por isso não há `deny_unknown_fields`.
 //! Valores de `status`, `kind` e `mode` ficam como texto para tolerar valores novos (FR-043).
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Project {
@@ -64,7 +64,7 @@ pub struct DocumentStatus {
     pub last_result: Option<ResultSummary>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Job {
     pub id: i64,
     pub project_id: i64,
@@ -267,7 +267,7 @@ pub struct CredentialStatus {
 }
 
 /// `GET /v1/assistant/notice` e resposta de `PUT /v1/assistant/notice-acceptance`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct NoticeInfo {
     pub version: i64,
     pub leaves_machine: Vec<String>,
@@ -286,14 +286,14 @@ pub struct AssistantSettings {
     pub local_model: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct RemoteAvailability {
     pub credential_present: bool,
     pub notice_accepted: bool,
 }
 
 /// `local.*` é `null` quando a sonda não rodou (provedor remoto escolhido).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct LocalAvailability {
     #[serde(deserialize_with = "required")]
     pub reachable: Option<bool>,
@@ -303,7 +303,7 @@ pub struct LocalAvailability {
 
 /// `GET /v1/assistant/availability`; `state` é `ready` ou `unavailable` e `missing` traz os códigos de
 /// `data-model.md` (por exemplo `credential_not_delivered`).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Availability {
     pub provider: String,
     pub state: String,

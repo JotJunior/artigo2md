@@ -4,6 +4,7 @@ import {
   errorMessage,
   fontSizeLabels,
   imageStatusMessage,
+  chatToolRoundText,
   messages,
   warningMessage,
   type ErrorContext,
@@ -79,5 +80,49 @@ describe("catálogo de mensagens (SC-006)", () => {
     expect(warningMessage("lastFolderUnavailable")).toBe(messages.lastFolderUnavailable);
     expect(Object.values(appearanceLabels).every((v) => v.length > 0)).toBe(true);
     expect(Object.values(fontSizeLabels).every((v) => v.length > 0)).toBe(true);
+  });
+});
+
+describe("catálogo do chat (3.1.3)", () => {
+  it("cada estado de mensagem do FR-015 tem texto próprio e distinto", () => {
+    const states = [
+      messages.chatMessageGenerating,
+      messages.chatMessageCompleted,
+      messages.chatMessageInterrupted,
+      messages.chatMessageError,
+      messages.chatMessageIncomplete,
+    ];
+    expect(new Set(states).size).toBe(states.length);
+  });
+
+  it("as três recusas locais do chat têm texto em português", () => {
+    expect(errorMessage("conversationBusy")).toMatch(/gerando/);
+    expect(errorMessage("generationLimit")).toMatch(/ao mesmo tempo/);
+    expect(errorMessage("validationFailed")).toMatch(/4000/);
+  });
+
+  it("limites de pergunta (FR-009) têm explicação em português", () => {
+    expect(messages.chatQuestionEmpty).not.toBe("");
+    expect(messages.chatQuestionTooLong).toContain("4000");
+    expect(messages.chatQuestionControlChars).not.toBe("");
+  });
+
+  it("a indicação de ferramenta cita só a rodada (FR-011)", () => {
+    expect(chatToolRoundText(2)).toBe("Consultando o acervo, rodada 2");
+  });
+
+  it("estados vazios e conversa inexistente seguem as decisões 13 e 15", () => {
+    expect(messages.chatNoConversations).toBe("Nenhuma conversa ainda. Crie uma para perguntar sobre os seus documentos.");
+    expect(messages.chatNoActiveProject).toBe(
+      "Nenhum projeto ativo. Crie um projeto e adicione documentos para conversar com o acervo.",
+    );
+    expect(messages.chatConversationGone).toBe("Esta conversa não existe mais.");
+  });
+
+  it("nenhum texto do chat afirma confirmação de fato (FR-024)", () => {
+    for (const [key, text] of Object.entries(messages)) {
+      if (!key.startsWith("chat")) continue;
+      expect(text, key).not.toMatch(/confirmad|verificad|\bfato\b/i);
+    }
   });
 });

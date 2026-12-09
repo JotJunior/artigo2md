@@ -216,7 +216,7 @@ impl ApiClient {
 
     /// Cliente de streaming: mesma base, sem proxy, sem seguir redirecionamento, `connect_timeout` herdado, sem
     /// timeout total (o fluxo vive por tempo indeterminado) e só `read_timeout` entre pedaços.
-    fn stream_client(&self, read_timeout: Duration) -> AppResult<Client> {
+    pub(super) fn stream_client(&self, read_timeout: Duration) -> AppResult<Client> {
         Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
@@ -230,11 +230,21 @@ impl ApiClient {
     /// e o classifica como qualquer outra rota.
     async fn open_stream(&self, path: &str, read_timeout: Duration) -> AppResult<Response> {
         let client = self.stream_client(read_timeout)?;
-        let mut response = client
+        let response = client
             .get(format!("{}{path}", self.base))
             .send()
             .await
             .map_err(unavailable)?;
+        self.accept_stream(response, classify_error).await
+    }
+
+    /// Entrega a resposta de um fluxo aberto quando é 2xx; fora disso lê o corpo de erro (com o teto de JSON) e o
+    /// classifica com `classify` (o chat usa a classificação do assistente).
+    pub(super) async fn accept_stream(
+        &self,
+        mut response: Response,
+        classify: fn(u16, &[u8]) -> AppError,
+    ) -> AppResult<Response> {
         let status = response.status().as_u16();
         if (200..300).contains(&status) {
             return Ok(response);
@@ -249,7 +259,7 @@ impl ApiClient {
             }
             body.extend_from_slice(&chunk);
         }
-        Err(classify_error(status, &body))
+        Err(classify(status, &body))
     }
 
     /// A2: abre `text/event-stream` do projeto; 404 e 503 chegam como `apiError` antes de abrir. A resposta é lida

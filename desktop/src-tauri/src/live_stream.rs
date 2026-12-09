@@ -8,99 +8,46 @@
 
 use crate::processing_model::{LiveBatch, LiveItem};
 use crate::processing_types::{LiveEvent, LiveJobState, LiveProgress, LiveWarning};
+pub use crate::sse::FrameTooLarge;
+use crate::sse::{FrameSplitter, RawFrame};
 
 /// Teto de um quadro SSE [PROPOSTA] (plan.md, tabela de Limites): memória limitada.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
-/// Um quadro passou de [`MAX_FRAME_BYTES`]: o fluxo deve terminar com `frameTooLarge`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FrameTooLarge;
-
-/// Parser incremental de quadros SSE. Depois de `FrameTooLarge` o parser não deve mais ser alimentado.
-#[derive(Debug, Default)]
+/// Parser incremental de quadros SSE do monitor: a divisão de quadros é do [`FrameSplitter`] genérico (`sse.rs`) e
+/// aqui só o mapeamento para `LiveEvent`. Depois de `FrameTooLarge` o parser não deve mais ser alimentado.
+#[derive(Debug)]
 pub struct FrameParser {
-    /// Bytes da linha corrente ainda sem `\n`.
-    line: Vec<u8>,
-    /// Bytes consumidos desde o último quadro fechado (inclui o que ainda não virou linha).
-    frame_bytes: usize,
-    /// `event:` do quadro corrente.
-    event: Option<String>,
-    /// Linhas `data:` do quadro corrente (juntadas por `\n`, como manda o formato SSE).
-    data: Option<String>,
-    /// Alguma linha do quadro não era UTF-8 válido: o quadro será descartado.
-    invalid: bool,
+    splitter: FrameSplitter,
+}
+
+impl Default for FrameParser {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl FrameParser {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            splitter: FrameSplitter::new(MAX_FRAME_BYTES),
+        }
     }
 
     /// Alimenta o parser com um pedaço de bytes e devolve os eventos dos quadros completos, na ordem de chegada.
     pub fn feed(&mut self, chunk: &[u8]) -> Result<Vec<LiveEvent>, FrameTooLarge> {
-        let mut out = Vec::new();
-        for &byte in chunk {
-            self.frame_bytes += 1;
-            if self.frame_bytes > MAX_FRAME_BYTES {
-                return Err(FrameTooLarge);
-            }
-            if byte == b'\n' {
-                self.end_line(&mut out);
-            } else {
-                self.line.push(byte);
-            }
-        }
-        Ok(out)
-    }
-
-    /// Fecha a linha corrente: linha vazia termina o quadro; as demais atualizam `event`/`data`.
-    fn end_line(&mut self, out: &mut Vec<LiveEvent>) {
-        let mut raw = std::mem::take(&mut self.line);
-        if raw.last() == Some(&b'\r') {
-            raw.pop();
-        }
-        if raw.is_empty() {
-            self.finish_frame(out);
-            return;
-        }
-        let Ok(text) = String::from_utf8(raw) else {
-            self.invalid = true;
-            return;
-        };
-        if text.starts_with(':') {
-            return; // comentário (o `: keep-alive`)
-        }
-        let (field, value) = match text.split_once(':') {
-            Some((field, value)) => (field, value.strip_prefix(' ').unwrap_or(value)),
-            None => (text.as_str(), ""),
-        };
-        match field {
-            "event" => self.event = Some(value.to_string()),
-            "data" => match self.data.as_mut() {
-                Some(acc) => {
-                    acc.push('\n');
-                    acc.push_str(value);
-                }
-                None => self.data = Some(value.to_string()),
-            },
-            _ => {} // `id:`, `retry:` e outros campos não são usados pela API
-        }
-    }
-
-    /// Linha em branco: interpreta o quadro acumulado (se houver) e zera o estado do quadro.
-    fn finish_frame(&mut self, out: &mut Vec<LiveEvent>) {
-        let event = self.event.take();
-        let data = self.data.take();
-        let invalid = std::mem::take(&mut self.invalid);
-        self.frame_bytes = 0;
-        if invalid {
-            return;
-        }
-        if let (Some(event), Some(data)) = (event, data) {
-            if let Some(parsed) = parse_frame(&event, &data) {
-                out.push(parsed);
-            }
-        }
+        Ok(self
+            .splitter
+            .feed(chunk)?
+            .into_iter()
+            .filter_map(|frame| match frame {
+                RawFrame {
+                    event: Some(event),
+                    data: Some(data),
+                } => parse_frame(&event, &data),
+                _ => None, // quadro sem `event` ou sem `data` é descartado (FR-031)
+            })
+            .collect())
     }
 }
 

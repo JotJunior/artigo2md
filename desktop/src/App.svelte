@@ -6,6 +6,7 @@
   import { projectsState } from "./lib/projects.svelte";
   import { settings } from "./lib/settings.svelte";
   import type { AppError, GuideProgress, OpenFolderInfo, RuntimeKind, View, Warning } from "./lib/types";
+  import AssistantView from "./components/AssistantView.svelte";
   import FilesView from "./components/FilesView.svelte";
   import InfraPanel from "./components/InfraPanel.svelte";
   import InstallGuide from "./components/InstallGuide.svelte";
@@ -95,6 +96,8 @@
         return projectsState.openProject
           ? `${messages.navProjects} › ${projectsState.openProject.name}`
           : `${messages.navProjects} · ${messages.statusNoProject}`;
+      case "assistant":
+        return messages.navAssistant;
       case "infra":
         return messages.navInfra;
       case "settings":
@@ -133,6 +136,10 @@
         {/if}
         <div class="view" hidden={view !== "files"}>
           <FilesView {initialFolder} initialNotice={folderNotice} />
+        </div>
+        <!-- Sempre montada: a conversa selecionada, o rascunho e a rolagem sobrevivem à troca de aba (FR-002). -->
+        <div class="view" hidden={view !== "assistant"}>
+          <AssistantView active={view === "assistant"} onOpenProjects={() => (view = "projects")} onOpenSettings={() => (view = "settings")} onOpenInfra={() => (view = "infra")} />
         </div>
         {#if view === "projects"}
           <div class="view">

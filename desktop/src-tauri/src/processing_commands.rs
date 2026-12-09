@@ -106,12 +106,12 @@ struct Slot<T> {
 }
 
 /// Lado que entrega o motivo do fim; se for descartado sem enviar (tarefa abortada), o receptor vê `None`.
-struct Reporter<T>(Arc<Mutex<Slot<T>>>);
+pub(crate) struct Reporter<T>(Arc<Mutex<Slot<T>>>);
 
 /// Lado que espera o motivo do fim.
-struct Waiter<T>(Arc<Mutex<Slot<T>>>);
+pub(crate) struct Waiter<T>(Arc<Mutex<Slot<T>>>);
 
-fn channel<T>() -> (Reporter<T>, Waiter<T>) {
+pub(crate) fn channel<T>() -> (Reporter<T>, Waiter<T>) {
     let slot = Arc::new(Mutex::new(Slot {
         value: None,
         closed: false,
@@ -121,7 +121,7 @@ fn channel<T>() -> (Reporter<T>, Waiter<T>) {
 }
 
 impl<T> Reporter<T> {
-    fn send(self, value: T) {
+    pub(crate) fn send(self, value: T) {
         let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
         slot.value = Some(value);
     }
