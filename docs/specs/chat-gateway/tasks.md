@@ -315,11 +315,11 @@ Ref: contracts/gateway-local-http.md (`GET`/`DELETE .../access-records`); data-m
 
 Ref: contracts/gateway-external-http.md "Origem, `Host` e CORS" e "Códigos de erro"; research D5, D12; spec.md FR-001, FR-005, FR-025; plan.md "Project Structure" (`gateway/`); checklists/security.md CHK019, CHK026; resultado de 1.3 e de 1.9 (CHK056). Depende de 1.3 e 1.9
 
-- [ ] 6.1.1 Criar o pacote `src/artigo2md/gateway/` (`app.py`, `config.py`) sem nenhum import de `store`, `llm`, `asyncpg`, embeddings nem conversão, e com documentação automática desligada
-- [ ] 6.1.2 Implementar `config.py` com as variáveis `ARTIGO2MD_GATEWAY_*` (URL fixa da API, credencial interna, tempos limite, `ALLOWED_HOSTS`/`ALLOWED_ORIGINS`) e falha clara em português quando faltar a credencial interna
-- [ ] 6.1.3 Implementar as guardas: corpo máximo de 64 KiB e `Content-Type` JSON aplicados antes de qualquer outra checagem, regra de `Host` conforme 1.3, `Origin` recusado por padrão e CORS só para a lista, conforme 1.9
-- [ ] 6.1.4 Implementar o corpo de erro `{"error": {"code", "message"}}` com mensagens em português, 404/405 uniformes e `route_not_found` para rota inexistente
-- [ ] 6.1.5 Testes `tests/test_gateway_edge.py`: `Host` fora da regra, `Origin` com e sem lista, `OPTIONS`, corpo acima do máximo (413), `Content-Type` errado (415), rota inexistente, `/docs` e `/openapi.json` ausentes
+- [x] 6.1.1 Criar o pacote `src/artigo2md/gateway/` (`app.py`, `config.py`) sem nenhum import de `store`, `llm`, `asyncpg`, embeddings nem conversão, e com documentação automática desligada
+- [x] 6.1.2 Implementar `config.py` com as variáveis `ARTIGO2MD_GATEWAY_*` (URL fixa da API, credencial interna, tempos limite, `ALLOWED_HOSTS`/`ALLOWED_ORIGINS`) e falha clara em português quando faltar a credencial interna
+- [x] 6.1.3 Implementar as guardas: corpo máximo de 64 KiB e `Content-Type` JSON aplicados antes de qualquer outra checagem, regra de `Host` conforme 1.3, `Origin` recusado por padrão e CORS só para a lista, conforme 1.9
+- [x] 6.1.4 Implementar o corpo de erro `{"error": {"code", "message"}}` com mensagens em português, 404/405 uniformes e `route_not_found` para rota inexistente
+- [x] 6.1.5 Testes `tests/test_gateway_edge.py`: `Host` fora da regra, `Origin` com e sem lista, `OPTIONS`, corpo acima do máximo (413), `Content-Type` errado (415), rota inexistente, `/docs` e `/openapi.json` ausentes
 
 ### 6.2 Cliente da API (`upstream.py`) `[C]`
 
