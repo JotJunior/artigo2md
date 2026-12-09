@@ -449,10 +449,10 @@ Ref: quickstart.md (cenários 1 a 7); spec.md SC-001, SC-002, SC-005, SC-006, SC
 
 Ref: quickstart.md 7.1 a 7.4; research D12; spec.md FR-027, SC-009; CLAUDE.md (regras de testes com Docker); tests/stack_isolation.py. Depende de 7.3 e 8.3
 
-- [ ] 9.1.1 Criar `tests/test_gateway_stack_integration.py` atrás de `ARTIGO2MD_STACK=1` e `ARTIGO2MD_DB_TESTS=1`, usando só um projeto Compose isolado `artigo2md-it-<hex>` (nunca `up.sh`/`down.sh` do repositório nem as portas da stack do usuário)
-- [ ] 9.1.2 Cobrir o roundtrip real: emitir token, criar conversa, perguntar com o provedor simulado, conferir o payload campo a campo contra o contrato (quickstart 7.4) e a ausência de portas publicadas fora de `127.0.0.1`
-- [ ] 9.1.3 Cobrir o perfil `tunnel` sem credencial real: sobe só com o perfil, falha com mensagem clara sem credencial e nunca chega a uma conta Cloudflare
-- [ ] 9.1.4 Garantir limpeza do projeto isolado ao fim; conferência com Cloudflare real fica como roteiro manual do operador
+- [x] 9.1.1 Criar `tests/test_gateway_stack_integration.py` atrás de `ARTIGO2MD_STACK=1` e `ARTIGO2MD_DB_TESTS=1`, usando só um projeto Compose isolado `artigo2md-it-<hex>` (nunca `up.sh`/`down.sh` do repositório nem as portas da stack do usuário)
+- [x] 9.1.2 Cobrir o roundtrip real: emitir token, criar conversa, perguntar com o provedor simulado, conferir o payload campo a campo contra o contrato (quickstart 7.4) e a ausência de portas publicadas fora de `127.0.0.1`
+- [x] 9.1.3 Cobrir o perfil `tunnel` sem credencial real: sobe só com o perfil, falha com mensagem clara sem credencial e nunca chega a uma conta Cloudflare (ADAPTADA por instrução do operador na retomada da onda-014: o perfil `tunnel` NUNCA é subido nem contata a Cloudflare; coberta por `docker compose --profile tunnel config` em `tests/test_gateway_stack_files.py` e a recusa sem credencial foi observada com uma imagem substituta e o mesmo bloco de montagem, fora do repositório)
+- [x] 9.1.4 Garantir limpeza do projeto isolado ao fim; conferência com Cloudflare real fica como roteiro manual do operador
 
 ### 9.2 Revisão de segurança do código `[C]`
 
