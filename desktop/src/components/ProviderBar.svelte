@@ -55,6 +55,9 @@
     {#if store.model}
       <span class="provider-model">{messages.chatProviderModel}: <PlainText value={store.model} limit={TEXT_LIMITS.label} /></span>
     {/if}
+    {#if current === "ollama"}
+      <span class="provider-privacy">{messages.chatProviderLocalPrivacy}</span>
+    {/if}
     {#if differs}
       <span class="provider-note" role="status">
         {messages.chatProviderInProgress} {providerName(inProgress)}. {messages.chatProviderNextQuestion}

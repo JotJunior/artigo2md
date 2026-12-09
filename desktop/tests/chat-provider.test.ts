@@ -56,6 +56,15 @@ describe("provedor e modelo em uso", () => {
     expect(root.querySelector(".provider-model")!.textContent).toContain("llama3.2:3b");
   });
 
+  it("US3.2: com o Ollama escolhido a barra diz que nada sai da máquina; com o Claude Haiku não diz", async () => {
+    const local = await mountBar({ provider: "ollama", state: "ready" });
+    expect(local.root.querySelector(".provider-privacy")!.textContent).toBe("Com o Ollama, nada sai da máquina.");
+    h.teardown();
+    h.setup();
+    const remote = await mountBar({ provider: "anthropic", state: "ready" });
+    expect(remote.root.querySelector(".provider-privacy")).toBeNull();
+  });
+
   it("no Claude Haiku não inventa modelo: só mostra o remoto depois da troca devolvê-lo", async () => {
     const { root, store } = await mountBar({ provider: "anthropic", state: "ready" });
     expect(root.querySelector(".provider-model")).toBeNull();
