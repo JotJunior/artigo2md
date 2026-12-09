@@ -686,7 +686,7 @@ Ref: task 5.4.2 / FR-041 · tipo: `partial` · severidade: `MEDIUM`
 
 Decisão 1.4.2: `document_name` passa pelo helper único de texto; `PdfPanel.svelte:180,214` e `AssistantView.svelte` põem `documentName` cru em `aria-label`.
 
-- [ ] 10.12.1 Passar `documentName` por `plainText` nos rótulos de `desktop/src/components/PdfPanel.svelte`, com teste
+- [x] 10.12.1 Passar `documentName` por `plainText` nos rótulos de `desktop/src/components/PdfPanel.svelte`, com teste — `PdfPanel.svelte` passa `documentName` por `plainText` (`safeName`, limite `label`) nos dois `aria-label`; `AssistantView.svelte` só repassa a prop, sem rótulo próprio; teste em `chat-pdf.test.ts` (commit 60fe210)
 
 <!-- converge-key: df58921d5d89 -->
 
@@ -696,7 +696,7 @@ Ref: task 8.4.1 / FR-047 · tipo: `contradicts` · severidade: `MEDIUM`
 
 `README.md:148-150`: "Ele ainda não está entregue: depende da tarefa 5 ... pendente"; a FASE 5 foi entregue (f8e0f98, 25d981f).
 
-- [ ] 10.13.1 Atualizar `README.md` (seção do visualizador de PDF) e o teste `tests/test_readme_notice.py` se ele cobrir o trecho
+- [x] 10.13.1 Atualizar `README.md` (seção do visualizador de PDF) e o teste `tests/test_readme_notice.py` se ele cobrir o trecho — README atualizado sem mudar a redação do aviso; `tests/test_readme_notice.py` ganhou conferência de que a seção não diz mais "pendente" (commit 564a714)
 
 <!-- converge-key: bfb362744f35 -->
 
@@ -706,6 +706,6 @@ Ref: task 8.6.1 · tipo: `partial` · severidade: `MEDIUM`
 
 `verification.md:5,39-41` ainda diz "antes da FASE 5" e lista FR-033 a FR-036/SC-003/SC-011 como "Sem teste ainda", embora `pdf_access.rs`, `pdf.ts`, `PdfPanel` e `chat-pdf.test.ts` existam.
 
-- [ ] 10.14.1 Atualizar `docs/specs/desktop-chat/verification.md` para a árvore final
+- [x] 10.14.1 Atualizar `docs/specs/desktop-chat/verification.md` para a árvore final — `verification.md` reescrito para a árvore final (cargo 709, npm 939, pytest 4077)
 
 <!-- converge-key: 7693af4667d3 -->
