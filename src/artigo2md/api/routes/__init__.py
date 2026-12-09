@@ -17,7 +17,8 @@ def build_v1_router() -> APIRouter:
     """Roteador `/v1` com os grupos de recurso já incluídos. Importação preguiçosa: os módulos de rota carregam
     `deps`/`errors` (e, via eles, o pacote `store`), o que `artigo2md.api.app` não pode fazer no import."""
     from . import (
-        assistant, conversations, documents, events, gateway_engine, index, jobs, projects, results, search, status,
+        assistant, conversations, documents, events, gateway_admin, gateway_engine, index, jobs, projects, results, search,
+        status,
     )
 
     router = APIRouter(prefix=V1_PREFIX)
@@ -32,6 +33,7 @@ def build_v1_router() -> APIRouter:
     router.include_router(search.router)
     router.include_router(conversations.router)
     router.include_router(gateway_engine.router)
+    router.include_router(gateway_admin.router)
     assert_index_routes_guarded(router)
     return router
 

@@ -285,27 +285,27 @@ Ref: research D2 ("Cada chamada interna carrega DOIS segredos", `Host` fixo em `
 
 Ref: contracts/gateway-local-http.md (`POST /v1/gateway/tokens`, `GET /v1/gateway/tokens`, "Representação `GatewayToken`"); research D3; spec.md FR-008, FR-009, FR-012, P5; src/artigo2md/api/routes (padrão de `OriginGuard`). Depende de 1.6, 1.7, 3.1 e 3.2
 
-- [ ] 5.1.1 Criar `api/routes/gateway_admin.py` com autorização pelo token do app e política de `Origin` do contrato (`GET` segue `OriginGuard`, `POST`/`DELETE` recusam qualquer `Origin`)
-- [ ] 5.1.2 Implementar `POST /v1/gateway/tokens` devolvendo o valor do token uma única vez na resposta, com validação de rótulo, escopo, validade e teto (1.7, 1.9) e `422` do domínio quando faltar algum
-- [ ] 5.1.3 Implementar `GET /v1/gateway/tokens` com a representação `GatewayToken` (identificador, rótulo, escopo, validade, teto, estado, custo acumulado, contagem sem custo calculado, bloqueio, último uso) e paginação ou teto conforme 1.7
-- [ ] 5.1.4 Testes: valor do token só na resposta da emissão, nunca na listagem nem em log (FR-008), token do gateway recusado nesta superfície, emissão sem escopo/validade/teto recusada, estado derivado com precedência revogado > expirado
+- [x] 5.1.1 Criar `api/routes/gateway_admin.py` com autorização pelo token do app e política de `Origin` do contrato (`GET` segue `OriginGuard`, `POST`/`DELETE` recusam qualquer `Origin`)
+- [x] 5.1.2 Implementar `POST /v1/gateway/tokens` devolvendo o valor do token uma única vez na resposta, com validação de rótulo, escopo, validade e teto (1.7, 1.9) e `422` do domínio quando faltar algum
+- [x] 5.1.3 Implementar `GET /v1/gateway/tokens` com a representação `GatewayToken` (identificador, rótulo, escopo, validade, teto, estado, custo acumulado, contagem sem custo calculado, bloqueio, último uso) e paginação ou teto conforme 1.7
+- [x] 5.1.4 Testes: valor do token só na resposta da emissão, nunca na listagem nem em log (FR-008), token do gateway recusado nesta superfície, emissão sem escopo/validade/teto recusada, estado derivado com precedência revogado > expirado
 
 ### 5.2 Revogação, revogar todos e encerramento de gerações `[C]`
 
 Ref: contracts/gateway-local-http.md (`revoke`, `revoke-all`); research D6 ("Revogação"); spec.md FR-013, FR-014, SC-007; checklists/security.md CHK006. Depende de 3.3 e 5.1
 
-- [ ] 5.2.1 Implementar `POST /v1/gateway/tokens/{token_id}/revoke` idempotente, que encerra as gerações em andamento do token sob o mesmo lock das perguntas
-- [ ] 5.2.2 Implementar `POST /v1/gateway/tokens/revoke-all` para todos os tokens ativos, também idempotente
-- [ ] 5.2.3 Garantir que o pedido seguinte de um token revogado responde o 401 único e que o estado em memória do token é removido
-- [ ] 5.2.4 Testes: revogar duas vezes, revogar expirado, revogar durante SSE (100% encerradas), revogar todos com 0 e com vários tokens, efeito imediato no pedido seguinte
+- [x] 5.2.1 Implementar `POST /v1/gateway/tokens/{token_id}/revoke` idempotente, que encerra as gerações em andamento do token sob o mesmo lock das perguntas
+- [x] 5.2.2 Implementar `POST /v1/gateway/tokens/revoke-all` para todos os tokens ativos, também idempotente
+- [x] 5.2.3 Garantir que o pedido seguinte de um token revogado responde o 401 único e que o estado em memória do token é removido
+- [x] 5.2.4 Testes: revogar duas vezes, revogar expirado, revogar durante SSE (100% encerradas), revogar todos com 0 e com vários tokens, efeito imediato no pedido seguinte
 
 ### 5.3 Registros de acesso: listar e apagar `[A]`
 
 Ref: contracts/gateway-local-http.md (`GET`/`DELETE .../access-records`); data-model.md AccessRecord; spec.md FR-014, FR-021, P8; checklists/security.md CHK036 (decidido em 1.9). Depende de 2.4, 3.4 e 5.1
 
-- [ ] 5.3.1 Implementar `GET /v1/gateway/tokens/{token_id}/access-records` com paginação, mais recentes primeiro, sem nenhum campo de conteúdo
-- [ ] 5.3.2 Implementar `DELETE .../access-records` idempotente, que apaga só os registros e não toca o token; tratar o que a decisão de 1.9 disser sobre registros sem token
-- [ ] 5.3.3 Testes: ordem e paginação, apagar duas vezes, token permanece depois de apagar, nenhum campo de conteúdo, `origin` só como IP válido ou nulo
+- [x] 5.3.1 Implementar `GET /v1/gateway/tokens/{token_id}/access-records` com paginação, mais recentes primeiro, sem nenhum campo de conteúdo
+- [x] 5.3.2 Implementar `DELETE .../access-records` idempotente, que apaga só os registros e não toca o token; tratar o que a decisão de 1.9 disser sobre registros sem token
+- [x] 5.3.3 Testes: ordem e paginação, apagar duas vezes, token permanece depois de apagar, nenhum campo de conteúdo, `origin` só como IP válido ou nulo
 
 ---
 

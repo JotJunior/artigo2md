@@ -63,7 +63,7 @@ O valor do token NUNCA aparece aqui (nem em listagem, nem em erro, nem em log).
 
 ## `POST /v1/gateway/tokens`
 
-> **Proposta**
+> **Implementada** (chat-gateway, fase 5)
 
 Corpo (`extra="forbid"`):
 
@@ -87,27 +87,27 @@ Emitir não é idempotente.
 
 ## `GET /v1/gateway/tokens`
 
-> **Proposta**
+> **Implementada** (chat-gateway, fase 5)
 
 Parâmetros `limit` (1 a 500, padrão 100) e `offset` (>= 0): os valores de `DEFAULT_PAGE`/`MAX_PAGE` de `src/artigo2md/api/routes/conversations.py:39-41`; valor fora da faixa ⇒ `422 validation_failed`. `200 {"tokens": [GatewayToken]}` do mais recente ao mais antigo (por `id` decrescente), sem o valor. **Paginado, sem teto de tokens** (tarefa 1.7, dec-042, CHK064): não há limite global de tokens ativos (aceito pelo operador, CHK025, dec-035), então a listagem precisa de paginação.
 
 ## `POST /v1/gateway/tokens/{token_id}/revoke`
 
-> **Proposta**
+> **Implementada** (chat-gateway, fase 5)
 
 Sem corpo. Revoga o token a partir do pedido seguinte e cancela as gerações em andamento dele (FR-013). Idempotente: token já
 revogado ⇒ `200` sem efeito novo. `200 {"token": GatewayToken, "cancelled_generations": 0}`. Token inexistente ⇒ `404 not_found`.
 
 ## `POST /v1/gateway/tokens/revoke-all`
 
-> **Proposta**
+> **Implementada** (chat-gateway, fase 5)
 
 Sem corpo. Revoga todos os tokens ativos de uma vez e cancela as gerações em andamento (FR-014). Idempotente.
 `200 {"revoked_tokens": 0, "cancelled_generations": 0}`.
 
 ## `GET /v1/gateway/tokens/{token_id}/access-records`
 
-> **Proposta**
+> **Implementada** (chat-gateway, fase 5)
 
 `limit` (1 a 500, padrão 100) e `offset` (>= 0). `200`:
 
@@ -128,6 +128,6 @@ limitados a `R` linhas (research D8; listagem global é decisão futura da `desk
 
 ## `DELETE /v1/gateway/tokens/{token_id}/access-records`
 
-> **Proposta**
+> **Implementada** (chat-gateway, fase 5)
 
 Apaga os registros de acesso do token (P8: retenção até o usuário apagar). `204`. Os registros incluem o IP de origem (dado pessoal de terceiros, P8); os registros SEM token não são alcançados por esta rota e ficam limitados a `R` linhas (tarefa 1.9.6, dec-048). Não toca o token. Idempotente.

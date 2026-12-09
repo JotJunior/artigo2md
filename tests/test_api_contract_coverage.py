@@ -47,6 +47,8 @@ CHAT_HTTP = ROOT / "docs" / "specs" / "chat-engine" / "contracts" / "chat-http.m
 
 # Rotas internas gateway -> API (feature chat-gateway, fase 4): mesma convenção, só as seções `> **Implementada**`.
 GATEWAY_ENGINE_HTTP = ROOT / "docs" / "specs" / "chat-gateway" / "contracts" / "gateway-engine-http.md"
+# Rotas de gestão local do gateway (feature chat-gateway, fase 5): mesma convenção.
+GATEWAY_LOCAL_HTTP = ROOT / "docs" / "specs" / "chat-gateway" / "contracts" / "gateway-local-http.md"
 
 METHODS = ("GET", "POST", "PATCH", "PUT", "DELETE")
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
@@ -81,6 +83,7 @@ def documented_routes() -> set[tuple[str, str]]:
     found |= index_documented_routes()
     found |= chat_documented_routes()
     found |= chat_documented_routes(source=GATEWAY_ENGINE_HTTP)
+    found |= chat_documented_routes(source=GATEWAY_LOCAL_HTTP)
     return found
 
 
@@ -189,6 +192,17 @@ def test_gateway_engine_routes_registered_are_exactly_the_implemented_sections_o
     assert chat_documented_routes(implemented_only=False, source=GATEWAY_ENGINE_HTTP) >= implemented
 
 
+def test_gateway_local_routes_registered_are_exactly_the_implemented_sections_of_the_local_contract():
+    """Rota de `/v1/gateway/` registrada sem a marca `Implementada` no contrato (ou marcada e não registrada)."""
+    app = create_app(bare_settings())
+    registered = {(m, p) for m, p in registered_routes(app) if p.startswith("/v1/gateway/")}
+    implemented = chat_documented_routes(source=GATEWAY_LOCAL_HTTP)
+    assert ("POST", "/v1/gateway/tokens") in implemented
+    assert registered - implemented == set(), f"rota de gestão sem a marca: {sorted(registered - implemented)}"
+    assert implemented - registered == set(), f"marcada e não registrada: {sorted(implemented - registered)}"
+    assert chat_documented_routes(implemented_only=False, source=GATEWAY_LOCAL_HTTP) >= implemented
+
+
 def test_health_is_registered_without_prefix_and_business_routes_live_under_v1():
     app = create_app(bare_settings())
     registered = registered_routes(app)
@@ -209,6 +223,7 @@ def test_every_documented_route_is_listed_in_the_status_column_of_the_contract()
         HTTP_API.read_text(encoding="utf-8") + LIVE_EVENTS.read_text(encoding="utf-8")
         + ASSISTANT_HTTP.read_text(encoding="utf-8") + INDEX_HTTP.read_text(encoding="utf-8")
         + CHAT_HTTP.read_text(encoding="utf-8") + GATEWAY_ENGINE_HTTP.read_text(encoding="utf-8")
+        + GATEWAY_LOCAL_HTTP.read_text(encoding="utf-8")
     )
     for method, path in documented_routes():
         assert f"{method} {path}" in text
