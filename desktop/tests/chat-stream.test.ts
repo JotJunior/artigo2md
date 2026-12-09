@@ -387,7 +387,7 @@ describe("leitura de mensagens (Decision 13)", () => {
     expect(fake.messageCalls).toHaveLength(3);
   });
 
-  it("voltar a uma conversa já lida não relê; com falha anterior, relê", async () => {
+  it("voltar a uma conversa já lida relê tudo uma vez (FR-032); durante a geração local não relê", async () => {
     const { fake, store } = setup([message(1, "user")]);
     store.select(1);
     await settle();
@@ -395,11 +395,14 @@ describe("leitura de mensagens (Decision 13)", () => {
     store.select(2);
     store.select(1);
     await settle();
-    expect(fake.messageCalls.filter((c) => c.id === 1)).toHaveLength(calls);
-    store.view(1).needsRefresh = true;
+    const again = fake.messageCalls.filter((c) => c.id === 1);
+    expect(again).toHaveLength(calls + 1);
+    expect(again[again.length - 1]!.offset).toBe(0);
+    // geração local em curso: a releitura espera o fim da geração (que já relê)
+    store.view(1).phase = "streaming";
     store.select(1);
     await settle();
-    expect(fake.messageCalls.filter((c) => c.id === 1).length).toBeGreaterThan(calls);
+    expect(fake.messageCalls.filter((c) => c.id === 1)).toHaveLength(calls + 1);
   });
 
   it("404 na leitura remove a conversa", async () => {

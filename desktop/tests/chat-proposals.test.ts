@@ -225,8 +225,9 @@ describe("status do job sem polling e ida ao processamento (7.2)", () => {
       expect(setTimeoutSpy).not.toHaveBeenCalled();
       expect(q(root, ".proposal-job-status")!.textContent).toBe(messages.statusRunning);
     } finally {
-      vi.useRealTimers();
+      // Primeiro os espiões (restauram o `setTimeout` falso que embrulharam), depois os temporizadores reais.
       vi.restoreAllMocks();
+      vi.useRealTimers();
     }
     const sources = import.meta.glob("../src/components/ProposalCard.svelte", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const source = Object.values(sources).join("\n");
@@ -278,5 +279,59 @@ describe("integração com a mensagem", () => {
     expect(root.querySelector(".message-assistant")!.getAttribute("data-status")).toBe("generating");
     expect(root.querySelectorAll(".proposal-card")).toHaveLength(1);
     expect(root.querySelectorAll(".proposal-confirm")).toHaveLength(1);
+  });
+});
+
+describe("tarefa 11.2.1: reabrir a conversa relê o job da proposta decidida (FR-032)", () => {
+  const confirmed = (jobStatus: string) => proposal({ status: "confirmed", job: { ...JOB, status: jobStatus }, decided_at: "2026-12-08T12:00:00+00:00" });
+
+  function reopenable(serverJobStatus: { current: string }) {
+    const base = fixtures.assistantMessage as unknown as Message;
+    const conversationMessages = vi.fn(async () => ({ messages: [{ ...base, id: 11, conversation_id: 1, proposals: [confirmed(serverJobStatus.current)] }] }));
+    const client = { conversationMessages, conversationGet: vi.fn(), chatSend: vi.fn(), chatStop: vi.fn() } as unknown as ChatClient;
+    return { store: new ChatStore(client), conversationMessages };
+  }
+
+  it("a proposta relida, com o job atual, prevalece sobre a decisão feita antes neste app, sem polling", async () => {
+    const server = { current: "pending" };
+    const { store, conversationMessages } = reopenable(server);
+    store.select(1);
+    await until(() => store.view(1).loaded);
+    const view = store.view(1);
+    // a decisão deste app: confirmada, job `pending`, lida há um tempo
+    view.decided = { 5: { proposal: confirmed("pending"), readAt: "2026-12-08T12:00:00+00:00" } };
+    const root = h.render(MessageView, { message: view.messages[0]!, store, view, readOnly: false });
+    await tick();
+    expect(q(root, ".proposal-job-status")!.textContent).toBe(messages.statusPending);
+    expect(conversationMessages).toHaveBeenCalledTimes(1);
+    // o job termina fora do app; a pessoa troca de conversa e volta
+    server.current = "succeeded";
+    store.select(2);
+    store.select(1);
+    await until(() => view.decided[5] === undefined);
+    await tick();
+    expect(view.messages[0]!.proposals![0]!.job!.status).toBe("succeeded");
+    h.teardown();
+    h.setup();
+    const reopened = h.render(MessageView, { message: view.messages[0]!, store, view, readOnly: false });
+    await tick();
+    expect(q(reopened, ".proposal-job-status")!.textContent).toBe(messages.statusSucceeded);
+    // uma releitura só ao reabrir: nada de polling
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(conversationMessages.mock.calls.filter(([id]) => id === 1)).toHaveLength(2);
+  });
+
+  it("decisão feita depois do início da leitura, ou ainda em andamento, não é descartada", async () => {
+    const { store } = reopenable({ current: "pending" });
+    store.select(1);
+    await until(() => store.view(1).loaded);
+    const view = store.view(1);
+    view.decided = { 5: { proposal: confirmed("pending"), readAt: new Date(Date.now() + 60_000).toISOString() } };
+    await store.refresh(1, { full: true });
+    expect(view.decided[5]).toBeDefined();
+    view.decided = { 5: { proposal: confirmed("pending"), readAt: "2026-12-08T12:00:00+00:00" } };
+    view.proposalBusy = [5];
+    await store.refresh(1, { full: true });
+    expect(view.decided[5]).toBeDefined();
   });
 });

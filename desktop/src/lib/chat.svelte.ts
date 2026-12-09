@@ -207,8 +207,9 @@ export class ChatStore {
   }
 
   /**
-   * Seleciona a conversa e lê as mensagens se ainda não leu ou se a última releitura falhou. A conversa recebida (da
-   * lista) não substitui a que a view já tem quando esta é mais recente (`updated_at`).
+   * Seleciona a conversa e lê as mensagens: na primeira vez ou se a última releitura falhou; numa conversa já carregada
+   * e sem geração local, relê tudo para trazer o estado atual das propostas e do `job` (FR-032), sem polling. A conversa
+   * recebida (da lista) não substitui a que a view já tem quando esta é mais recente (`updated_at`).
    */
   select(id: number, conversation?: Conversation): void {
     const view = this.view(id);
@@ -217,6 +218,7 @@ export class ChatStore {
     this.goneNotice = false;
     this.reconcilePdf();
     if (!view.loaded || view.needsRefresh) void this.refresh(id);
+    else if (!view.generating && !view.loading) void this.refresh(id, { full: true });
   }
 
   deselect(): void {
@@ -332,19 +334,21 @@ export class ChatStore {
   }
 
   /**
-   * Relê as mensagens: tudo na primeira vez; depois só a cauda (a partir da última já lida, para pegar a mudança de
+   * Relê as mensagens: tudo na primeira vez (ou com `full`); depois só a cauda (a partir da última já lida, para pegar a mudança de
    * `status` dela). Devolve `true` se leu. 404 remove a conversa; outro erro fica em `loadError` e `needsRefresh`.
    */
-  async refresh(id: number): Promise<boolean> {
+  async refresh(id: number, options: { full?: boolean } = {}): Promise<boolean> {
     const view = this.views.get(id);
     if (view === undefined) return false;
     const serial = (view.loadSerial += 1);
     view.loading = true;
-    const offset = view.loaded ? Math.max(0, view.messages.length - 1) : 0;
+    const startedAt = Date.now();
+    const offset = view.loaded && !options.full ? Math.max(0, view.messages.length - 1) : 0;
     try {
       const fetched = await this.fetchFrom(id, offset);
       if (view.loadSerial !== serial || this.views.get(id) !== view) return false;
       view.messages = mergeMessages(view.messages, fetched);
+      this.dropStaleDecisions(view, fetched, startedAt);
       view.loaded = true;
       view.readAt = new Date().toISOString();
       view.loadError = null;
@@ -366,6 +370,24 @@ export class ChatStore {
     } finally {
       if (view.loadSerial === serial) view.loading = false;
     }
+  }
+
+  /**
+   * A proposta relida prevalece sobre a última decisão feita neste app: o `job` dela é o estado atual (FR-032). Só
+   * descarta a decisão anterior ao início da leitura e sem nova decisão em andamento.
+   */
+  private dropStaleDecisions(view: ConversationView, fetched: readonly Message[], startedAt: number): void {
+    let next: Record<number, DecidedProposal> | null = null;
+    for (const message of fetched) {
+      for (const proposal of message.proposals ?? []) {
+        const known = (next ?? view.decided)[proposal.id];
+        if (known === undefined || view.proposalBusy.includes(proposal.id)) continue;
+        if (Date.parse(known.readAt) > startedAt) continue;
+        next = { ...(next ?? view.decided) };
+        delete next[proposal.id];
+      }
+    }
+    if (next !== null) view.decided = next;
   }
 
   /** Atualiza o cabeçalho da conversa (custo, `generating`, título); falha silenciosa fora do 404. */

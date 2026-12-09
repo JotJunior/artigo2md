@@ -737,7 +737,7 @@ Ref: FR-032 · tipo: `partial` · severidade: `LOW`
 
 `ProposalCard.svelte:27` (`known?.proposal ?? base`) faz `view.decided` prevalecer sobre a proposta relida, e `ChatStore.select` não relê uma conversa já carregada; o `job` só se atualiza ao reiniciar o app ou por "Tentar atualizar". FR-032 pede reler o `job` ao reabrir a conversa.
 
-- [ ] 11.2.1 Ao reabrir/selecionar uma conversa já carregada, reler as mensagens e deixar a proposta relida (com o `job` atual) prevalecer sobre `view.decided`, sem polling, com teste
+- [x] 11.2.1 Ao reabrir/selecionar uma conversa já carregada, reler as mensagens e deixar a proposta relida (com o `job` atual) prevalecer sobre `view.decided`, sem polling, com teste — `ChatStore.select` relê tudo (`refresh(id, {full: true})`) numa conversa já carregada, sem geração local e sem leitura em curso; `dropStaleDecisions` descarta a decisão anterior ao início da leitura (e sem decisão em andamento), então a proposta relida prevalece; uma releitura por abertura, sem polling; testes em `tests/chat-proposals.test.ts` e `tests/chat-stream.test.ts` (o teste antigo que afirmava "não relê" foi ajustado a FR-032; corrigida a ordem `restoreAllMocks`/`useRealTimers` que vazava `setTimeout` falso); Gate D: `npm test` 948 ok (sem mudança em Rust)
 
 <!-- converge-key: 2674f3758294 -->
 
