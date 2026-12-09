@@ -91,7 +91,8 @@ def with_management(base: dict, extra: dict) -> dict:
 # ── compose.yaml real ────────────────────────────────────────────────────────────
 def test_compose_has_the_services_and_a_fixed_project_name(compose):
     assert compose["name"] == "artigo2md"
-    assert set(compose["services"]) == {"postgres", "rabbitmq", "api", "gateway"}
+    # o `cloudflared` só existe no perfil opcional `tunnel` (chat-gateway, 7.3): sem o perfil nada dele sobe
+    assert set(compose["services"]) == {"postgres", "rabbitmq", "api", "gateway", "cloudflared"}
     assert set(compose["volumes"]) == {"pgdata", "rabbitmqdata"}
 
 
@@ -158,6 +159,8 @@ def test_only_the_api_service_gets_the_extra_hardening(compose):
 
 def test_services_have_healthchecks_and_api_waits_for_the_others(compose):
     for name, svc in compose["services"].items():
+        if name == "cloudflared":
+            continue  # túnel opcional (perfil `tunnel`): sem healthcheck, pois a imagem oficial não foi inspecionada (7.3)
         assert svc["healthcheck"]["test"], name
     assert compose["services"]["api"]["depends_on"] == {
         "postgres": {"condition": "service_healthy"},

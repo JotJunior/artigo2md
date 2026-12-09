@@ -402,12 +402,12 @@ Ref: research D2, D10; stack/up.sh (geração do token do app, linhas citadas em
 
 Ref: research D1, D11; spec.md FR-022, FR-023, FR-024, SC-009, US6; plan.md Riscos 9; checklists/security.md CHK037, CHK038, CHK039 (decidido em 1.9); stack/THIRD_PARTY_LICENSES.md. Depende de 1.9 e 7.1
 
-- [ ] 7.3.1 Adicionar o serviço `cloudflared` em perfil `tunnel` (desligado por padrão), na rede `edge`, com destino único `http://gateway:8000`, sem acesso a `api`, `postgres` e `rabbitmq`
-- [ ] 7.3.2 Passar a credencial do túnel conforme a decisão de CHK039 (variável de ambiente ou arquivo), sempre fornecida pelo usuário, nunca versionada nem embutida em imagem
-- [ ] 7.3.3 Fixar a imagem por digest: consultar a fonte oficial na implementação, registrar o digest e a data da consulta e nunca inventar tag; sem fonte alcançável, registrar bloqueio humano
-- [ ] 7.3.4 Registrar o `cloudflared` (Apache-2.0, fonte de research D1) em `stack/THIRD_PARTY_LICENSES.md`
-- [ ] 7.3.5 Testes `tests/test_gateway_stack_files.py`: sem perfil nenhum `cloudflared` sobe e nenhuma porta fora de `127.0.0.1` (SC-009), com perfil a rede `edge` não alcança serviços internos e o destino é único
-- [ ] 7.3.6 Registrar que subir o túnel real (conta Cloudflare do usuário) é conferência manual do operador e não parte de `uv run pytest`
+- [x] 7.3.1 Adicionar o serviço `cloudflared` em perfil `tunnel` (desligado por padrão), na rede `edge`, com destino único `http://gateway:8000`, sem acesso a `api`, `postgres` e `rabbitmq`
+- [x] 7.3.2 Passar a credencial do túnel conforme a decisão de CHK039 (variável de ambiente ou arquivo), sempre fornecida pelo usuário, nunca versionada nem embutida em imagem
+- [x] 7.3.3 Fixar a imagem por digest: consultar a fonte oficial na implementação, registrar o digest e a data da consulta e nunca inventar tag; sem fonte alcançável, registrar bloqueio humano (tag `2026.12.0` e digest do índice multi-arquitetura conferidos em 2026-12-09 pela coordenadora no Docker Hub e no cabeçalho `docker-content-digest`: resposta ao block-004, dec-064)
+- [x] 7.3.4 Registrar o `cloudflared` (Apache-2.0, fonte de research D1) em `stack/THIRD_PARTY_LICENSES.md`
+- [x] 7.3.5 Testes `tests/test_gateway_stack_files.py`: sem perfil nenhum `cloudflared` sobe e nenhuma porta fora de `127.0.0.1` (SC-009), com perfil a rede `edge` não alcança serviços internos e o destino é único
+- [x] 7.3.6 Registrar que subir o túnel real (conta Cloudflare do usuário) é conferência manual do operador e não parte de `uv run pytest`
 
 ---
 

@@ -164,6 +164,51 @@ services:
       retries: 12
       start_period: 30s
 
+  # Túnel opcional do gateway (feature chat-gateway, research D1 e D11; FR-022 a FR-024, SC-009): só existe no perfil `tunnel`,
+  # ou seja, sem `--profile tunnel` NADA disto sobe (e nenhuma porta é publicada). Fica SÓ na rede `edge`, onde estão apenas
+  # ele e o `gateway`: `api`, `postgres` e `rabbitmq` ficam fora dela, então mesmo um mapeamento errado na conta Cloudflare
+  # não os alcança. O destino público -> `http://gateway:8000` é configurado na conta Cloudflare do usuário (túnel nomeado
+  # gerenciado remotamente); o compose não o controla.
+  #
+  # Imagem fixada por digest (tarefa 7.3.3): tag 2026.12.0, índice multi-arquitetura sha256:cfe98613...0254 (amd64
+  # sha256:a6be94f4...a096, arm64 sha256:9279d09c...5640), conferidos em 2026-12-09 pela coordenadora no Docker Hub
+  # (hub.docker.com/v2/repositories/cloudflare/cloudflared/tags) e no cabeçalho docker-content-digest de
+  # registry-1.docker.io/v2/cloudflare/cloudflared/manifests/2026.12.0 (resposta ao block-004, dec-064). É posterior ao
+  # mínimo 2025.4.0 exigido por `TUNNEL_TOKEN_FILE`. Para atualizar: repita essa conferência e troque tag e digest juntos.
+  #
+  # Credencial (FR-022, CHK039, dec-049): o token do túnel vem do USUÁRIO, num ARQUIVO fora do git, apontado por
+  # `ARTIGO2MD_TUNNEL_TOKEN_FILE` (caminho absoluto no seu computador) e montado SOMENTE LEITURA no contêiner; o
+  # `cloudflared` o lê por `TUNNEL_TOKEN_FILE`. Nunca por `--token` nem por `TUNNEL_TOKEN`, e o `up.sh` nunca o gera.
+  # Sem a variável, o padrão abaixo é um caminho que não existe: `create_host_path: false` faz o Docker recusar a subida
+  # com a mensagem de caminho ausente (nada é criado no seu disco). Um `:?` aqui quebraria TODA subida sem túnel, porque o
+  # Compose interpola também os serviços de perfis desligados.
+  #
+  # Desligar: `docker compose --profile tunnel stop cloudflared`. Atenção: `stack/down.sh` não leva o perfil, então não
+  # derruba este serviço; pare-o antes. Subir o túnel de verdade (conta Cloudflare) é conferência manual do operador.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    profiles:
+      - tunnel
+    command: ["tunnel", "--no-autoupdate", "run"]
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    environment:
+      TUNNEL_TOKEN_FILE: "/run/secrets/tunnel_token"
+    volumes:
+      - type: bind
+        source: "${ARTIGO2MD_TUNNEL_TOKEN_FILE:-/var/empty/artigo2md-tunnel-token-ausente}"
+        target: /run/secrets/tunnel_token
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - edge
+    depends_on:
+      gateway:
+        condition: service_healthy
+
 networks:
   edge:
 
