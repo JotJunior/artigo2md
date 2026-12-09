@@ -62,6 +62,18 @@ Código Python em `src/artigo2md/`:
   cache local (`HF_HUB_OFFLINE=1`).
 - `indexing/` — lógica pura da indexação (só stdlib, sem banco nem rede): `chunker.py`, `normalize.py`, `vectors.py`,
   `fusion.py` e `guard.py` (trava contra remoção em massa). Usada pela API; nenhum caminho de conversão a importa.
+- `gateway/` — gateway externo do chat (`artigo2md.gateway`, feature `chat-gateway`): serviço de borda FINO (FastAPI) que só fala HTTP com
+  a API com a credencial interna `ARTIGO2MD_GATEWAY_ENGINE_KEY` e expõe 5 rotas de leitura (`docs/specs/chat-gateway/contracts/gateway-external-http.md`).
+  **Não importa** `artigo2md.store`, `artigo2md.llm`, asyncpg, torch, sentence-transformers, transformers, docling, pymupdf4llm nem
+  `artigo2md.api`, e não conhece o token do app nem a chave do LLM (dec-017; teste `tests/test_gateway_isolation.py`); `convert`, `serve`,
+  `doctor`, `worker` e a API nunca o importam. Roda só na imagem da API (serviço `gateway` do compose, sem porta publicada, somente leitura);
+  o `cloudflared` é perfil opcional `tunnel` (desligado por padrão, token por arquivo somente leitura, imagem por digest). Os testes usam
+  `FakeStore` e `FakeProvider` (`tests/gateway_chain.py`) e o guarda de rede; o roundtrip real é opt-in (`ARTIGO2MD_STACK=1` e
+  `ARTIGO2MD_DB_TESTS=1`, `tests/test_gateway_stack_integration.py`, só em projeto Compose isolado e nunca com o perfil `tunnel`).
+- `api/gateway/` — plano de controle do gateway dentro da API (feature `chat-gateway`): tokens (só o hash é guardado), escopo de projetos,
+  custo e limites, registros de acesso sem conteúdo (`tokens.py`, `limits.py`, `usage.py`, `records.py`, `service.py`), servido pelas rotas
+  `api/routes/gateway_admin.py` (gestão, token do app) e `api/routes/gateway_engine.py` (canal interno do gateway, credencial interna).
+  Toda conversa do gateway nasce `read_only`, sem ferramenta de proposta. Contratos: `docs/specs/chat-gateway/contracts/`.
 - `api/` também serve o índice e a busca (`api/routes/index.py`, `api/routes/search.py`, `index_service.py`,
   `search_service.py`, `rpc.py`, `removal_guard.py`); contratos em `docs/specs/document-index/contracts/`.
 

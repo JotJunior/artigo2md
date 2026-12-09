@@ -116,10 +116,10 @@ dependem dos padrões de política de research D10).
 1. `docker compose config` sem perfil → **Expected**: serviço `gateway` presente, SEM `ports`; nenhum `cloudflared`; nenhuma porta
    publicada fora de `127.0.0.1`.
 2. `docker compose --profile tunnel config` → **Expected**: `cloudflared` presente, na rede `edge` apenas, sem acesso a `postgres`,
-   `rabbitmq` e `api`; o token do túnel vem por arquivo (`TUNNEL_TOKEN_FILE`) montado SOMENTE LEITURA de caminho fora do git; nenhuma variável `TUNNEL_TOKEN` com valor e nenhum `--token` na linha de comando; nenhum valor no arquivo versionado (CHK039).
+   `rabbitmq` e `api`; o token do túnel vem por arquivo (`TUNNEL_TOKEN_FILE`) montado SOMENTE LEITURA de caminho fora do git; nenhuma variável `TUNNEL_TOKEN` com valor e nenhum `--token` na linha de comando; nenhum valor no arquivo versionado (CHK039). Implementado (tarefa 7.3): a origem no host é `ARTIGO2MD_TUNNEL_TOKEN_FILE` [PROPOSTA — nome nosso, sem fonte externa], montada em `/run/secrets/tunnel_token`; a imagem é `cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254` (conferida em 2026-12-09, dec-064). Coberto por `tests/test_gateway_stack_files.py`, sem subir nada.
 3. `rg`/varredura do repositório e da imagem → **Expected**: nenhum token de túnel versionado, embutido ou em log.
 4. Roundtrip real (opt-in `ARTIGO2MD_STACK=1`, projeto Compose isolado `artigo2md-it-<hex>`, nunca `stack/up.sh` do usuário):
    subir `postgres`, `rabbitmq`, `api`, `gateway` com LLM falso; emitir token; criar conversa e perguntar PELO gateway real;
    capturar o payload real e comparar o formato com `gateway-external-http.md` (campo a campo, incluindo ausência dos campos
-   descartados) → **Expected**: igual ao contrato (cenário "Roundtrip End-to-End": não usa mock nem fixture).
+   descartados) → **Expected**: igual ao contrato (cenário "Roundtrip End-to-End": não usa mock nem fixture). Como o gateway não publica porta, o cliente externo do teste é um `python` executado DENTRO do contêiner do gateway (`docker compose exec`), com o token por stdin: `tests/test_gateway_stack_integration.py` (`ARTIGO2MD_STACK=1` e `ARTIGO2MD_DB_TESTS=1`); o provedor é um Ollama falso no host e o perfil `tunnel` NUNCA sobe aqui.
 5. Túnel real: NÃO é testado no repositório (exige conta e rede reais, Princípio I/IV); conferência manual do operador.

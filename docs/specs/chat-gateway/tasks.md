@@ -470,10 +470,10 @@ Ref: skill owasp-security; plan.md Riscos 10; research D2 ("Limite do isolamento
 
 Ref: CLAUDE.md (mapa do repositório); plan.md "Project Structure" (última task); stack/THIRD_PARTY_LICENSES.md; spec.md FR-026, SC-010. Depende de todas as fases anteriores
 
-- [ ] 10.1.1 Acrescentar ao mapa do repositório em `CLAUDE.md` as entradas `gateway/` e `api/gateway/` (isolamento de imports, uso só pela imagem da API, testes com fakes)
-- [ ] 10.1.2 Atualizar `README.md`/docs da stack com o serviço `gateway`, o perfil `tunnel`, as variáveis `ARTIGO2MD_GATEWAY_*`, a rotação da credencial interna e o aviso de que o operador do túnel vê o conteúdo (Princípio I, Exceção B)
-- [ ] 10.1.3 Conferir que todos os itens dos checklists estão `[x]` ou com decisão registrada e que o quickstart reflete o implementado
-- [ ] 10.1.4 Rodar `uv run pytest` completo e conferir que está verde antes de qualquer commit; o app desktop não foi tocado, então `cargo test` e `npm test` não se aplicam
+- [x] 10.1.1 Acrescentar ao mapa do repositório em `CLAUDE.md` as entradas `gateway/` e `api/gateway/` (isolamento de imports, uso só pela imagem da API, testes com fakes)
+- [x] 10.1.2 Atualizar `README.md`/docs da stack com o serviço `gateway`, o perfil `tunnel`, as variáveis `ARTIGO2MD_GATEWAY_*`, a rotação da credencial interna e o aviso de que o operador do túnel vê o conteúdo (Princípio I, Exceção B)
+- [x] 10.1.3 Conferir que todos os itens dos checklists estão `[x]` ou com decisão registrada e que o quickstart reflete o implementado
+- [x] 10.1.4 Rodar `uv run pytest` completo e conferir que está verde antes de qualquer commit; o app desktop não foi tocado, então `cargo test` e `npm test` não se aplicam
 
 ---
 
