@@ -50,15 +50,16 @@ export class ProviderStore {
     void this.load();
   }
 
-  /** `true` quando o diagnóstico existe e não diz "não instalado". */
+  /** `true` quando o diagnóstico existe e não diz "não instalado" nem "sem modelo" (FR-018). */
   get ollamaOffered(): boolean {
-    return this.diagnosis !== null && this.diagnosis.state !== "not_installed";
+    return this.diagnosis !== null && this.diagnosis.state !== "not_installed" && this.diagnosis.state !== "running_no_models";
   }
 
   /** Explicação do Ollama indisponível ou ainda não pronto; `null` quando está pronto. */
   get ollamaHint(): string | null {
     if (this.diagnosis === null) return messages.chatProviderOllamaNotChecked;
     if (this.diagnosis.state === "not_installed") return messages.chatProviderOllamaNotInstalled;
+    if (this.diagnosis.state === "running_no_models") return messages.chatProviderOllamaNoModel;
     return this.diagnosis.state === "ready" ? null : messages.chatProviderOllamaNotReady;
   }
 

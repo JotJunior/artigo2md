@@ -81,6 +81,16 @@ describe("Ollama só quando instalado (FR-017)", () => {
     expect(set).not.toHaveBeenCalled();
   });
 
+  it("em execução mas sem modelo (FR-018): opção desabilitada e rotulada indisponível, com explicação, e a escolha é recusada", async () => {
+    const { root, store, set } = await mountBar({ state: "running_no_models" });
+    const option = optionOf(root, "ollama");
+    expect(option.disabled).toBe(true);
+    expect(option.textContent).toContain("indisponível");
+    expect(root.querySelector(".provider-hint")!.textContent).toContain("não há modelo baixado");
+    expect(await store.select("ollama")).toBe(false);
+    expect(set).not.toHaveBeenCalled();
+  });
+
   it("oferece o atalho às Configurações e não baixa nada", async () => {
     const onOpenSettings = vi.fn();
     const { root } = await mountBar({ state: "not_installed" }, { onOpenSettings });

@@ -601,6 +601,8 @@ export const messages = {
   chatProviderModel: "Modelo",
   chatProviderOllamaNotInstalled:
     "O Ollama não está instalado neste Mac. Veja o guia nas Configurações; o app não baixa nada sozinho.",
+  chatProviderOllamaNoModel:
+    "O Ollama está em execução, mas ainda não há modelo baixado. Veja o guia nas Configurações; o app não baixa nada sozinho.",
   chatProviderOllamaNotChecked: "Não foi possível verificar se o Ollama está instalado. Veja as Configurações.",
   chatProviderOllamaNotReady: "O Ollama está instalado, mas ainda não está pronto para responder. Veja as Configurações.",
   chatProviderNextQuestion: "A nova escolha vale a partir da próxima pergunta.",
