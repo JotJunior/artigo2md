@@ -213,6 +213,17 @@ def test_a_field_out_of_the_domain_is_422_naming_only_the_field_and_the_hostile_
     assert api.calls() == []
 
 
+def test_a_huge_numeric_id_in_the_path_is_a_404_without_a_server_error_and_never_reaches_the_api():
+    """Regressão da revisão de segurança 9.2 (F2): `int()` de mais de 4300 dígitos levantava ValueError (500 + traceback)."""
+    client, api, _ = make()
+    for digits in (4301, 65):
+        for method, path in (("GET", f"/v1/conversations/{'9' * digits}"), ("GET", f"/v1/conversations/{'9' * digits}/messages"),
+                             ("POST", f"/v1/conversations/{'9' * digits}/messages")):
+            assert error(client.request(method, path, headers=AUTH, json={"content": "x"} if method == "POST" else None)) == (404, "not_found")
+    assert error(client.get(f"/v1/conversations/{'9' * 64}", headers=AUTH)) == (422, "validation_failed")  # no limite: segue o 422 do domínio
+    assert api.calls() == []
+
+
 def test_path_and_query_values_out_of_the_domain_never_reach_the_api():
     client, api, _ = make()
     assert error(client.get("/v1/conversations/0", headers=AUTH)) == (422, "validation_failed")
@@ -374,8 +385,8 @@ def test_the_app_registers_exactly_the_five_external_routes():
 
     registered = {(method, route.path) for route in router.routes for method in route.methods}
     assert registered == {
-        ("GET", "/health"), ("POST", "/v1/conversations"), ("GET", "/v1/conversations/{conversation_id:int}"),
-        ("GET", "/v1/conversations/{conversation_id:int}/messages"), ("POST", "/v1/conversations/{conversation_id:int}/messages"),
+        ("GET", "/health"), ("POST", "/v1/conversations"), ("GET", "/v1/conversations/{conversation_id:boundedid}"),
+        ("GET", "/v1/conversations/{conversation_id:boundedid}/messages"), ("POST", "/v1/conversations/{conversation_id:boundedid}/messages"),
     }
 
 

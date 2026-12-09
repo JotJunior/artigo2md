@@ -131,7 +131,7 @@ chamar a API: corpo vazio, que não é JSON objeto ou com campo desconhecido (in
 `1..2^63-1` ⇒ `422 validation_failed`. A mensagem cita só o NOME do campo e o nome de um campo desconhecido nunca é devolvido. Os
 limites de domínio de `title` (1 a 200) e de `content` (1 a 4000, sem NUL nem controle) são só da API. Desvio da ordem E4 a E7: para
 um token bem formado mas desconhecido com corpo malformado a resposta é `400` e não `401`/`429`; nada vaza, pois ela não depende de o
-token existir. `conversation_id` é inteiro positivo: não numérico ⇒ rota inexistente (`404 not_found`); `0` ou acima de `2^63-1` ⇒ `422`.
+token existir. `conversation_id` é inteiro positivo: não numérico, ou com mais de 64 dígitos (revisão de segurança 9.2, F2), ⇒ rota inexistente (`404 not_found`); `0` ou acima de `2^63-1` ⇒ `422`.
 `limit` e `offset`: valor repetido ou não inteiro ⇒ `400`; fora da faixa ⇒ `422`; parâmetro de consulta desconhecido é ignorado e
 nunca repassado. `/health/` (barra final) é `404 not_found`, nunca redirecionamento.
 

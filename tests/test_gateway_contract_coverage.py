@@ -39,7 +39,7 @@ def documented(source: Path = EXTERNAL) -> dict[tuple[str, str], bool]:
 
 
 def registered() -> set[tuple[str, str]]:
-    return {(method, route.path.replace(":int", "")) for route in router.routes for method in route.methods}
+    return {(method, re.sub(r":\w+}", "}", route.path)) for route in router.routes for method in route.methods}
 
 
 def test_registered_routes_are_exactly_the_headings_of_the_external_contract():

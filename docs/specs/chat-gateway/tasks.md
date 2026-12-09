@@ -458,9 +458,9 @@ Ref: quickstart.md 7.1 a 7.4; research D12; spec.md FR-027, SC-009; CLAUDE.md (r
 
 Ref: skill owasp-security; plan.md Riscos 10; research D2 ("Limite do isolamento"); constitution Princípios I e V. Depende de 8.3
 
-- [ ] 9.2.1 Executar o gate `owasp-security` sobre o código novo (autorização por pedido, comparação de credencial, SSE, SSRF, exaustão, enumeração, logs, isolamento) e registrar o resumo na Decisão
-- [ ] 9.2.2 Para cada achado `confirmed` de severidade `critical`/`high`, verificar de forma independente (`security-finding-verifier`) antes de abrir bloqueio humano; os demais viram tarefas ou Decisões informativas
-- [ ] 9.2.3 Corrigir os achados aceitos com teste de regressão para cada um e reexecutar `uv run pytest`
+- [x] 9.2.1 Executar o gate `owasp-security` sobre o código novo (autorização por pedido, comparação de credencial, SSE, SSRF, exaustão, enumeração, logs, isolamento) e registrar o resumo na Decisão
+- [x] 9.2.2 Para cada achado `confirmed` de severidade `critical`/`high`, verificar de forma independente (`security-finding-verifier`) antes de abrir bloqueio humano; os demais viram tarefas ou Decisões informativas
+- [x] 9.2.3 Corrigir os achados aceitos com teste de regressão para cada um e reexecutar `uv run pytest` (dec-068: F2 corrigido com regressão; F1, F3 e F4 pendentes de política do operador, sem número inventado)
 
 ---
 

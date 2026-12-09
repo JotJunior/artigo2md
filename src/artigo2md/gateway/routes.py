@@ -23,6 +23,7 @@ import re
 from typing import Any, Awaitable, Callable
 
 from fastapi import APIRouter, Request
+from starlette.convertors import Convertor, register_url_convertor
 from starlette.responses import JSONResponse, Response
 
 from .. import __version__
@@ -34,6 +35,23 @@ from .upstream import UpstreamError
 logger = logging.getLogger("artigo2md.gateway")
 
 MAX_ID = 2**63 - 1  # bigint do banco, o mesmo limite das rotas internas da API
+MAX_ID_DIGITS = 64  # acima disso a rota nem casa (404); o limite de digitos do int do Python (4300) nunca e alcancado
+
+
+class _BoundedIdConvertor(Convertor):
+    """`{x:boundedid}`: so digitos, no maximo `MAX_ID_DIGITS`. O conversor `int` do Starlette casa `[0-9]+` sem limite e o
+    `int()` de mais de 4300 digitos levanta ValueError (500 e traceback num pedido anonimo; revisao de seguranca 9.2, F2)."""
+
+    regex = f"[0-9]{{1,{MAX_ID_DIGITS}}}"
+
+    def convert(self, value: str) -> int:
+        return int(value)
+
+    def to_string(self, value: int) -> str:
+        return str(int(value))
+
+
+register_url_convertor("boundedid", _BoundedIdConvertor())
 DEFAULT_PAGE = 100  # `conversations.py:39-41` da chat-engine (research D10)
 MAX_PAGE = 500
 SERVICE_NAME = "artigo2md-gateway"
@@ -183,7 +201,7 @@ async def create_conversation(request: Request) -> Response:
 
 
 # ── GET /v1/conversations/{conversation_id} ──────────────────────────────────────
-@router.get("/v1/conversations/{conversation_id:int}")
+@router.get("/v1/conversations/{conversation_id:boundedid}")
 async def get_conversation(request: Request, conversation_id: int) -> Response:
     token, origin = await _authenticate(request)
     identifier = _conversation_id(conversation_id)
@@ -193,7 +211,7 @@ async def get_conversation(request: Request, conversation_id: int) -> Response:
 
 
 # ── GET /v1/conversations/{conversation_id}/messages ─────────────────────────────
-@router.get("/v1/conversations/{conversation_id:int}/messages")
+@router.get("/v1/conversations/{conversation_id:boundedid}/messages")
 async def list_messages(request: Request, conversation_id: int) -> Response:
     token, origin = await _authenticate(request)
     identifier = _conversation_id(conversation_id)
@@ -205,7 +223,7 @@ async def list_messages(request: Request, conversation_id: int) -> Response:
 
 
 # ── POST /v1/conversations/{conversation_id}/messages (SSE) ──────────────────────
-@router.post("/v1/conversations/{conversation_id:int}/messages")
+@router.post("/v1/conversations/{conversation_id:boundedid}/messages")
 async def ask(request: Request, conversation_id: int) -> Response:
     token, origin = await _authenticate(request)
     identifier = _conversation_id(conversation_id)
