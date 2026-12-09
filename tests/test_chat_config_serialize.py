@@ -98,7 +98,9 @@ def test_proposal_state_and_project_archived_translate_to_the_contract_codes():
 
 # -- 6.1.3 serialização ------------------------------------------------------------------------------------------
 
-CONVERSATION_KEYS = {"id", "project_id", "project_name", "title", "mode", "created_at", "updated_at", "generating", "cost"}
+# `gateway_token_id`: emenda aditiva do chat-gateway (chat-http.md, "Conversation"; `null` = conversa do próprio app).
+CONVERSATION_KEYS = {"id", "project_id", "project_name", "title", "mode", "gateway_token_id", "created_at", "updated_at",
+                     "generating", "cost"}
 MESSAGE_KEYS = {"id", "conversation_id", "role", "content", "status", "status_reason", "error", "provider", "model",
                 "usage", "cost", "annotations", "notices", "proposals", "created_at", "finished_at"}
 ANNOTATION_KEYS = {"citations", "numbers", "rejected_citations", "unverified_numbers"}

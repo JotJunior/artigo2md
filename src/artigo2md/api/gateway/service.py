@@ -13,7 +13,7 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from ...store.models import GatewayToken, GatewayUsage
@@ -288,3 +288,26 @@ class GatewayService:
                     revoked += 1
                     cancelled += outcome.cancelled_generations
             offset += len(page)
+
+
+# Janela de coalescência dos registros sem token = janela do limite por origem (research D7: 60 s, **[POLÍTICA —
+# operador, dec-024]**). Não há variável própria: o contrato não cria uma; muda junto com a decisão do operador.
+UNATTRIBUTED_COALESCE_SECONDS = 60
+
+
+def build_gateway_service(store: Any, config: Any) -> GatewayService:
+    """Monta o serviço a partir de `GatewayConfig` (`api/settings.py`); cada limite vem de uma variável
+    `ARTIGO2MD_GATEWAY_*` já validada (inteiros >= 1, teto positivo)."""
+    policy = GatewayPolicy(
+        issue=IssuePolicy(max_validity_days=config.max_validity_days, max_cost_cap_usd=config.max_cost_cap_usd),
+        usage=usage.UsagePolicy(config.unpriced_limit),
+        generations=limits.GenerationPolicy(config.max_concurrent_generations),
+        rate_limit=config.rate_limit,
+        rate_window_seconds=config.rate_window_seconds,
+        access=AccessPolicy(
+            unattributed_cap=config.access_records_cap,
+            coalesce_window=timedelta(seconds=UNATTRIBUTED_COALESCE_SECONDS),
+            max_batch=config.report_batch_size,
+        ),
+    )
+    return GatewayService(store, policy)

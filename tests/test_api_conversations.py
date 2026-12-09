@@ -17,7 +17,9 @@ from artigo2md.api.settings import ApiSettings
 
 TOKEN = "tok-do-app-ABCDEF0123456789"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
-CONVERSATION_FIELDS = {"id", "project_id", "project_name", "title", "mode", "created_at", "updated_at", "generating", "cost"}
+# `gateway_token_id`: emenda aditiva do chat-gateway (chat-http.md; `null` = conversa do próprio app).
+CONVERSATION_FIELDS = {"id", "project_id", "project_name", "title", "mode", "gateway_token_id", "created_at", "updated_at",
+                       "generating", "cost"}
 COST_FIELDS = {"computed_usd", "computed_messages", "local_zero_messages", "unknown_messages", "unavailable_messages"}
 MESSAGE_FIELDS = {"id", "conversation_id", "role", "content", "status", "status_reason", "error", "provider", "model",
                   "usage", "cost", "annotations", "notices", "proposals", "created_at", "finished_at"}
@@ -69,6 +71,7 @@ def test_create_returns_the_conversation_with_defaults_and_empty_cost(client):
     body = response.json()
     assert set(body) == CONVERSATION_FIELDS and set(body["cost"]) == COST_FIELDS
     assert (body["project_id"], body["project_name"], body["mode"], body["generating"]) == (pid, "Acervo A", "full", False)
+    assert body["gateway_token_id"] is None
     assert body["cost"] == {"computed_usd": "0", "computed_messages": 0, "local_zero_messages": 0,
                             "unknown_messages": 0, "unavailable_messages": 0}
 

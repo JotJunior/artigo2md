@@ -215,7 +215,7 @@ Ref: research D8; data-model.md AccessRecord; spec.md FR-020, FR-021, SC-008; co
 
 Ref: plan.md "Project Structure" (`service.py`); research D2, D4, D6; spec.md FR-007 a FR-020. Depende de 3.1, 3.2, 3.3 e 3.4
 
-- [ ] 3.5.1 Compor tokens, uso, limites e registros num serviço único exposto em `Services` (`api/deps.py`), com a ordem de decisão fechada em 1.1
+- [x] 3.5.1 Compor tokens, uso, limites e registros num serviço único exposto em `Services` (`api/deps.py`), com a ordem de decisão fechada em 1.1
 - [x] 3.5.2 Implementar a operação "autorizar pedido" (credencial interna já validada + token externo + projeto/conversa) devolvendo decisão e `outcome` para o registro, sempre com o mesmo corpo de erro para falha de credencial (FR-007)
 - [x] 3.5.3 Implementar a operação "iniciar geração" (checagens de teto, `unpriced`, gerações e limite de requisições sob o lock) e "encerrar geração"
 - [x] 3.5.4 Testes de integração do serviço com `fake_store` e `fake_llm`: nenhum pedido recusado chega ao provedor (SC-001), ordem de decisão por rota (1.1), 404 para conversa alheia igual a inexistente
@@ -230,17 +230,17 @@ Ref: research D2 ("Credencial interna"), D10; contracts/gateway-engine-http.md "
 
 - [x] 4.1.1 Ler `ARTIGO2MD_GATEWAY_ENGINE_KEY` e as variáveis `ARTIGO2MD_GATEWAY_*` em `api/settings.py` (comprimento mínimo de 16 caracteres, diferente do token do app; mal configurada ⇒ `503 gateway_not_configured`)
 - [x] 4.1.2 Adicionar os códigos `gateway_*` em `api/errors.py` com mensagens em português e status do contrato
-- [ ] 4.1.3 Implementar `require_gateway_engine` em `api/security.py` com `tokens_match` (tempo constante), sem tocar `_authorize_assistant`, exigindo a credencial interna e o `X-Gateway-Token`/`X-Gateway-Origin` no formato conferido
-- [ ] 4.1.4 Testes: credencial ausente, curta, igual ao token do app, errada, certa; token do app recusado como credencial interna (FR-004); token do gateway recusado como token do app nas rotas `/v1/conversations` e `/v1/assistant`
+- [x] 4.1.3 Implementar `require_gateway_engine` em `api/security.py` com `tokens_match` (tempo constante), sem tocar `_authorize_assistant`, exigindo a credencial interna e o `X-Gateway-Token`/`X-Gateway-Origin` no formato conferido
+- [x] 4.1.4 Testes: credencial ausente, curta, igual ao token do app, errada, certa; token do app recusado como credencial interna (FR-004); token do gateway recusado como token do app nas rotas `/v1/conversations` e `/v1/assistant`
 
 ### 4.2 Extrair a função compartilhada de `post_message` em `conversations.py` `[A]`
 
 Ref: plan.md "Project Structure" (`conversations.py`: "sem mudar comportamento"); research D2; src/artigo2md/api/routes/conversations.py; spec.md FR-006, SC-004; resultado de 1.8. Depende de 1.8
 
-- [ ] 4.2.1 Mapear, citando linha, o que `post_message` faz hoje (validação, lock da conversa, `ChatEngine`, SSE, desconexão) e o que precisa ser reaproveitado pela rota interna
-- [ ] 4.2.2 Extrair a função compartilhada sem mudar o comportamento observável da rota do app; aplicar a emenda aditiva de 1.8: campo `gateway_token_id` na representação `Conversation` do app E na tabela de `docs/specs/chat-engine/contracts/chat-http.md` (juntos, para `tests/test_api_chat_contract.py` seguir verde)
-- [ ] 4.2.3 Rodar a suíte `tests/test_chat_*` existente e confirmar que passa sem alteração (regressão da chat-engine)
-- [ ] 4.2.4 Teste novo que prova que a função compartilhada, chamada com conversa `read_only`, nunca cria nem oferece `propose_action`
+- [x] 4.2.1 Mapear, citando linha, o que `post_message` faz hoje (validação, lock da conversa, `ChatEngine`, SSE, desconexão) e o que precisa ser reaproveitado pela rota interna
+- [x] 4.2.2 Extrair a função compartilhada sem mudar o comportamento observável da rota do app; aplicar a emenda aditiva de 1.8: campo `gateway_token_id` na representação `Conversation` do app E na tabela de `docs/specs/chat-engine/contracts/chat-http.md` (juntos, para `tests/test_api_chat_contract.py` seguir verde)
+- [x] 4.2.3 Rodar a suíte `tests/test_chat_*` existente e confirmar que passa sem alteração (regressão da chat-engine)
+- [x] 4.2.4 Teste novo que prova que a função compartilhada, chamada com conversa `read_only`, nunca cria nem oferece `propose_action`
 
 ### 4.3 Rotas internas de conversa: criar, ler e listar mensagens `[A]`
 
