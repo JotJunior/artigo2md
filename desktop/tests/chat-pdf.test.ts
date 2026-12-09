@@ -188,6 +188,16 @@ describe("painel", () => {
     expect(log).toContain("render:2@1");
   });
 
+  it("o nome do documento nos rótulos passa pelo texto simples (sem controle nem bidi)", async () => {
+    mountPanel({ documentName: "arti\u202Ego\u0007.pdf" });
+    await settle();
+    const section = harness.target.querySelector("section.pdf-panel");
+    const canvas = harness.target.querySelector("canvas");
+    expect(section?.getAttribute("aria-label")).toBe(`${messages.pdfPanelLabel}: artigo.pdf`);
+    expect(canvas?.getAttribute("aria-label")).toContain("artigo.pdf, ");
+    expect(canvas?.getAttribute("aria-label")).not.toMatch(/[\u202E\u0007]/);
+  });
+
   it("página fora do intervalo abre na última e informa o intervalo real", async () => {
     mountPanel({ page: 99 });
     await settle();

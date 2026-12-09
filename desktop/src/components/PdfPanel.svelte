@@ -5,6 +5,7 @@
   import { onMount, untrack } from "svelte";
   import { documentPdfRead } from "../lib/chat";
   import { messages } from "../lib/messages";
+  import { plainText, TEXT_LIMITS } from "../lib/plain-text";
   import {
     PDF_MAX_ZOOM,
     PDF_MIN_ZOOM,
@@ -31,6 +32,8 @@
   }
 
   let { documentId, documentName, page, onClose, loader = loadPdf, read = documentPdfRead }: Props = $props();
+  // `documentName` vem da API: nunca cru em rótulo (decisão 1.4.2); passa pelo helper único de texto.
+  const safeName = $derived(plainText(documentName, TEXT_LIMITS.label));
 
   type Status = { kind: "loading" } | { kind: "ready" } | { kind: "error"; detail: string };
 
@@ -179,7 +182,7 @@
   class="pdf-panel"
   bind:this={root}
   tabindex="-1"
-  aria-label={`${messages.pdfPanelLabel}: ${documentName}`}
+  aria-label={`${messages.pdfPanelLabel}: ${safeName}`}
   onkeydown={onKeydown}
 >
   <header class="pdf-panel-bar">
@@ -209,7 +212,7 @@
     {:else if status.kind === "error"}
       <p class="pdf-panel-state" role="alert">{status.detail}</p>
     {:else}
-      <canvas bind:this={canvas} aria-label={`${documentName}, ${messages.pdfPageOf.replace("{page}", String(current)).replace("{total}", String(total))}`}></canvas>
+      <canvas bind:this={canvas} aria-label={`${safeName}, ${messages.pdfPageOf.replace("{page}", String(current)).replace("{total}", String(total))}`}></canvas>
     {/if}
   </div>
 </section>
