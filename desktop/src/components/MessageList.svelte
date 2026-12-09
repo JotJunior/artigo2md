@@ -80,7 +80,7 @@
     {:else if view.loadError}
       <div class="notice notice-warning">
         <span>{messages.chatMessagesError}</span>
-        <button type="button" class="button button-small" onclick={() => void store.refresh(view.id)}>{messages.chatRetryRefresh}</button>
+        <button type="button" class="button button-small" onclick={() => void store.retry(view.id)}>{messages.chatRetryRefresh}</button>
       </div>
     {/if}
 
@@ -124,7 +124,7 @@
         <strong>{messages.chatConnectionInterrupted}</strong>
         <span>{messages.chatConnectionInterruptedHint}</span>
         {#if view.needsRefresh}
-          <button type="button" class="button button-small" onclick={() => void store.refresh(view.id)}>{messages.chatRetryRefresh}</button>
+          <button type="button" class="button button-small" onclick={() => void store.retry(view.id)}>{messages.chatRetryRefresh}</button>
         {/if}
       </div>
     {/if}

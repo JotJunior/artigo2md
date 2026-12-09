@@ -819,6 +819,6 @@ Ref: FR-020 / FR-004 / task 11.1.1 · tipo: `partial` · severidade: `MEDIUM`
 
 Em `desktop/src/lib/chat.svelte.ts`, `refreshConversation` só é chamada depois de `message_final` (linha 540). O caminho `lost()` (linhas 565-586, usado também por `failed()`) e o botão "Tentar atualizar" (`store.refresh`, `desktop/src/components/MessageList.svelte:121`) releem só as mensagens. Depois de conexão perdida ou erro de envio, o custo do cabeçalho e o item da lista (custo, ordem e `generating`) ficam antigos até a pessoa reabrir a aba.
 
-- [ ] 12.3.1 Chamar `refreshConversation` também quando `lost()` ou "Tentar atualizar" relê a cauda com sucesso, em `desktop/src/lib/chat.svelte.ts`, com teste em `desktop/tests/chat-conversations.test.ts`
+- [x] 12.3.1 Chamar `refreshConversation` também quando `lost()` ou "Tentar atualizar" relê a cauda com sucesso, em `desktop/src/lib/chat.svelte.ts`, com teste em `desktop/tests/chat-conversations.test.ts` — `lost()` (e `failed()`, que o usa) chama `refreshConversation` quando a releitura da cauda dá certo; `ChatStore.retry()` (usado pelos dois "Tentar atualizar" da `MessageList`) relê a conversa quando a leitura das mensagens dá certo; testes em `desktop/tests/chat-conversations.test.ts` (montam o `AssistantView`/`MessageList` reais); Gate D: `npm test` ok
 
 <!-- converge-key: 509a92602340 -->

@@ -390,6 +390,16 @@ export class ChatStore {
     if (next !== null) view.decided = next;
   }
 
+  /**
+   * "Tentar atualizar": relê as mensagens e, se leu, o cabeçalho (custo, `generating`, ordem na lista), como depois de
+   * `message_final` (FR-004, FR-020). Uma releitura que falha não mexe na conversa.
+   */
+  async retry(id: number): Promise<boolean> {
+    const ok = await this.refresh(id);
+    if (ok) await this.refreshConversation(id);
+    return ok;
+  }
+
   /** Atualiza o cabeçalho da conversa (custo, `generating`, título); falha silenciosa fora do 404. */
   async refreshConversation(id: number): Promise<void> {
     const view = this.views.get(id);
@@ -571,6 +581,8 @@ export class ChatStore {
     const serial = view.sendSerial;
     const ok = await this.refresh(view.id);
     if (view.sendSerial !== serial || this.views.get(view.id) !== view) return;
+    // Conexão perdida ou erro de envio: o custo e o indicador de geração da conversa também mudaram no servidor.
+    if (ok) void this.refreshConversation(view.id);
     const last = view.messages[view.messages.length - 1];
     const settled = ok && last !== undefined && last.role === "assistant" && last.status !== "generating";
     if (settled) {

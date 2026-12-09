@@ -13,7 +13,7 @@ import { messages } from "../src/lib/messages";
 import { projectsState } from "../src/lib/projects.svelte";
 import type { AppError, ProjectSummary } from "../src/lib/types";
 import fixtures from "./fixtures/chat-contract.json";
-import { Harness, readyGate, tick } from "./ui-helpers";
+import { Harness, readyGate, tick, until } from "./ui-helpers";
 
 const modelsPy = readFileSync("../src/artigo2md/store/models.py", "utf8");
 
@@ -439,6 +439,65 @@ describe("tarefa 11.1.1: a lista acompanha a conversa relida (FR-004, FR-020)", 
     // uma conversa mais nova que a da view a substitui
     w.list.open(conv(1, { updated_at: "2026-12-08T13:00:00+00:00" }));
     expect(w.chat.view(1).conversation!.updated_at).toBe("2026-12-08T13:00:00+00:00");
+  });
+});
+
+describe("tarefa 12.3.1: conexão perdida e \"Tentar atualizar\" também releem a conversa (FR-004, FR-020)", () => {
+  const COST = { computed_usd: "0.0456", computed_messages: 3, local_zero_messages: 0, unknown_messages: 0, unavailable_messages: 0 };
+  const answered = () => conv(1, { updated_at: "2026-12-08T12:00:00+00:00", generating: false, cost: COST });
+
+  it("lost(): depois de conexão perdida, custo do cabeçalho e item da lista vêm da conversa relida", async () => {
+    const w = world([conv(1, { updated_at: "2026-12-08T09:00:00+00:00", generating: true })]);
+    await open(w);
+    item("Conversa 1").click();
+    await tick();
+    expect(item("Conversa 1").querySelector(".conversation-item-generating")).not.toBeNull();
+    w.chatClient.chatSend.mockImplementation(async (_id: number, _text: string, onEvent: (event: unknown) => void) => {
+      onEvent({ kind: "transport_lost", reason: "connection_lost" });
+      return { final_received: false };
+    });
+    w.server[0] = answered();
+    await w.chat.send(1, "Pergunta");
+    await until(() => item("Conversa 1").textContent!.includes("US$ 0,0456"));
+    expect(item("Conversa 1").querySelector(".conversation-item-generating")).toBeNull();
+    expect(h.target.textContent).toMatch(/Custo da conversa:\s+Calculado US\$ 0,0456/);
+  });
+
+  it("erro de envio depois de o fluxo abrir (failed -> lost) também relê a conversa", async () => {
+    const w = world([conv(1, { updated_at: "2026-12-08T09:00:00+00:00", generating: true })]);
+    await open(w);
+    item("Conversa 1").click();
+    await tick();
+    w.chatClient.chatSend.mockImplementation(async (_id: number, _text: string, onEvent: (event: unknown) => void) => {
+      onEvent({ kind: "message_started", message_id: 10, provider: "anthropic", model: "m", user_message_id: 9 });
+      throw apiError(503, "database_unavailable");
+    });
+    w.server[0] = answered();
+    await w.chat.send(1, "Pergunta");
+    await until(() => item("Conversa 1").textContent!.includes("US$ 0,0456"));
+    expect(item("Conversa 1").querySelector(".conversation-item-generating")).toBeNull();
+  });
+
+  it("\"Tentar atualizar\" da lista de mensagens, depois de falha de leitura, relê a conversa quando a leitura dá certo", async () => {
+    const w = world([conv(1, { updated_at: "2026-12-08T09:00:00+00:00", generating: true })]);
+    let failing = true;
+    w.chatClient.conversationMessages.mockImplementation(async () => {
+      if (failing) throw apiError(503, "database_unavailable");
+      return { messages: [] };
+    });
+    await open(w);
+    item("Conversa 1").click();
+    await until(() => h.button("Tentar atualizar") !== undefined);
+    // uma releitura que falha de novo não mexe na conversa
+    w.server[0] = answered();
+    h.button("Tentar atualizar")!.click();
+    await tick(8);
+    expect(item("Conversa 1").textContent).not.toContain("US$ 0,0456");
+    failing = false;
+    h.button("Tentar atualizar")!.click();
+    await until(() => item("Conversa 1").textContent!.includes("US$ 0,0456"));
+    expect(item("Conversa 1").querySelector(".conversation-item-generating")).toBeNull();
+    expect(h.target.textContent).toMatch(/Custo da conversa:\s+Calculado US\$ 0,0456/);
   });
 });
 
