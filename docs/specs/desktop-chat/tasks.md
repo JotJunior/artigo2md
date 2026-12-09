@@ -606,7 +606,7 @@ Ref: task 7.1.2 / FR-031 · tipo: `missing` · severidade: `MEDIUM`
 
 `chat.ts:439-443` chama `proposal_confirm`/`proposal_decline`, que constam da lista fechada `CHAT_COMMANDS` (`commands.rs:38-39`), mas não há `#[tauri::command]` para eles e `lib.rs:255-267` registra só 13 comandos do chat: no app real Confirmar/Recusar sempre falha.
 
-- [ ] 10.4.1 Implementar e registrar `proposal_confirm`/`proposal_decline` em `desktop/src-tauri/src/chat/commands.rs` e `desktop/src-tauri/src/lib.rs` sobre os métodos já existentes de `api_client/chat.rs`, com teste
+- [x] 10.4.1 Implementar e registrar `proposal_confirm`/`proposal_decline` em `desktop/src-tauri/src/chat/commands.rs` e `desktop/src-tauri/src/lib.rs` sobre os métodos já existentes de `api_client/chat.rs`, com teste — dois `#[tauri::command]` sobre `confirm_proposal`/`decline_proposal` (contrato `contracts/tauri-commands.md`, linhas 25-26), registrados em `lib.rs`; os roundtrips HTTP já são testados em `api_client/chat.rs`; coberto pelo teste da 10.5.1
 
 <!-- converge-key: 79409c420600 -->
 
@@ -616,7 +616,7 @@ Ref: task 2.1.3 · tipo: `partial` · severidade: `MEDIUM`
 
 `registered_chat_commands_are_a_subset_of_the_closed_list` (`commands.rs:402`) só confere registrados ⊆ `CHAT_COMMANDS`; 2.1.3 prometia o teste de registro completo (todo comando da lista registrado), cuja falta deixou passar o achado dos comandos de proposta.
 
-- [ ] 10.5.1 Acrescentar o teste "todo comando de `CHAT_COMMANDS` está registrado" em `desktop/src-tauri/src/chat/commands.rs`
+- [x] 10.5.1 Acrescentar o teste "todo comando de `CHAT_COMMANDS` está registrado" em `desktop/src-tauri/src/chat/commands.rs` — `every_command_of_the_closed_list_is_registered`; feito junto da 10.4 num só commit (mesmo arquivo); Gate D: `cargo test --locked` 709 ok, `npm test` 932 ok
 
 <!-- converge-key: c4dc4d6ae881 -->
 

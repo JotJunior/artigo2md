@@ -14,7 +14,7 @@ use super::events::ChatEvent;
 use super::pdf_access::{probe_with, read_with, PdfProbe};
 use super::send::{chat_send_with, ChatSendEnd, SendLimits};
 use super::state::ChatState;
-use super::types::{CancelResult, Conversation, MessageList};
+use super::types::{ActionProposal, CancelResult, Conversation, MessageList};
 use crate::api_client::assistant::assistant_not_configured_error;
 use crate::api_client::ApiClient;
 use crate::api_types::{Availability, NoticeInfo};
@@ -251,6 +251,42 @@ pub async fn chat_stop(
     state.logged(result)
 }
 
+/// Confirma uma proposta de ação (idempotente na API); a ação só executa depois desta confirmação (FR-031).
+#[tauri::command]
+pub async fn proposal_confirm(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+    conversation_id: u64,
+    proposal_id: u64,
+) -> Result<ActionProposal, AppError> {
+    let result = async {
+        let (client, token) = access(&stack)?;
+        client
+            .confirm_proposal(&token, conversation_id, proposal_id)
+            .await
+    }
+    .await;
+    state.logged(result)
+}
+
+/// Recusa uma proposta de ação (idempotente na API); nada é executado.
+#[tauri::command]
+pub async fn proposal_decline(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+    conversation_id: u64,
+    proposal_id: u64,
+) -> Result<ActionProposal, AppError> {
+    let result = async {
+        let (client, token) = access(&stack)?;
+        client
+            .decline_proposal(&token, conversation_id, proposal_id)
+            .await
+    }
+    .await;
+    state.logged(result)
+}
+
 #[tauri::command]
 pub async fn assistant_availability_get(
     state: State<'_, AppState>,
@@ -421,6 +457,23 @@ mod tests {
             registered.len(),
             "comando registrado duas vezes"
         );
+    }
+
+    #[test]
+    fn every_command_of_the_closed_list_is_registered() {
+        let lib = lib_rs();
+        let registered: Vec<&str> = lib
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("chat::commands::"))
+            .map(|l| l.trim_end_matches(','))
+            .collect();
+        // `assistant_*` de chave e Ollama ficam em `assistant::commands`; os do chat são os desta lista.
+        for name in CHAT_COMMANDS {
+            assert!(
+                registered.contains(&name),
+                "comando da lista fechada sem registro em lib.rs: {name}"
+            );
+        }
     }
 
     #[test]

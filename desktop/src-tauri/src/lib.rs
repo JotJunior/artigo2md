@@ -259,6 +259,8 @@ pub fn run() {
             chat::commands::conversation_drop,
             chat::commands::chat_send,
             chat::commands::chat_stop,
+            chat::commands::proposal_confirm,
+            chat::commands::proposal_decline,
             chat::commands::assistant_availability_get,
             chat::commands::assistant_notice_get,
             chat::commands::assistant_notice_accept,
