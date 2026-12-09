@@ -74,6 +74,20 @@ pedido da spec); túnel de outro fornecedor (fora do pedido; a Exceção B da co
    `not_allowed` sem gravar nada (`tools.py:505-512`). A criação de job só ocorre em `confirm_and_publish`, chamada só
    pela rota `.../proposals/{id}/confirm` (`conversations.py:327-339`).
 5. O escopo de busca de uma conversa com `project_id` fixo é só esse projeto (`_scope_projects`, `tools.py:278-297`).
+   **Prova por ferramenta (tarefa 1.5, CHK009; código lido em 2026-12-08)**: `_scope_projects(services, conversation, project_id)`
+   (`src/artigo2md/api/chat/tools.py:278-297`): com `conversation.project_id` não nulo (sempre o caso no canal externo, P1 e gatilho de
+   `gateway_conversations`), um `project_id` do modelo diferente do da conversa devolve `out_of_scope` (`tools.py:287-289`) e a
+   lista de projetos é só `[get_project(conversation.project_id)]`. As três ferramentas de leitura:
+   - `search_passages`: `run_search_passages` chama `_scope_projects` (`tools.py:353`) e só busca em `projects` devolvidos
+     (`tools.py:363-365`).
+   - `get_collection_stats`: `run_get_collection_stats` chama `_scope_projects` (`tools.py:419`) e só lê índice e documentos dos
+     `projects` devolvidos; as contagens são só desse projeto.
+   - `get_neighbor_passage`: não recebe `project_id`; `store.get_passage_by_ref(conversation.id, args.ref)` (`tools.py:453`) filtra
+     por `p.conversation_id = $1 AND p.ref = $2` (`repository.py`, `_PASSAGE_BY_REF_SQL`), de modo que só alcança trecho já
+     recuperado NESTA conversa; o vizinho vem da MESMA `run_id` (`tools.py:458`, `get_neighbor_chunk`), isto é, do mesmo documento,
+     portanto do mesmo projeto. `ref` de outro projeto ou inventada ⇒ `invalid_arguments`.
+   Conclusão: nenhuma das três alcança projeto fora do escopo da conversa; nenhuma ferramenta acusou bloqueio humano. A prova é
+   estática; o teste dinâmico entra em quickstart 1.11 e 2.x.
 6. Custo por mensagem fica em `chat_messages.cost_status` e `cost_amount_usd`; o total da conversa é calculado na leitura
    (`chat/cost.py`; `conversation_cost_totals`, `repository.py:2861`), sem coluna de total.
 
@@ -135,7 +149,7 @@ validado a uma URL fixa e nunca usa URL vinda do cliente). Nesse cenário, as ro
 API ficam ao alcance. A credencial interna NÃO é o que protege essas rotas. Mitigações desta feature: superfície mínima do
 gateway, contêiner endurecido (sem escrita no disco, `cap_drop`, `no-new-privileges`, usuário sem privilégio), testes de
 isolamento de import e de rotas, nenhuma URL do cliente. Mitigação estrutural FORA desta feature: autenticar toda a API ou
-segregar a rede/porta das rotas internas do gateway — recomendada como feature futura, decisão do operador.
+segregar a rede/porta das rotas internas do gateway — recomendada como feature futura, decisão do operador. **Decisão do operador (tarefa 1.9.4, CHK018, dec-045)**: risco residual ACEITO; a mitigação estrutural foi registrada no roadmap (`docs/roadmap.md`, "Pendências estruturais") e não é implementada nesta feature.
 
 **Alternatives considered**:
 
@@ -195,7 +209,7 @@ bcrypt/argon2 (descartado: dependência nova e desnecessária para segredo de al
 FR-011). Criar conversa exige `project_id` inteiro positivo presente em `gateway_token_projects` do token e projeto
 ativo (o `store.create_conversation` já recusa inexistente `404` e arquivado `409`, `repository.py:2327-2348`); `project_id`
 nulo/ausente é recusado (P1: sem escopo "todos"). Projeto fora do escopo ⇒ `403 gateway_project_not_allowed`, o MESMO
-código exista o projeto ou não (evita enumerar projetos).
+código exista o projeto ou não (evita enumerar projetos). Evidência de que o escopo da CONVERSA vale também para todas as ferramentas de leitura: D2, fato 5 (tarefa 1.5).
 
 Token inválido por qualquer causa (ausente, malformado, desconhecido, expirado, revogado) ⇒ `401 gateway_token_invalid`,
 mesmo corpo e mesma mensagem, sem indicar a causa (Edge Cases). O motivo real vai só ao registro de acesso
@@ -219,11 +233,13 @@ mesmo corpo e mesma mensagem, sem indicar a causa (Edge Cases). O motivo real va
 **Decision** [PROPOSTA]: o gateway NÃO depende do valor de `Host`. Não usa `HostGuard` da API (que só aceita
 `127.0.0.1`/`localhost`, `security.py:42,70-86`, e recusaria o tráfego do túnel): a defesa que `HostGuard` dá (DNS rebinding
 contra serviço loopback sem credencial) não se aplica porque TODA rota do gateway (exceto `/health`) exige token no
-cabeçalho `Authorization`, que um navegador de terceiros não anexa sozinho. Regras: o `Host` é lido apenas para
-validar sintaxe (um único cabeçalho, sem caracteres de controle) e nunca é usado para montar URL, redirecionamento nem
-registro. Opcionalmente [PROPOSTA] a variável `ARTIGO2MD_GATEWAY_ALLOWED_HOSTS` (lista; vazia = qualquer `Host` bem
-formado) permite ao operador travar no hostname público. O teste do plan cobre `Host` = `127.0.0.1`, `localhost`,
-`gateway:8000` (nome do serviço), um hostname público fictício e `Host` malformado/duplicado.
+cabeçalho `Authorization`, que um navegador de terceiros não anexa sozinho. Regras (fechadas na tarefa 1.3, dec-039, CHK028): o `Host` é lido apenas para validar sintaxe (exatamente um cabeçalho, de 1 a 255
+bytes, sem caracteres de controle) e nunca é usado para montar URL, redirecionamento nem registro; `Host` ausente, duplicado ou
+malformado ⇒ `400 invalid_request`; qualquer `Host` bem formado é aceito. **A variável `ARTIGO2MD_GATEWAY_ALLOWED_HOSTS` NÃO existe**
+(proposta anterior retirada): travar o `Host` não acrescenta defesa (o token vai em `Authorization`, que navegador de terceiros não
+anexa sozinho) e, como a documentação lida não diz qual `Host` o túnel entrega, uma lista errada derrubaria o túnel. O teste do
+plan cobre `Host` = `127.0.0.1`, `localhost`, `gateway:8000` (nome do serviço), um hostname público fictício e `Host`
+malformado/duplicado/ausente.
 
 `Origin`/CORS: nenhuma origem de navegador é liberada por padrão (Edge Cases). Pedido com `Origin` ⇒ `403 origin_not_allowed`
 (mesmo código da API), mesmo o gateway sendo usado por "navegador ou script" (US1): o cliente navegador de terceiros
@@ -231,6 +247,20 @@ exigiria CORS e decisão de produto sobre origens, que fica para a `desktop-shar
 cliente nativo) passa. Nenhuma configuração de CORS é montada. Variável opcional [PROPOSTA]
 `ARTIGO2MD_GATEWAY_ALLOWED_ORIGINS` (vazia por padrão) permite ao operador liberar origens exatas; quando preenchida,
 o CORS responde só a elas, sem credenciais de cookie (`allow_credentials=False`, igual ao `install_security`).
+Comportamento com `ARTIGO2MD_GATEWAY_ALLOWED_ORIGINS` preenchida (tarefa 1.3, dec-039, CHK029; [PROPOSTA]): pré-voo é `OPTIONS` com
+`Origin` e `Access-Control-Request-Method`; origem listada ⇒ `204` sem corpo com `Access-Control-Allow-Origin` = a origem exata
+(nunca `*`), `Vary: Origin`, `Access-Control-Allow-Methods: GET, POST`, `Access-Control-Allow-Headers: Authorization, Content-Type`,
+`Access-Control-Expose-Headers: Retry-After` e **sem** `Access-Control-Allow-Credentials` (`allow_credentials=False`) e sem
+`Access-Control-Max-Age` (nenhum número sem fonte; vale o padrão do navegador). Origem não listada ⇒ `403 origin_not_allowed`, com
+ou sem pré-voo. O pré-voo não leva credencial: não passa por E4 a E6 e não consome o limite do token. Pedido real de origem listada
+recebe `Access-Control-Allow-Origin` e `Vary: Origin` na resposta. `OPTIONS` não é rota do contrato (a camada de CORS responde):
+fica FORA do teste de cobertura rotas × contrato, e `OPTIONS` sem `Origin` ou fora da lista é `404 not_found` (E2). `OPTIONS` entra
+no conjunto fixo de `method` do registro: pré-voo recusado é registrado (`origin_not_allowed`); pré-voo aceito não é registrado
+(sem token, sem conteúdo, só ocorre quando o operador lista origens). Nota para clientes de navegador: `EventSource` não envia
+`Authorization`; o SSE deve ser lido com `fetch` e leitura de corpo em fluxo.
+
+
+**Confidencialidade em trânsito (tarefa 1.9.5, CHK031, dec-047)**: o operador ACEITOU que a confidencialidade dependa da borda Cloudflare (a documentação lida não afirma a terminação TLS) e que o trecho `cloudflared` → gateway use HTTP na rede `edge`; o operador do túnel enxerga o conteúdo. Mitigação: aviso explícito na tela de compartilhamento do desktop (roadmap, item 16), que a `desktop-sharing` MUST mostrar antes de ligar o túnel.
 
 IP de origem do pedido (FR-020 "origem quando o ambiente a informar"): `CF-Connecting-IP` se presente e válido
 (`ipaddress.ip_address`), senão o endereço do par. Só IP válido é guardado (coluna `inet`); qualquer outro texto é
@@ -296,7 +326,7 @@ justifica o lock em memória, e o lock do banco não evitaria a corrida com a ge
 
 **Decision** [PROPOSTA]:
 
-- **Por token** (plano de controle da API, memória do processo, balde por `token_id`; janela fixa deslizante simples): cada
+- **Por token** (plano de controle da API, memória do processo, balde por `token_id`; janela deslizante por registro de instantes (algoritmo fechado na tarefa 1.3, dec-039, CHK023; ver abaixo)): cada
   chamada interna autenticada consome 1; excedeu ⇒ `429 gateway_rate_limited` com cabeçalho `Retry-After` (RFC 9110,
   segundos inteiros) e a mesma indicação na mensagem em português. Estado em memória: reinicia com a API (limite conhecido,
   sem agendador, coerente com a decisão de infraestrutura da spec). Tamanho limitado pelo número de tokens do banco.
@@ -309,6 +339,14 @@ justifica o lock em memória, e o lock do banco não evitaria a corrida com a ge
   global. Sem essa regra, um ator sem credencial esgotaria o balde e negaria o serviço a quem tem token válido. Um pedido
   de origem nova com credencial inválida custa uma consulta por hash à API; esse custo é limitado pela capacidade da API e
   fica registrado como limite conhecido.
+- **Algoritmo único da janela** (tarefa 1.3, dec-039, CHK023; vale para o balde por token, o por origem e o global): **janela
+  deslizante por registro de instantes (sliding log)**. O balde guarda os instantes dos pedidos contados dentro dos últimos `W`
+  segundos (no máximo `L` instantes); a cada pedido, descartam-se os instantes com idade >= `W`; se restam `L`, o pedido é
+  recusado, senão o instante é guardado. Garantia: em QUALQUER intervalo de `W` segundos passam no máximo `L` pedidos (sem a rajada
+  de até 2L na fronteira que a janela fixa permite). Memória: `L` instantes por balde, limitada porque `L` é configurado e o número
+  de baldes é limitado (tokens do banco; `M` origens). `Retry-After` = `ceil(instante_mais_antigo + W - agora)` em segundos
+  inteiros, no mínimo `1`. Recusas não entram no balde do token (só pedidos aceitos pela etapa); no balde por origem entram as
+  recusas de credencial.
 - **Valores padrão** **[POLÍTICA — operador, dec-024]**: janela de 60 s; 30 requisições por token por janela; 10 recusas por
   origem por janela; `M` = 10 000 origens rastreadas; balde global = 10 vezes o limite por origem na mesma janela (100 recusas
   por 60 s). Não há fonte externa; o operador os fixou como política (ver D10). Todos configuráveis por variável de ambiente
@@ -360,7 +398,7 @@ impede que um campo futuro vaze.
 
 SSE: o gateway lê o fluxo da API (`event:`/`data:`; `format_event`, `src/artigo2md/api/live.py:79-81`; comentário de
 keep-alive `: keep-alive`, `live.py:33-34`, a cada 15 s), reescreve cada quadro pela projeção e repassa. Evento
-desconhecido ou `proposal_created` é descartado (e contado, sem conteúdo). Fim do fluxo = `message_final`. Desconexão do
+desconhecido ou `proposal_created` é descartado (e contado, sem conteúdo). Fim do fluxo = `message_final`, ou um único quadro `error` (`gateway_unavailable`, mensagem fixa) se o fluxo com a API se romper antes dele; os cabeçalhos do SSE (`Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`) são fixados pelo gateway, nunca copiados da API (tarefa 1.4, dec-040). Desconexão do
 cliente externo fecha a conexão com a API, o que cancela a geração (comportamento da chat-engine, `AnswerStream.close`;
 P6: sem rota de cancelamento externa).
 
@@ -387,8 +425,26 @@ Esta decisão separa o que tem fonte do que NÃO tem. O `plan` não inventa núm
 | `N`, respostas sem custo calculado (FR-017) | **POLÍTICA — operador (dec-024)** | **3** | nenhuma fonte externa. A spec pedia "pequeno, com fonte"; nenhuma norma, documentação ou dado do repositório fixa um número, e o operador aceitou a recomendação do agente como política (`block-002`) |
 | Requisições por token e janela (FR-019) | **POLÍTICA — operador (dec-024)** | **30 por 60 s** | nenhuma fonte externa |
 | Recusas por origem e janela (FR-019) | **POLÍTICA — operador (dec-024)** | **10 por 60 s** | nenhuma fonte externa |
+| Validade máxima por emissão (CHK005) | **POLÍTICA — operador (dec-035)** | **90 dias**, `ARTIGO2MD_GATEWAY_MAX_VALIDITY_DAYS` | nenhuma fonte externa |
+| Teto de custo máximo por emissão (CHK005) | **POLÍTICA — operador (dec-035)** | **US$ 10**, `ARTIGO2MD_GATEWAY_MAX_COST_CAP_USD` | nenhuma fonte externa |
+| Convivência mínima `/v1` com `/v2` (CHK066) | **POLÍTICA — operador (dec-035)** | **90 dias** após a publicação do `/v2` | nenhuma fonte externa |
+| Fila de relatos do gateway (CHK027) | **PROPOSTA — a aceitar pelo operador** | **1000** relatos, `ARTIGO2MD_GATEWAY_REPORT_QUEUE_SIZE` | sem fonte externa; 10 vezes o lote, para absorver ~10 lotes de relatos enquanto a API está indisponível |
+| Lote de `access-records` (CHK027) | **PROPOSTA — a aceitar** | **100** registros, `ARTIGO2MD_GATEWAY_REPORT_BATCH_SIZE` | derivado: registro < 512 bytes serializado, 100 × 512 = 51 200 B < 65 536 B (corpo do gateway, linha acima) |
+| Intervalo de envio dos relatos | **PROPOSTA — a aceitar** | **5 s**, `ARTIGO2MD_GATEWAY_REPORT_FLUSH_SECONDS` | sem fonte externa |
+| Tempo limite de conexão gateway → API (CHK062) | **PROPOSTA — a aceitar** | **5 s**, `ARTIGO2MD_GATEWAY_UPSTREAM_CONNECT_TIMEOUT` | sem fonte externa; a API está na mesma rede do compose |
+| Tempo limite de leitura, rotas sem SSE (CHK062) | **PROPOSTA — a aceitar** | **10 s**, `ARTIGO2MD_GATEWAY_UPSTREAM_READ_TIMEOUT` | sem fonte externa; vale também até os cabeçalhos do SSE |
+| Tempo limite de fluxo ocioso do SSE (CHK062) | **Derivado de fonte** | **45 s**, `ARTIGO2MD_GATEWAY_UPSTREAM_STREAM_IDLE_TIMEOUT` | 3 × `KEEPALIVE_SECONDS` = 15 s (`live.py:33`): três quadros `: keep-alive` seguidos ausentes indicam fluxo morto |
 | `R` (teto de linhas de registro sem token) | **POLÍTICA — operador (dec-024)** | **10 000** | nenhuma fonte externa |
 | `M` (origens rastreadas) e balde global | **POLÍTICA — operador (dec-024)** | **`M` = 10 000; balde global = 10 vezes o limite por origem na mesma janela (100 por 60 s)** | nenhuma fonte externa |
+
+Sem limite global (CHK025, dec-046): o operador aceitou não haver limite global de gerações simultâneas nem de tokens ativos; o limite é por token (gerações = 1 por token).
+
+**Nova tentativa (tarefa 1.4, dec-040, CHK062)**: `GET` de conversa e de mensagens: no máximo 1 nova tentativa, só quando a conexão
+falha ou esgota o tempo de conexão ANTES de qualquer resposta (idempotente); `POST /v1/gateway-engine/conversations`,
+`POST .../messages` e `POST .../access-records`: **nunca** repetidos automaticamente (criar conversa e perguntar não são
+idempotentes e uma repetição poderia gerar e cobrar duas vezes; o lote de relatos que falhou fica na fila para o próximo envio).
+Os itens marcados **PROPOSTA — a aceitar** acima vêm do plan sem fonte externa e não são política do operador até ele aceitar
+(são padrões configuráveis; os testes injetam os seus).
 
 Os valores marcados POLÍTICA eram recomendação do agente sem fonte externa; o operador os aceitou como política no
 bloqueio `block-002` (resposta registrada em dec-024, 2026-12-08), junto com gerações simultâneas por token = 1. São padrões
@@ -423,20 +479,24 @@ continuam citando as variáveis, e os testes injetam os próprios valores.
 - Serviço `cloudflared` com `profiles: ["tunnel"]`: nada sobe sem `--profile tunnel`; mesmas restrições de contêiner do `gateway`
   (`cap_drop: [ALL]`, `no-new-privileges`, sistema de arquivos somente leitura quando a imagem o permitir — a conferir na
   implementação, sem afirmar que a imagem oficial funciona assim). `command: tunnel --no-autoupdate
-  run` e o token por **variável de ambiente `TUNNEL_TOKEN`** (não pela linha de comando, para não aparecer na lista de
-  processos nem no `docker inspect` da linha de comando; o valor vem de `stack/.env` do usuário, nunca versionado).
+  run` e o token por **arquivo (`TUNNEL_TOKEN_FILE`)** (decisão do operador, tarefa 1.9.5, CHK039, dec-049: substitui a proposta
+  anterior de variável `TUNNEL_TOKEN`, que ficaria no ambiente do contêiner e no `docker inspect`). O arquivo fica FORA do git (no
+  diretório do usuário, fora da árvore versionada), é montado SOMENTE LEITURA no contêiner `cloudflared` (por exemplo em
+  `/run/secrets/tunnel_token`, [PROPOSTA — caminho a validar]) e `TUNNEL_TOKEN_FILE` aponta para ele. A documentação lida diz que
+  `token-file` exige `cloudflared` 2025.4.0 ou posterior (fato acima): a imagem fixada por digest (tarefa 7.3) MUST ser desta versão
+  ou mais nova. Nunca na linha de comando; o conteúdo do arquivo nunca é versionado, logado nem devolvido.
   Roteamento do túnel (hostname público → `http://gateway:8000`) é configurado na conta Cloudflare do usuário (túnel
   gerenciado remotamente), o que fixa o ÚNICO destino. Como o compose não controla esse mapeamento, a task de teste
   verifica por configuração do compose que o `cloudflared` só tem a rede em que o `gateway` está e nenhum acesso a
   `postgres`, `rabbitmq` ou `api` (rede dedicada `edge` com só `gateway` e `cloudflared`; o `gateway` participa também da
   rede padrão para alcançar a API). Assim, mesmo um mapeamento errado na conta Cloudflare não alcança a API.
 - `stack/up.sh`: gera `ARTIGO2MD_GATEWAY_ENGINE_KEY` quando ausente (mesmo trecho do token do app, `stack/up.sh:191-200`),
-  sem imprimir o valor; `TUNNEL_TOKEN` NUNCA é gerado (vem do usuário, FR-022) e fica ausente por padrão.
+  sem imprimir o valor; o token do túnel NUNCA é gerado (vem do usuário, FR-022): `stack/up.sh` não o cria e o perfil `tunnel` só sobe quando o arquivo existe.
 - Desligar o túnel = `docker compose --profile tunnel stop cloudflared` (a `desktop-sharing` orquestra); com o serviço
   parado, nenhum pedido externo chega ao gateway (US6 cenário 3).
 
 **Alternatives considered**: túnel rápido sem conta (descartado pelo operador, clarify Q2); `cloudflared` no host
-(descartado, acima); token por `--token` na linha de comando (descartado: visível em `ps`/inspeção).
+(descartado, acima); token por `--token` na linha de comando (descartado: visível em `ps`/inspeção); token por variável `TUNNEL_TOKEN` (descartado pelo operador, CHK039: fica no ambiente do contêiner).
 
 ---
 

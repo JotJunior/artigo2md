@@ -29,93 +29,93 @@ Escopo: backlog completo da feature `chat-gateway` (spec.md, plan.md, research.m
 
 Ref: checklists/api.md CHK049 [Ambiguity], CHK050 [Conflict], CHK051 [Ambiguity], CHK052 [Gap]; spec.md FR-016, FR-018, FR-025; contracts/gateway-external-http.md "Ordem de decisão" e "Códigos de erro"; contracts/gateway-engine-http.md "Códigos de erro", `POST /v1/gateway-engine/conversations` e `access-records`; docs/specs/chat-engine/contracts/chat-http.md ("formato do corpo → 400"). Bloqueia 2.1, 4.3, 4.4, 4.5, 6.7 e 8.1
 
-- [ ] 1.1.1 Montar, citando linha, a tabela rota × etapa da ordem de decisão (corpo/tipo, credencial, escopo, teto de custo, limite sem custo calculado, limite de gerações, limite de requisições) para as 4 rotas de conversa, dizendo quais etapas valem em cada uma; hoje a ordem do contrato externo é única e o contrato interno aplica teto, `unpriced` e limite de gerações também à criação de conversa, enquanto FR-016 fala só em "antes de iniciar qualquer geração"
-- [ ] 1.1.2 Registrar a Decisão (`state-decisions.sh register`, score >= 2) sobre se teto, `unpriced` e limite de gerações bloqueiam criar conversa e ler as próprias conversas, justificando por FR-016/FR-018 (leitura de conversa própria nunca contata o provedor)
-- [ ] 1.1.3 Unificar o código de campo desconhecido no corpo (conflito `400 invalid_request` do contrato externo e de `chat-http.md` contra `422 validation_failed` de `access-records`) e registrar a regra: o que o cliente externo vê e o que é só interno
-- [ ] 1.1.4 Resolver a ambiguidade de `POST /v1/conversations`: quando `404 not_found` é possível, dado que projeto inexistente e projeto fora do escopo devem responder igual (`403`, research D4); remover o `404` do contrato ou dizer exatamente a condição
-- [ ] 1.1.5 Definir o que o cliente externo recebe quando a API devolve códigos só internos ou de infraestrutura (`gateway_engine_key_invalid` 401, `gateway_not_configured` 503, `database_unavailable`, `internal_error`): mapeamento único para `gateway_unavailable`, sem vazar o código interno, e o que vai ao registro local
-- [ ] 1.1.6 Atualizar contracts/gateway-external-http.md ("Ordem de decisão", "Códigos de erro"), contracts/gateway-engine-http.md e quickstart.md (cenários 1.5, 1.6 e 4.x) conforme as Decisões
-- [ ] 1.1.7 Marcar CHK049, CHK050, CHK051 e CHK052 como `[x]` em checklists/api.md citando a Decisão e as seções alteradas
+- [x] 1.1.1 Montar, citando linha, a tabela rota × etapa da ordem de decisão (corpo/tipo, credencial, escopo, teto de custo, limite sem custo calculado, limite de gerações, limite de requisições) para as 4 rotas de conversa, dizendo quais etapas valem em cada uma; hoje a ordem do contrato externo é única e o contrato interno aplica teto, `unpriced` e limite de gerações também à criação de conversa, enquanto FR-016 fala só em "antes de iniciar qualquer geração"
+- [x] 1.1.2 Registrar a Decisão (`state-decisions.sh register`, score >= 2) sobre se teto, `unpriced` e limite de gerações bloqueiam criar conversa e ler as próprias conversas, justificando por FR-016/FR-018 (leitura de conversa própria nunca contata o provedor)
+- [x] 1.1.3 Unificar o código de campo desconhecido no corpo (conflito `400 invalid_request` do contrato externo e de `chat-http.md` contra `422 validation_failed` de `access-records`) e registrar a regra: o que o cliente externo vê e o que é só interno
+- [x] 1.1.4 Resolver a ambiguidade de `POST /v1/conversations`: quando `404 not_found` é possível, dado que projeto inexistente e projeto fora do escopo devem responder igual (`403`, research D4); remover o `404` do contrato ou dizer exatamente a condição
+- [x] 1.1.5 Definir o que o cliente externo recebe quando a API devolve códigos só internos ou de infraestrutura (`gateway_engine_key_invalid` 401, `gateway_not_configured` 503, `database_unavailable`, `internal_error`): mapeamento único para `gateway_unavailable`, sem vazar o código interno, e o que vai ao registro local
+- [x] 1.1.6 Atualizar contracts/gateway-external-http.md ("Ordem de decisão", "Códigos de erro"), contracts/gateway-engine-http.md e quickstart.md (cenários 1.5, 1.6 e 4.x) conforme as Decisões
+- [x] 1.1.7 Marcar CHK049, CHK050, CHK051 e CHK052 como `[x]` em checklists/api.md citando a Decisão e as seções alteradas
 
 ### 1.2 Fechar o registro de acesso: lista de `outcome`, desvio de FR-020/SC-008 e `GET /health` (security CHK033, CHK034, CHK035) `[C]`
 
 Ref: checklists/security.md CHK033 [Conflict], CHK034 [Conflict], CHK035 [Ambiguity]; spec.md FR-007, FR-020, FR-021, SC-008; research D8; data-model AccessRecord; contracts/gateway-engine-http.md `access-records`; quickstart 5.1, 6.2; plan.md Riscos 8. Bloqueia 2.1, 3.4, 4.5, 6.6 e 8.3
 
-- [ ] 1.2.1 Enumerar todas as recusas possíveis por rota e status (400 `invalid_request`, 401, 403, 404, 409 `conversation_busy`/`project_archived`, 413, 415, 422, 429, 500, 503 `assistant_unavailable`, `Host` malformado, rota inexistente, método não permitido, `/health`) e dizer qual `outcome` da lista fechada cobre cada uma, ou qual `outcome` novo entra
-- [ ] 1.2.2 Separar o que a API grava (`source = 'api'`) do que o gateway recusa sozinho (413, 415, `Host` malformado, `origin_not_allowed`, `route_not_found`) e fechar o contrato do relato (`POST /v1/gateway-engine/access-records`) para esses casos, sem conteúdo
-- [ ] 1.2.3 Registrar a Decisão sobre `GET /health`: gera ou não registro de acesso e passa ou não pelo limite por origem (recomendação a avaliar: sem credencial, sem registro por pedido, mas contado no limite por origem para não virar canal de exaustão); justificar contra FR-007 e FR-020
-- [ ] 1.2.4 Emendar spec.md FR-020 e SC-008 com a nota do desvio controlado já aceito pelo operador (agregação por origem, coalescência dos registros sem token, teto R com descarte dos mais antigos), sem apagar o texto original, e uma entrada em Clarifications
-- [ ] 1.2.5 Atualizar data-model.md (lista fechada de `outcome` e o `CHECK`), contracts/gateway-engine-http.md, contracts/gateway-external-http.md ("Registro de acesso") e quickstart.md (5.1, 6.2)
-- [ ] 1.2.6 Marcar CHK033, CHK034 e CHK035 como `[x]` em checklists/security.md citando a Decisão e as seções alteradas
+- [x] 1.2.1 Enumerar todas as recusas possíveis por rota e status (400 `invalid_request`, 401, 403, 404, 409 `conversation_busy`/`project_archived`, 413, 415, 422, 429, 500, 503 `assistant_unavailable`, `Host` malformado, rota inexistente, método não permitido, `/health`) e dizer qual `outcome` da lista fechada cobre cada uma, ou qual `outcome` novo entra
+- [x] 1.2.2 Separar o que a API grava (`source = 'api'`) do que o gateway recusa sozinho (413, 415, `Host` malformado, `origin_not_allowed`, `route_not_found`) e fechar o contrato do relato (`POST /v1/gateway-engine/access-records`) para esses casos, sem conteúdo
+- [x] 1.2.3 Registrar a Decisão sobre `GET /health`: gera ou não registro de acesso e passa ou não pelo limite por origem (recomendação a avaliar: sem credencial, sem registro por pedido, mas contado no limite por origem para não virar canal de exaustão); justificar contra FR-007 e FR-020
+- [x] 1.2.4 Emendar spec.md FR-020 e SC-008 com a nota do desvio controlado já aceito pelo operador (agregação por origem, coalescência dos registros sem token, teto R com descarte dos mais antigos), sem apagar o texto original, e uma entrada em Clarifications
+- [x] 1.2.5 Atualizar data-model.md (lista fechada de `outcome` e o `CHECK`), contracts/gateway-engine-http.md, contracts/gateway-external-http.md ("Registro de acesso") e quickstart.md (5.1, 6.2)
+- [x] 1.2.6 Marcar CHK033, CHK034 e CHK035 como `[x]` em checklists/security.md citando a Decisão e as seções alteradas
 
 ### 1.3 Fechar a borda: algoritmo da janela, regra de `Host` e CORS (security CHK023, CHK028, CHK029) `[A]`
 
 Ref: checklists/security.md CHK023 [Ambiguity], CHK028 [Conflict], CHK029 [Gap]; spec.md FR-019, FR-025, Edge Cases (`Origin`); research D5, D7; contracts/gateway-external-http.md "Origem, `Host` e CORS"; data-model AccessRecord `method`; quickstart 6. Bloqueia 6.1, 6.5, 6.7 e 8.1; o CORS padrão depende também de 1.9 (api CHK056)
 
-- [ ] 1.3.1 Escolher e escrever UM algoritmo para a janela dos limites (research D7 diz "janela fixa deslizante simples"): janela fixa, janela deslizante por registro de instantes ou balde de fichas, com o efeito em rajadas na fronteira e o cálculo do `Retry-After` (inteiro em segundos, arredondado para cima)
-- [ ] 1.3.2 Resolver o conflito de `Host`: research D5 prevê `ARTIGO2MD_GATEWAY_ALLOWED_HOSTS` opcional, o contrato externo diz que `Host` "não é usado nem restringido"; escolher uma regra única e dizer o que acontece com `Host` ausente, malformado ou fora da lista
-- [ ] 1.3.3 Definir, para o caso de `ARTIGO2MD_GATEWAY_ALLOWED_ORIGINS` preenchida: pré-voo `OPTIONS` (status, corpo), métodos permitidos, cabeçalhos permitidos (inclusive `Authorization`, `Content-Type`), `Access-Control-Max-Age` se houver, `allow_credentials=False`, e se `OPTIONS` entra no teste de cobertura e no conjunto fixo de `method` do registro
-- [ ] 1.3.4 Atualizar research.md D5 e D7, contracts/gateway-external-http.md ("Origem, `Host` e CORS", "Códigos de erro" para `Retry-After`), data-model.md (`method`) e quickstart.md (6.1 a 6.3)
-- [ ] 1.3.5 Marcar CHK023, CHK028 e CHK029 como `[x]` em checklists/security.md citando a Decisão e as seções alteradas
+- [x] 1.3.1 Escolher e escrever UM algoritmo para a janela dos limites (research D7 diz "janela fixa deslizante simples"): janela fixa, janela deslizante por registro de instantes ou balde de fichas, com o efeito em rajadas na fronteira e o cálculo do `Retry-After` (inteiro em segundos, arredondado para cima)
+- [x] 1.3.2 Resolver o conflito de `Host`: research D5 prevê `ARTIGO2MD_GATEWAY_ALLOWED_HOSTS` opcional, o contrato externo diz que `Host` "não é usado nem restringido"; escolher uma regra única e dizer o que acontece com `Host` ausente, malformado ou fora da lista
+- [x] 1.3.3 Definir, para o caso de `ARTIGO2MD_GATEWAY_ALLOWED_ORIGINS` preenchida: pré-voo `OPTIONS` (status, corpo), métodos permitidos, cabeçalhos permitidos (inclusive `Authorization`, `Content-Type`), `Access-Control-Max-Age` se houver, `allow_credentials=False`, e se `OPTIONS` entra no teste de cobertura e no conjunto fixo de `method` do registro
+- [x] 1.3.4 Atualizar research.md D5 e D7, contracts/gateway-external-http.md ("Origem, `Host` e CORS", "Códigos de erro" para `Retry-After`), data-model.md (`method`) e quickstart.md (6.1 a 6.3)
+- [x] 1.3.5 Marcar CHK023, CHK028 e CHK029 como `[x]` em checklists/security.md citando a Decisão e as seções alteradas
 
 ### 1.4 Quantificar filas, lotes, tempos limite e ruptura do fluxo SSE (security CHK027; api CHK061, CHK062) `[A]`
 
 Ref: checklists/security.md CHK027 [Gap]; checklists/api.md CHK061 [Gap], CHK062 [Gap]; data-model "Estado em memória"; contracts/gateway-engine-http.md ("valor definido na implementação"); contracts/gateway-external-http.md `POST .../messages`; research D2, D9, D10; docs/specs/chat-engine/contracts/chat-http.md ("Desconexão do cliente", cabeçalhos do SSE). Bloqueia 3.4, 6.2, 6.4, 6.6 e 8.1
 
-- [ ] 1.4.1 Definir o tamanho da fila de relatos do gateway e o tamanho máximo do lote de `access-records` com valor e fonte (ou **[POLÍTICA]** marcada como proposta do plan a ser aceita, nunca número sem origem), e o que acontece no excedente (descartar e contar, sem conteúdo)
-- [ ] 1.4.2 Definir os tempos limite das chamadas gateway → API (conexão, leitura, fluxo ocioso) e a política de nova tentativa por rota: leituras idempotentes podem repetir; `POST .../messages` nunca repete; valores como variáveis `ARTIGO2MD_GATEWAY_*` com padrão e a justificativa
-- [ ] 1.4.3 Definir o que o cliente externo recebe quando o fluxo API → gateway se rompe antes de `message_final` (quadro de erro terminal sem texto interno, ou corte da conexão) e quais cabeçalhos de resposta do SSE o gateway repassa (`Cache-Control: no-cache`, `X-Accel-Buffering: no`, como em `chat-http.md`)
-- [ ] 1.4.4 Atualizar data-model.md ("Estado em memória"), research.md (D2, D9, D10), contracts/gateway-engine-http.md, contracts/gateway-external-http.md e quickstart.md (4.x e 1.x do SSE)
-- [ ] 1.4.5 Marcar CHK027, CHK061 e CHK062 como `[x]` nos checklists citando a Decisão e as seções alteradas
+- [x] 1.4.1 Definir o tamanho da fila de relatos do gateway e o tamanho máximo do lote de `access-records` com valor e fonte (ou **[POLÍTICA]** marcada como proposta do plan a ser aceita, nunca número sem origem), e o que acontece no excedente (descartar e contar, sem conteúdo)
+- [x] 1.4.2 Definir os tempos limite das chamadas gateway → API (conexão, leitura, fluxo ocioso) e a política de nova tentativa por rota: leituras idempotentes podem repetir; `POST .../messages` nunca repete; valores como variáveis `ARTIGO2MD_GATEWAY_*` com padrão e a justificativa
+- [x] 1.4.3 Definir o que o cliente externo recebe quando o fluxo API → gateway se rompe antes de `message_final` (quadro de erro terminal sem texto interno, ou corte da conexão) e quais cabeçalhos de resposta do SSE o gateway repassa (`Cache-Control: no-cache`, `X-Accel-Buffering: no`, como em `chat-http.md`)
+- [x] 1.4.4 Atualizar data-model.md ("Estado em memória"), research.md (D2, D9, D10), contracts/gateway-engine-http.md, contracts/gateway-external-http.md e quickstart.md (4.x e 1.x do SSE)
+- [x] 1.4.5 Marcar CHK027, CHK061 e CHK062 como `[x]` nos checklists citando a Decisão e as seções alteradas
 
 ### 1.5 Registrar a prova de escopo de FR-010 em todas as ferramentas de leitura (security CHK009) `[C]`
 
 Ref: checklists/security.md CHK009 [Gap]; spec.md FR-010, SC-002; research D2 fato 5, D4; src/artigo2md/api/chat/tools.py (`_scope_projects`, `get_collection_stats`, `get_neighbor_passage`). Bloqueia 4.3, 4.4 e 8.3
 
-- [ ] 1.5.1 Ler `src/artigo2md/api/chat/tools.py` e confirmar, citando arquivo e linha de fato lidos, que `search_passages`, `get_collection_stats` e `get_neighbor_passage` só alcançam projetos do escopo da conversa (a pista do checklist cita `tools.py:419` e `tools.py:444-450`; conferir, não copiar)
-- [ ] 1.5.2 Acrescentar a evidência a research.md D2 (fato 5) e D4, com a conclusão para cada uma das três ferramentas; se alguma ferramenta alcançar projeto fora do escopo, registrar bloqueio humano em vez de prosseguir
-- [ ] 1.5.3 Acrescentar ao quickstart.md (1.x e SC-002) o caso de teste de cada ferramenta com `ref` de outro projeto e estatística fora do escopo
-- [ ] 1.5.4 Marcar CHK009 como `[x]` em checklists/security.md citando a evidência (arquivo e linha)
+- [x] 1.5.1 Ler `src/artigo2md/api/chat/tools.py` e confirmar, citando arquivo e linha de fato lidos, que `search_passages`, `get_collection_stats` e `get_neighbor_passage` só alcançam projetos do escopo da conversa (a pista do checklist cita `tools.py:419` e `tools.py:444-450`; conferir, não copiar)
+- [x] 1.5.2 Acrescentar a evidência a research.md D2 (fato 5) e D4, com a conclusão para cada uma das três ferramentas; se alguma ferramenta alcançar projeto fora do escopo, registrar bloqueio humano em vez de prosseguir
+- [x] 1.5.3 Acrescentar ao quickstart.md (1.x e SC-002) o caso de teste de cada ferramenta com `ref` de outro projeto e estatística fora do escopo
+- [x] 1.5.4 Marcar CHK009 como `[x]` em checklists/security.md citando a evidência (arquivo e linha)
 
 ### 1.6 Definir a recuperação de token bloqueado e a representação do bloqueio (security CHK007; api CHK069) `[A]`
 
 Ref: checklists/security.md CHK007 [Gap]; checklists/api.md CHK069 [Gap]; spec.md FR-015, FR-016, FR-017; data-model GatewayToken (valores derivados), TokenProjectScope, ExternalConversation (cascata); contracts/gateway-local-http.md "Representação `GatewayToken`"; plan.md Riscos 1 e 5. Bloqueia 2.4, 3.2, 5.1 e 8.1; a política de reabilitação depende também de 1.9 (security CHK025)
 
-- [ ] 1.6.1 Definir como o dono reabilita acesso de um token bloqueado por teto ou por respostas sem custo calculado (reemitir token, ou apagar conversas pelo app) e registrar que apagar conversa reduz também `unpriced_responses` de FR-017, não só o custo calculado
-- [ ] 1.6.2 Definir como a representação `GatewayToken` expõe o bloqueio: campo derivado (`blocked_reason` com `cost_cap_reached | unpriced_limit_reached | null`) e o valor de N configurado, sem alterar `state` (`active | expired | revoked`); marcar o campo como proposta do contrato
-- [ ] 1.6.3 Atualizar plan.md (Riscos 1 e 5), data-model.md (valores derivados), contracts/gateway-local-http.md (`GatewayToken`, `GET /v1/gateway/tokens`) e quickstart.md (4.x e 3.x)
-- [ ] 1.6.4 Marcar CHK007 e CHK069 como `[x]` nos checklists citando a Decisão e as seções alteradas
+- [x] 1.6.1 Definir como o dono reabilita acesso de um token bloqueado por teto ou por respostas sem custo calculado (reemitir token, ou apagar conversas pelo app) e registrar que apagar conversa reduz também `unpriced_responses` de FR-017, não só o custo calculado
+- [x] 1.6.2 Definir como a representação `GatewayToken` expõe o bloqueio: campo derivado (`blocked_reason` com `cost_cap_reached | unpriced_limit_reached | null`) e o valor de N configurado, sem alterar `state` (`active | expired | revoked`); marcar o campo como proposta do contrato
+- [x] 1.6.3 Atualizar plan.md (Riscos 1 e 5), data-model.md (valores derivados), contracts/gateway-local-http.md (`GatewayToken`, `GET /v1/gateway/tokens`) e quickstart.md (4.x e 3.x)
+- [x] 1.6.4 Marcar CHK007 e CHK069 como `[x]` nos checklists citando a Decisão e as seções alteradas
 
 ### 1.7 Definir o formato de `cost_cap_usd`, a paginação de tokens e o `Retry-After` de gerações (api CHK045, CHK064, CHK058) `[M]`
 
 Ref: checklists/api.md CHK045 [Gap], CHK064 [Gap], CHK058 [Ambiguity]; contracts/gateway-local-http.md `POST /v1/gateway/tokens` e `GET /v1/gateway/tokens`; data-model GatewayToken (`cost_cap_usd numeric > 0`); contracts/gateway-external-http.md "Códigos de erro" (`gateway_generation_limit`); docs/specs/chat-engine/contracts/chat-http.md (representação de custo). Bloqueia 2.1, 5.1 e 6.7
 
-- [ ] 1.7.1 Especificar o formato aceito de `cost_cap_usd` na entrada (decimal em texto: notação sem expoente, ponto como separador, máximo de casas decimais, valor máximo ou ausência dele, valor `0` e negativo recusados com `422` e mensagem em português), alinhado à representação de custo da chat-engine
-- [ ] 1.7.2 Decidir entre paginar `GET /v1/gateway/tokens` (`limit`/`offset`, padrão e máximo como `DEFAULT_PAGE`/`MAX_PAGE` de `conversations.py`) ou impor um teto de tokens ativos que dispense paginação; registrar a Decisão
-- [ ] 1.7.3 Definir o critério de `Retry-After` em `gateway_generation_limit` (sempre enviado com estimativa fixa, ou nunca enviado porque o fim da geração não é previsível) e escrever no contrato
-- [ ] 1.7.4 Atualizar contracts/gateway-local-http.md, contracts/gateway-external-http.md, data-model.md e quickstart.md
-- [ ] 1.7.5 Marcar CHK045, CHK064 e CHK058 como `[x]` nos checklists citando a Decisão
+- [x] 1.7.1 Especificar o formato aceito de `cost_cap_usd` na entrada (decimal em texto: notação sem expoente, ponto como separador, máximo de casas decimais, valor máximo ou ausência dele, valor `0` e negativo recusados com `422` e mensagem em português), alinhado à representação de custo da chat-engine
+- [x] 1.7.2 Decidir entre paginar `GET /v1/gateway/tokens` (`limit`/`offset`, padrão e máximo como `DEFAULT_PAGE`/`MAX_PAGE` de `conversations.py`) ou impor um teto de tokens ativos que dispense paginação; registrar a Decisão
+- [x] 1.7.3 Definir o critério de `Retry-After` em `gateway_generation_limit` (sempre enviado com estimativa fixa, ou nunca enviado porque o fim da geração não é previsível) e escrever no contrato
+- [x] 1.7.4 Atualizar contracts/gateway-local-http.md, contracts/gateway-external-http.md, data-model.md e quickstart.md
+- [x] 1.7.5 Marcar CHK045, CHK064 e CHK058 como `[x]` nos checklists citando a Decisão
 
 ### 1.8 Expor a marca de conversa externa ao app (api CHK046) `[A]`
 
 Ref: checklists/api.md CHK046 [Gap]; spec.md P2, "Origem" e fronteira de escopo (`desktop-sharing`); contracts/gateway-local-http.md; docs/specs/chat-engine/contracts/chat-http.md (representação `Conversation`); plan.md "Project Structure" (`conversations.py` refatorado "sem mudar comportamento"); docs/roadmap.md item 16. Bloqueia 2.3, 4.2 e 8.1
 
-- [ ] 1.8.1 Verificar em `docs/roadmap.md` (item 16) e na spec o que a `desktop-sharing` precisa para listar conversas externas identificadas; citar o texto, sem presumir
-- [ ] 1.8.2 Registrar a Decisão sobre o mínimo que esta feature expõe: p. ex. campo derivado opcional em `Conversation` do app (`external`, `token_id`) ou rota local de consulta por token; avaliar o efeito sobre o contrato `chat-http.md` (campo novo opcional é compatível) e sobre o plano de `conversations.py`
-- [ ] 1.8.3 Atualizar spec.md (P2 e a fronteira de escopo, se mudar o que entra), plan.md ("Project Structure" e "Riscos"), data-model.md (junção com `gateway_conversations`), contracts/gateway-local-http.md e, se tocar a representação da chat-engine, `docs/specs/chat-engine/contracts/chat-http.md` como emenda aditiva
-- [ ] 1.8.4 Marcar CHK046 como `[x]` em checklists/api.md citando a Decisão
+- [x] 1.8.1 Verificar em `docs/roadmap.md` (item 16) e na spec o que a `desktop-sharing` precisa para listar conversas externas identificadas; citar o texto, sem presumir
+- [x] 1.8.2 Registrar a Decisão sobre o mínimo que esta feature expõe: p. ex. campo derivado opcional em `Conversation` do app (`external`, `token_id`) ou rota local de consulta por token; avaliar o efeito sobre o contrato `chat-http.md` (campo novo opcional é compatível) e sobre o plano de `conversations.py`
+- [x] 1.8.3 Atualizar spec.md (P2 e a fronteira de escopo, se mudar o que entra), plan.md ("Project Structure" e "Riscos"), data-model.md (junção com `gateway_conversations`), contracts/gateway-local-http.md e, se tocar a representação da chat-engine, `docs/specs/chat-engine/contracts/chat-http.md` como emenda aditiva
+- [x] 1.8.4 Marcar CHK046 como `[x]` em checklists/api.md citando a Decisão
 
 ### 1.9 Aplicar as decisões do dono sobre os 8 itens `{humano}` (security CHK005, CHK018, CHK025, CHK031, CHK036, CHK039; api CHK056, CHK066) `[C]`
 
 Ref: checklists/security.md CHK005, CHK018, CHK025, CHK031, CHK036, CHK039 {humano}; checklists/api.md CHK056, CHK066 {humano}; spec.md FR-009, FR-018, FR-019, FR-020, FR-022, P8; research D2 ("Limite do isolamento"), D5, D10, D11; plan.md Riscos 6 e 9; constitution Princípio I, Exceção B. **Pendência humana: os 8 itens estão reunidos em UM bloqueio humano registrado ao fim do `create-tasks`; esta tarefa só executa depois da resposta do operador (nunca presumir).** Bloqueia 3.1, 3.3, 3.4, 6.1, 7.3 e 8.1
 
-- [ ] 1.9.1 Ler a resposta do bloqueio humano (`bloqueios.sh list`) e registrar uma Decisão por item, citando a opção escolhida e a recomendação do agente; item sem resposta permanece `[ ]` e a tarefa encerra a onda com bloqueio
-- [ ] 1.9.2 Aplicar CHK005 (limite superior de validade e de teto de custo) em spec.md FR-009, data-model.md (`expires_at`, `cost_cap_usd`) e contracts/gateway-local-http.md (`POST /v1/gateway/tokens`), com variáveis `ARTIGO2MD_GATEWAY_*` se o limite for configurável
-- [ ] 1.9.3 Aplicar CHK025 (limite global de gerações simultâneas e de tokens ativos) em spec.md FR-018, research D10, data-model.md e quickstart.md 4.x, ou registrar a aceitação explícita do risco
-- [ ] 1.9.4 Aplicar CHK018 (risco residual de gateway comprometido alcançar as rotas sem autenticação da API) em plan.md Riscos 6 e em `docs/roadmap.md` (mitigação estrutural), sem implementar a mitigação nesta feature se o dono decidir adiá-la
-- [ ] 1.9.5 Aplicar CHK031 (confidencialidade em trânsito dependente da borda Cloudflare e HTTP na rede `edge`) em research D5/D11, plan.md Riscos 9 e no aviso que a `desktop-sharing` mostrará; aplicar CHK039 (`TUNNEL_TOKEN` por ambiente ou `TUNNEL_TOKEN_FILE`) em research D11, FR-022 e quickstart.md 7.x
-- [ ] 1.9.6 Aplicar CHK036 (retenção sem prazo do IP de terceiros, inclusive linhas sem token) em spec.md P8, data-model.md (`origin`, retenção) e contracts/gateway-local-http.md; aplicar CHK056 (CORS e navegador por padrão) em research D5 e contracts/gateway-external-http.md; aplicar CHK066 (política de quebra e descontinuação do contrato externo) em contracts/gateway-external-http.md
-- [ ] 1.9.7 Marcar os 8 itens como `[x]` nos checklists citando a Decisão e o artefato alterado
+- [x] 1.9.1 Ler a resposta do bloqueio humano (`bloqueios.sh list`) e registrar uma Decisão por item, citando a opção escolhida e a recomendação do agente; item sem resposta permanece `[ ]` e a tarefa encerra a onda com bloqueio
+- [x] 1.9.2 Aplicar CHK005 (limite superior de validade e de teto de custo) em spec.md FR-009, data-model.md (`expires_at`, `cost_cap_usd`) e contracts/gateway-local-http.md (`POST /v1/gateway/tokens`), com variáveis `ARTIGO2MD_GATEWAY_*` se o limite for configurável
+- [x] 1.9.3 Aplicar CHK025 (limite global de gerações simultâneas e de tokens ativos) em spec.md FR-018, research D10, data-model.md e quickstart.md 4.x, ou registrar a aceitação explícita do risco
+- [x] 1.9.4 Aplicar CHK018 (risco residual de gateway comprometido alcançar as rotas sem autenticação da API) em plan.md Riscos 6 e em `docs/roadmap.md` (mitigação estrutural), sem implementar a mitigação nesta feature se o dono decidir adiá-la
+- [x] 1.9.5 Aplicar CHK031 (confidencialidade em trânsito dependente da borda Cloudflare e HTTP na rede `edge`) em research D5/D11, plan.md Riscos 9 e no aviso que a `desktop-sharing` mostrará; aplicar CHK039 (`TUNNEL_TOKEN` por ambiente ou `TUNNEL_TOKEN_FILE`) em research D11, FR-022 e quickstart.md 7.x
+- [x] 1.9.6 Aplicar CHK036 (retenção sem prazo do IP de terceiros, inclusive linhas sem token) em spec.md P8, data-model.md (`origin`, retenção) e contracts/gateway-local-http.md; aplicar CHK056 (CORS e navegador por padrão) em research D5 e contracts/gateway-external-http.md; aplicar CHK066 (política de quebra e descontinuação do contrato externo) em contracts/gateway-external-http.md
+- [x] 1.9.7 Marcar os 8 itens como `[x]` nos checklists citando a Decisão e o artefato alterado
 
 ---
 
@@ -238,7 +238,7 @@ Ref: research D2 ("Credencial interna"), D10; contracts/gateway-engine-http.md "
 Ref: plan.md "Project Structure" (`conversations.py`: "sem mudar comportamento"); research D2; src/artigo2md/api/routes/conversations.py; spec.md FR-006, SC-004; resultado de 1.8. Depende de 1.8
 
 - [ ] 4.2.1 Mapear, citando linha, o que `post_message` faz hoje (validação, lock da conversa, `ChatEngine`, SSE, desconexão) e o que precisa ser reaproveitado pela rota interna
-- [ ] 4.2.2 Extrair a função compartilhada sem mudar o comportamento observável da rota do app; aplicar a emenda aditiva de 1.8 se houver campo novo na representação
+- [ ] 4.2.2 Extrair a função compartilhada sem mudar o comportamento observável da rota do app; aplicar a emenda aditiva de 1.8: campo `gateway_token_id` na representação `Conversation` do app E na tabela de `docs/specs/chat-engine/contracts/chat-http.md` (juntos, para `tests/test_api_chat_contract.py` seguir verde)
 - [ ] 4.2.3 Rodar a suíte `tests/test_chat_*` existente e confirmar que passa sem alteração (regressão da chat-engine)
 - [ ] 4.2.4 Teste novo que prova que a função compartilhada, chamada com conversa `read_only`, nunca cria nem oferece `propose_action`
 

@@ -71,7 +71,7 @@ Nenhuma violação a justificar (sem Complexity Tracking).
 | D8 | Registro de acesso por pedido (agregado só nas recusas por origem), sem conteúdo | research D8 |
 | D9 | Projeção por lista de permissão; SSE reescrito quadro a quadro | research D9 |
 | D10 | Valores numéricos com e sem fonte; sem fonte externa ⇒ política decidida pelo operador (`block-002`, dec-024) | research D10 |
-| D11 | Compose: `gateway` sem porta publicada; `cloudflared` em perfil `tunnel`, rede `edge`, `TUNNEL_TOKEN` por ambiente | research D11 |
+| D11 | Compose: `gateway` sem porta publicada; `cloudflared` em perfil `tunnel`, rede `edge`, token do túnel por arquivo (`TUNNEL_TOKEN_FILE`, dec-049) | research D11 |
 
 ## Convenções de Borda
 
@@ -120,7 +120,7 @@ src/artigo2md/
 │   ├── deps.py                      # + serviço do plano de controle em Services (editar)
 │   ├── routes/
 │   │   ├── __init__.py              # incluir os dois roteadores novos (editar)
-│   │   ├── conversations.py         # extrair função compartilhada de post_message, sem mudar comportamento (editar)
+│   │   ├── conversations.py         # extrair função compartilhada de post_message, sem mudar comportamento; e acrescentar o campo aditivo `gateway_token_id` à representação `Conversation` do app (editar; tarefa 1.8)
 │   │   ├── gateway_admin.py         # (novo) /v1/gateway/*, token do app
 │   │   └── gateway_engine.py        # (novo) /v1/gateway-engine/*, credencial interna
 │   └── gateway/                     # (novo) plano de controle: tokens.py, usage.py, limits.py, records.py, service.py
@@ -149,25 +149,33 @@ plano de controle fica dentro da API porque é lá que estão o banco, o `ChatEn
 
 1. **Apagar conversa reduz o custo acumulado calculado** (conversas de token somem por cascata). Mitigação desta feature: nenhuma
    rota externa apaga; o app pode. Alternativa (ledger de custo próprio) rejeitada por duplicar fonte de verdade; o operador não fez
-   objeção (`block-002`, dec-024); a registrar também para a `desktop-sharing` avisar.
+   objeção (`block-002`, dec-024); a registrar também para a `desktop-sharing` avisar. **Efeito também em `unpriced_responses` (FR-017)**: apagar conversas reduz a contagem de respostas sem custo calculado, não só o custo; é o caminho de recuperação junto de reemitir token (tarefa 1.6, dec-041, CHK007; `gateway-local-http.md`, `blocked_reason`).
 2. **Credencial interna vazada**: sozinha não abre as rotas internas (falta token externo válido) e, nelas, só alcança conversas `read_only`; NÃO protege as demais rotas da API, que não têm autenticação (research D2, "Limite do isolamento"); rotação:
    regenerar a variável em `stack/.env` e reiniciar os dois serviços (rotação automática é N/A, spec).
 3. **Cabeçalhos de origem forjáveis dentro da rede do compose**: informativo; limite por origem tem balde global de reserva (D5, D7).
 4. **Limites em memória** reiniciam com a API; **lock por token** pressupõe API de um único processo (premissa existente).
 5. **Custo `unavailable` por desconexão** (fato: `cycle.py:305-306`; research D6): toda geração cancelada fica `unavailable` e o gasto real
    dela não entra no acumulado; a regra FR-017 é o que impede gasto sem limite por abortos propositais, e um cliente legítimo que
-   desconecta N vezes é bloqueado; o padrão N = 3 foi decidido pelo operador ciente disso (`block-002`, dec-024).
+   desconecta N vezes é bloqueado; o padrão N = 3 foi decidido pelo operador ciente disso (`block-002`, dec-024). O app vê o bloqueio por `blocked_reason` e `unpriced_limit` na representação `GatewayToken` (tarefa 1.6, CHK069); reabilitar = reemitir token ou apagar conversas do token.
 6. **Gateway comprometido alcança as rotas sem autenticação da API** (achado de segurança medium, research D2, "Limite do
    isolamento"): só `/v1/conversations` e `/v1/assistant` exigem o token do app; as demais rotas confiam no loopback. Sem rota que execute
    código no gateway e sem URL vinda do cliente, o cenário exige uma vulnerabilidade no próprio gateway; a mitigação estrutural
-   (autenticar toda a API ou segregar rota/porta) fica fora desta feature e é recomendada ao operador.
+   (autenticar toda a API ou segregar rota/porta) fica fora desta feature e é recomendada ao operador. **Aceito pelo operador (tarefa 1.9.4, CHK018, dec-045)** e registrado no roadmap como pendência estrutural.
 7. **`Host` da chamada gateway → API**: fixo em `127.0.0.1` por causa do `HostGuard` da API (research D2).
 8. **Interpretação de FR-007** ("sem contatar o motor") e **desvio controlado de FR-020/SC-008** (registro agregado por origem
    bloqueada): explicitados em research D2 e D8; o operador não fez objeção a eles nem ao caminho gateway fino + plano de controle
    na API (research D2) (`block-002`, dec-024).
 9. **Imagem do `cloudflared`**: tag/digest e consulta ao Docker Hub ficam para a implementação (D1); a documentação oficial lida não
-   define o `Host` padrão entregue à origem nem afirma a terminação TLS (D5): o gateway não depende de nenhum dos dois.
-10. **Superfície OWASP para o gate de segurança**: token em cabeçalho (nunca em URL), comparação de credencial interna em tempo
+   define o `Host` padrão entregue à origem nem afirma a terminação TLS (D5): o gateway não depende de nenhum dos dois. **Aceito pelo operador (tarefa 1.9.5, CHK031, dec-047)**: confidencialidade em trânsito depende da borda Cloudflare; trecho `cloudflared` → gateway em HTTP na rede `edge`; aviso explícito na tela do desktop. Token do túnel por `TUNNEL_TOKEN_FILE` (CHK039, dec-049).
+10. **Marca de conversa externa no app** (tarefa 1.8, dec-043, CHK046): `Conversation` do app ganha `gateway_token_id` (derivado por junção com
+   `gateway_conversations`; `null` para conversa do app), emenda aditiva em `chat-http.md` (a emenda em `docs/specs/chat-engine/contracts/chat-http.md` é aplicada junto da implementação, tarefa 4.2.2: o teste `tests/test_api_chat_contract.py` exige que todo campo do contrato seja observado, então antecipar o campo no contrato quebraria a suíte); a projeção do gateway a descarta. Risco: a
+   leitura e a listagem do chat-engine passam a juntar uma tabela; o app continua podendo perguntar e apagar em conversa externa (apagar
+   reduz custo e contagem, Risco 1).
+12. **Sem limite global de gerações nem de tokens ativos** (tarefa 1.9.3, CHK025, dec-046): risco aceito pelo operador; vários tokens podem
+   esgotar a chave do LLM e a máquina juntos.
+13. **IP de origem de terceiros** (tarefa 1.9.6, CHK036, dec-048): dado pessoal com retenção limitada por teto `R` (sem token) e por
+   apagamento manual por token; sem apagamento manual das linhas sem token nesta feature.
+11. **Superfície OWASP para o gate de segurança**: token em cabeçalho (nunca em URL), comparação de credencial interna em tempo
    constante, SSE (injeção de quadro: o gateway só emite quadros que ele mesmo serializa), SSRF (o gateway só fala com a URL fixa da
    API; nenhuma URL vem do cliente), exaustão (limites, corpo máximo, fila limitada), enumeração (401/403/404 uniformes), logs sem
    conteúdo, isolamento por teste de import (FR-005).

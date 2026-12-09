@@ -11,6 +11,12 @@ herdadas (fonte: `docs/specs/chat-engine/contracts/chat-http.md`, texto de abert
 com fuso, ids inteiros, erro `{"error": {"code", "message"}}` com mensagem em português, documentação automática desligada
 (`/docs`, `/redoc`, `/openapi.json` ⇒ 404). Campo novo opcional em resposta é compatível: o cliente MUST ignorar campos desconhecidos.
 
+**Política de versão e de quebra (tarefa 1.9.6, CHK066, dec-051; prazo = **[POLÍTICA — operador, dec-035]**)**: o prefixo `/v1` só recebe mudanças ADITIVAS (rota nova, campo
+opcional novo em resposta, valor novo em enum que o cliente deve tolerar). Mudança incompatível (remover ou renomear rota ou campo,
+mudar tipo, significado ou status) exige `/v2` publicado em paralelo, com aviso aos operadores (nota de lançamento e documentação do
+contrato) e **convivência mínima de 90 dias** entre a publicação do `/v2` e a retirada do `/v1`. O gateway não faz retirada antes
+desse prazo.
+
 Cobertura: o teste de cobertura do gateway compara as rotas registradas no app do gateway com os títulos `##` deste
 arquivo no formato `` `MÉTODO /caminho` ``; toda rota registrada precisa estar aqui e vice-versa (FR-026, SC-010). Qualquer
 outra rota (escrita, conversão, reprocessamento, gestão, download, proposta, apagar, cancelar, listar conversas) NÃO existe
@@ -28,10 +34,20 @@ Qualquer falha de credencial (ausente, repetida, fora do formato, desconhecida, 
 
 ## Origem, `Host` e CORS (research D5)
 
-- `Host`: não é usado nem restringido (o gateway não usa `HostGuard`); só se exige um único cabeçalho bem formado.
+- `Host`: exatamente um cabeçalho, de 1 a 255 bytes, sem caracteres de controle; ausente, duplicado ou malformado ⇒ `400
+  invalid_request`. Qualquer `Host` bem formado é aceito (não há `ARTIGO2MD_GATEWAY_ALLOWED_HOSTS`); o valor nunca é usado para
+  montar URL nem é registrado (tarefa 1.3, dec-039, CHK028).
+- **Padrão (tarefa 1.9.6, CHK056, dec-050)**: recusa de `Origin` mantida por padrão; quem libera navegador é o operador, pela lista `ARTIGO2MD_GATEWAY_ALLOWED_ORIGINS` (a `desktop-sharing` pode expô-la depois).
 - `Origin` presente (pedido de navegador) ⇒ `403 origin_not_allowed`, salvo origem exata listada em
   `ARTIGO2MD_GATEWAY_ALLOWED_ORIGINS` (vazia por padrão). Sem `Origin` (script, `curl`) é aceito.
+- Com a lista preenchida (CHK029): pré-voo `OPTIONS` de origem listada ⇒ `204` sem corpo com `Access-Control-Allow-Origin` = origem
+  exata, `Vary: Origin`, `Access-Control-Allow-Methods: GET, POST`, `Access-Control-Allow-Headers: Authorization, Content-Type`,
+  `Access-Control-Expose-Headers: Retry-After`, sem `Access-Control-Allow-Credentials` e sem `Access-Control-Max-Age`; origem não
+  listada ⇒ `403 origin_not_allowed`. `OPTIONS` não é rota do contrato e não entra no teste de cobertura; entra no conjunto
+  fixo de `method` do registro. Detalhe em research D5.
 - Corpo: só `application/json` (415) e até o limite do gateway (413), ambos antes de qualquer outra coisa.
+- Limites com janela: algoritmo único "janela deslizante por registro de instantes" (research D7): no máximo `L` pedidos em
+  qualquer intervalo de `W` s; `Retry-After` = `ceil(instante_mais_antigo + W - agora)`, inteiro em segundos, mínimo `1`.
 
 ## Códigos de erro (acrescentados; detalhe de status e mensagem)
 
@@ -42,7 +58,7 @@ Qualquer falha de credencial (ausente, repetida, fora do formato, desconhecida, 
 | 403 | `gateway_cost_cap_reached` | "O teto de custo deste token foi atingido." | custo acumulado calculado >= teto (FR-016) |
 | 403 | `gateway_unpriced_limit_reached` | "Este token atingiu o limite de respostas sem custo calculado." | contagem sem custo calculado >= N (FR-017); distinto de `gateway_cost_cap_reached` |
 | 429 | `gateway_rate_limited` | "Muitos pedidos em pouco tempo; tente de novo em alguns segundos." | limite de requisições do token ou de recusas da origem (FR-019); cabeçalho `Retry-After` (segundos inteiros) |
-| 429 | `gateway_generation_limit` | "Há gerações demais em andamento para este token; aguarde uma terminar." | limite de gerações simultâneas (FR-018); `Retry-After` quando houver estimativa |
+| 429 | `gateway_generation_limit` | "Há gerações demais em andamento para este token; aguarde uma terminar." | limite de gerações simultâneas (FR-018); **nunca** envia `Retry-After` (o fim de uma geração não é previsível; não há estimativa honesta; tarefa 1.7, dec-042, CHK058) |
 | 503 | `gateway_unavailable` | "O serviço de conversa não está disponível agora." | API/banco inalcançável, sem detalhe interno |
 
 Códigos reutilizados (mesmo significado de `chat-http.md`): `invalid_request` (400), `origin_not_allowed` (403), `not_found`
@@ -50,10 +66,68 @@ Códigos reutilizados (mesmo significado de `chat-http.md`): `invalid_request` (
 `unsupported_media_type` (415), `validation_failed` (422), `assistant_unavailable` (503, com a razão em português da
 disponibilidade; nada foi enviado a provedor algum — FR-004 da chat-engine), `internal_error` (500).
 
-Ordem de decisão num pedido (a primeira que falhar responde): forma do pedido (`Origin`, `Content-Type`, tamanho) → rota
-existente → limite de recusas da origem → formato do token → token válido, não revogado e não expirado → limite de
-requisições do token → corpo e parâmetros → escopo/propriedade da conversa → teto de custo → limite sem custo calculado →
-limite de gerações → ocupada/arquivado/índice/disponibilidade → geração.
+### Ordem de decisão e etapas por rota (tarefa 1.1, Decisão dec-037; fecha api CHK049)
+
+Etapas, na ordem; a primeira que falhar responde e as seguintes não são avaliadas:
+
+| Etapa | Verificação | Erro |
+|-------|-------------|------|
+| E1 | forma do pedido: `Origin`, `Host`, `Content-Type`, tamanho | 403 `origin_not_allowed`, 400 `invalid_request`, 415, 413 |
+| E2 | rota e método existem | 404 `not_found` |
+| E3 | limite de recusas da origem | 429 `gateway_rate_limited` |
+| E4 | formato do token | 401 `gateway_token_invalid` |
+| E5 | token conhecido, não revogado, não expirado | 401 `gateway_token_invalid` |
+| E6 | limite de requisições do token | 429 `gateway_rate_limited` |
+| E7 | corpo e parâmetros (JSON, campos, faixas) | 400 `invalid_request`, 422 `validation_failed` |
+| E8 | escopo (`project_id` do corpo) ou propriedade (conversa do token) | 403 `gateway_project_not_allowed`, 404 `not_found` |
+| E9 | teto de custo | 403 `gateway_cost_cap_reached` |
+| E10 | limite de respostas sem custo calculado | 403 `gateway_unpriced_limit_reached` |
+| E11 | limite de gerações simultâneas | 429 `gateway_generation_limit` |
+| E12 | conversa ocupada, projeto arquivado, índice, disponibilidade do assistente | 409 `conversation_busy`, 409 `project_archived`, 503 `assistant_unavailable` |
+| E13 | geração (SSE) | `message_started` ... `message_final` |
+
+Quais etapas valem em cada rota (`x` = vale; `-` = não se aplica; a coluna E12 diz o que dela se aplica):
+
+| Rota | E1 | E2 | E3 | E4-E5 | E6 | E7 | E8 | E9-E11 | E12 | E13 |
+|------|----|----|----|-------|----|----|----|--------|-----|-----|
+| `GET /health` | x | x | - (não é recusa; ver `GET /health`) | - (sem credencial) | - | - | - | - | - | - |
+| `POST /v1/conversations` | x | x | x | x | x | x | x (`project_id` no escopo) | **-** | só `project_archived` | - |
+| `GET /v1/conversations/{conversation_id}` | x | x | x | x | x | x (id inteiro positivo) | x (propriedade) | **-** | - | - |
+| `GET /v1/conversations/{conversation_id}/messages` | x | x | x | x | x | x (`limit`, `offset`) | x (propriedade) | **-** | - | - |
+| `POST /v1/conversations/{conversation_id}/messages` | x | x | x | x | x | x | x (propriedade) | x | todas | x |
+
+Regra (Decisão dec-037 (tarefa 1.1)): teto de custo, limite sem custo calculado e limite de gerações simultâneas bloqueiam **apenas**
+`POST .../messages`, isto é, só o que inicia uma geração e contata o provedor (FR-016, FR-018). Criar conversa e ler as
+próprias conversas e mensagens nunca contatam o provedor nem aumentam o custo, então um token no teto continua podendo ler o que
+já gerou; a recusa de uma nova pergunta é que protege o gasto. O contrato interno segue a mesma regra
+(`gateway-engine-http.md`).
+
+### Códigos de erro vindos da API (tarefa 1.1; fecha api CHK052)
+
+O gateway repassa ao cliente externo só os códigos deste contrato. Qualquer resposta da API fora dessa lista é mapeada para
+**um único** `503 gateway_unavailable` com a mensagem fixa da tabela acima, sem repassar o código interno, o texto nem o
+corpo da API. Mapeamento fechado:
+
+| Origem (resposta da API ou falha de transporte) | O que o cliente externo recebe | O que vai ao registro local |
+|-------------------------------------------------|--------------------------------|-----------------------------|
+| `401 gateway_engine_key_invalid` | `503 gateway_unavailable` | `outcome = unavailable`, `status = 503`; o código interno só vai ao log filtrado do gateway (sem conteúdo) |
+| `503 gateway_not_configured` | `503 gateway_unavailable` | idem |
+| `503 database_unavailable` | `503 gateway_unavailable` | idem |
+| `500 internal_error` ou qualquer 5xx não listado | `503 gateway_unavailable` | idem |
+| API inalcançável, conexão recusada, tempo esgotado | `503 gateway_unavailable` | idem |
+| código desconhecido (não listado neste contrato) | `503 gateway_unavailable` | idem |
+| `500 internal_error` do próprio gateway (defeito dele) | `500 internal_error` | `outcome = unavailable`, `status = 500` |
+
+Os códigos `401 gateway_token_invalid`, `403 gateway_*`, `429 gateway_*`, `404 not_found`, `409`, `422` e `assistant_unavailable`
+que a API devolve com o mesmo significado deste contrato passam com o mesmo status e mensagem.
+
+### Corpo malformado vs. valor inválido (tarefa 1.1; fecha api CHK050)
+
+Regra única em todas as superfícies, a de `chat-http.md` ("formato do corpo → 400"): corpo que não é JSON objeto, campo
+desconhecido (`extra="forbid"`) ou tipo errado ⇒ `400 invalid_request`; campo conhecido com valor fora da faixa ou ausente
+quando obrigatório ⇒ `422 validation_failed` (a mensagem cita só o nome do campo). A superfície interna `access-records` segue a
+mesma regra: campo desconhecido ⇒ `400 invalid_request`. O cliente externo só vê os dois códigos acima; nenhum erro de
+validação interno chega a ele com outro código.
 
 ## Representações (projeção por lista de permissão; campos não listados nunca saem)
 
@@ -124,7 +198,7 @@ Mesma forma de `chat-http.md` (`citations`, `numbers`, `rejected_citations`, `un
 
 > **Proposta**
 
-`200 {"status": "ok", "service": "artigo2md-gateway", "version": "<versão do pacote>"}`. Sem credencial, não toca a API nem o banco.
+`200 {"status": "ok", "service": "artigo2md-gateway", "version": "<versão do pacote>"}`. Sem credencial, não toca a API nem o banco. **Sem registro de acesso** e **fora do limite de recusas por origem** (decisão da tarefa 1.2, dec-038): a rota não é uma recusa, responde sem I/O (custo constante, não chama a API nem o banco) e por isso não é canal de exaustão do backend; só as guardas de forma (E1: `Host`, `Origin`, corpo) e a de rota/método (E2) se aplicam. Um `GET /health` com `Origin` fora da lista continua `403 origin_not_allowed`.
 
 ## `POST /v1/conversations`
 
@@ -139,23 +213,26 @@ Cria uma conversa `read_only` sobre um projeto do escopo do token. Corpo (`extra
 - `project_id`: inteiro positivo, **obrigatório** (sem escopo "todos os projetos", P1). Ausente/nulo ⇒ 422 `validation_failed`.
 - `title`: opcional, 1 a 200 caracteres após remover espaços das pontas (regra de `chat_conversations_title_check`).
 - Qualquer outro campo, inclusive `mode`, ⇒ 400 `invalid_request` (o cliente não escolhe o modo, FR-006).
-- `201` com `Conversation`. Erros: `gateway_project_not_allowed` (403), `not_found` (404, projeto inexistente não é revelado: o
-  gateway só responde 403 para qualquer projeto fora do escopo), `project_archived` (409), `gateway_token_invalid` (401), `gateway_*`
-  de limite/teto (403/429), `gateway_unavailable` (503).
+- `201` com `Conversation`. Erros: `gateway_project_not_allowed` (403: projeto fora do escopo, inexistente ou excluído; as três
+  situações são indistinguíveis, research D4), `project_archived` (409), `gateway_token_invalid` (401), `gateway_rate_limited` (429),
+  `invalid_request` (400), `validation_failed` (422), `gateway_unavailable` (503). **Não existe `404 not_found` nesta rota**
+  (tarefa 1.1, CHK051): o escopo só contém projetos existentes (cascata em `gateway_token_projects`), e o `404` do store se o
+  projeto sumir entre a checagem de escopo e a criação é mapeado para `403 gateway_project_not_allowed`. Esta rota NÃO aplica
+  teto de custo, limite sem custo calculado nem limite de gerações (ver tabela de etapas por rota).
 
 ## `GET /v1/conversations/{conversation_id}`
 
 > **Proposta**
 
 `200` com `Conversation` da conversa criada por este token. Conversa de outro token, do app ou inexistente ⇒ `404 not_found`
-indistinguíveis (FR-011).
+indistinguíveis (FR-011). Não aplica teto, limite sem custo calculado nem limite de gerações: ler a própria conversa nunca contata o provedor.
 
 ## `GET /v1/conversations/{conversation_id}/messages`
 
 > **Proposta**
 
 Parâmetros: `limit` (1 a 500, padrão 100) e `offset` (>= 0) — valores de `conversations.py:39-41`. `200 {"messages": [Message]}` na ordem da
-conversa. Mesma regra de 404 da rota anterior.
+conversa. Mesma regra de 404 e mesma isenção de teto/limites da rota anterior.
 
 ## `POST /v1/conversations/{conversation_id}/messages`
 
@@ -173,9 +250,15 @@ Eventos (cada quadro `event: <nome>` + `data: <JSON numa linha>`; comentário `:
 | `text_delta` | `{"message_id", "text"}` |
 | `tool_round` | `{"message_id", "round"}` (indicação de progresso; sem nomes de ferramenta) |
 | `message_final` | `{"message": Message}` (resposta gravada, com `annotations` conferidas) |
+| `error` | `{"error": {"code": "gateway_unavailable", "message": "O serviço de conversa não está disponível agora."}}` — só quando o fluxo com a API se rompe antes de `message_final` (tarefa 1.4); mensagem fixa, sem texto interno |
 
 Eventos que a API possa emitir e não constam acima (por exemplo `proposal_created`) são descartados pelo gateway e contados
-sem conteúdo; nenhuma proposta é oferecida, listada nem confirmável por este canal (FR-006). O fluxo termina em `message_final`.
+sem conteúdo; nenhuma proposta é oferecida, listada nem confirmável por este canal (FR-006). O fluxo termina em `message_final`, ou em um único quadro `error` quando o fluxo gateway → API se rompe antes dele (conexão
+caída, API que fecha sem `message_final`, ou silêncio acima do tempo limite de fluxo ocioso, research D10); depois do quadro
+`error` o gateway encerra a conexão. A geração, se existir, é cancelada pela API (a desconexão do gateway é desconexão de cliente) e
+a mensagem fica `interrupted`; o cliente reconcilia com `GET .../messages`. Antes do primeiro quadro, falha da API vira recusa
+HTTP normal (`503 gateway_unavailable`). Cabeçalhos da resposta SSE, fixados pelo próprio gateway e não copiados da API:
+`Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no` (mesmos de `chat-http.md`).
 Desconexão do cliente cancela a geração (a mensagem fica `interrupted`); não há rota de cancelamento (P6). Revogação do token
 durante a geração encerra a geração do mesmo modo e o último quadro traz `status = interrupted`.
 
@@ -185,4 +268,4 @@ gera, `project_archived`, `assistant_unavailable` e `validation_failed`.
 ## Registro de acesso
 
 Cada pedido recebido, aceito ou recusado, gera registro (FR-020) com campos e valores de `outcome` da lista fechada de
-`data-model.md` (AccessRecord). Nenhum registro nem log contém token, pergunta, resposta ou trecho (FR-021).
+`data-model.md` (AccessRecord), que cobre todas as recusas dos códigos deste contrato. Exceções: `GET /health` (tarefa 1.2, dec-038) e pré-voo `OPTIONS` aceito (tarefa 1.3) não geram registro. Pedidos recusados pelo limite de origem e os sem token reconhecido são agregados e limitados (desvio controlado de FR-020, nota na spec). Nenhum registro nem log contém token, pergunta, resposta ou trecho (FR-021).

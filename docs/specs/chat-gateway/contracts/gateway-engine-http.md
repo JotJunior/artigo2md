@@ -29,7 +29,9 @@ proposta (confirmar ou recusar), busca, documentos, jobs, projetos, índice, ass
 
 ## Códigos de erro
 
-Os de `gateway-external-http.md` (mesmos status, códigos e mensagens, pois a API é quem decide) mais:
+Os de `gateway-external-http.md` (mesmos status, códigos e mensagens, pois a API é quem decide) mais os dois abaixo. **Estes dois
+e os códigos de infraestrutura (`database_unavailable`, `internal_error`) são só internos**: o gateway nunca os repassa ao cliente
+externo; todos viram `503 gateway_unavailable` (mapeamento em `gateway-external-http.md`, "Códigos de erro vindos da API"):
 
 | Status | `code` | Mensagem (pt) | Quando |
 |--------|--------|---------------|--------|
@@ -52,26 +54,29 @@ As respostas de `POST/GET .../conversations...` usam as mesmas representações 
 Corpo (`extra="forbid"`): `{"project_id": int, "title": "string"}` (`title` opcional). `project_id` obrigatório e dentro do escopo do
 token (`gateway_project_not_allowed` 403 caso contrário). Cria a conversa da chat-engine com `mode = "read_only"` fixo no
 código (não há campo `mode` de entrada) e grava a ligação em `gateway_conversations`. `201` com `Conversation`. Aplica a
-ordem de decisão do contrato externo (token → limite de requisições → escopo → teto → `unpriced` → limite de gerações). Erros do
-store: `not_found` (404) e `project_archived` (409) como em `POST /v1/conversations`.
+ordem de decisão do contrato externo, etapas E4 a E8 e `project_archived` de E12 (token → limite de requisições → corpo →
+escopo → arquivado). **Não** aplica teto de custo, limite sem custo calculado nem limite de gerações (tarefa 1.1, CHK049: só
+`POST .../messages` os aplica). Erros do store: `project_archived` (409) como em `POST /v1/conversations`; `not_found` (404) do
+projeto, se o projeto sumir após a checagem de escopo, é devolvido como `403 gateway_project_not_allowed`; o contrato externo
+não tem `404` nesta rota.
 
 ## `GET /v1/gateway-engine/conversations/{conversation_id}`
 
 > **Proposta**
 
-`200` com `Conversation` se a conversa pertence ao token; senão `404 not_found` (igual a inexistente).
+`200` com `Conversation` se a conversa pertence ao token; senão `404 not_found` (igual a inexistente). Sem teto nem limites de geração (E9 a E11 não se aplicam).
 
 ## `GET /v1/gateway-engine/conversations/{conversation_id}/messages`
 
 > **Proposta**
 
-`limit` (1 a 500, padrão 100), `offset` (>= 0). `200 {"messages": [Message]}` (`proposals` sempre vazio). Mesma regra de 404.
+`limit` (1 a 500, padrão 100), `offset` (>= 0). `200 {"messages": [Message]}` (`proposals` sempre vazio). Mesma regra de 404 e mesma isenção de E9 a E11.
 
 ## `POST /v1/gateway-engine/conversations/{conversation_id}/messages`
 
 > **Proposta**
 
-Corpo `{"content": "string"}` (validação `parse_content` da chat-engine, 1 a 4000 caracteres). Executa, sob o lock do token,
+Corpo `{"content": "string"}` (validação `parse_content` da chat-engine, 1 a 4000 caracteres). Executa (etapas E6 a E12 do contrato externo), sob o lock do token,
 as checagens de limite/teto/`unpriced`/gerações simultâneas e depois o MESMO caminho de `POST /v1/conversations/{id}/messages`
 (conversa, ocupada, projeto arquivado, índice real, disponibilidade do assistente, `ChatEngine.ask`), extraído para função
 compartilhada sem mudança de comportamento da rota existente. Responde SSE com os eventos de `chat-http.md`
@@ -86,16 +91,17 @@ Relato, pelo gateway, de pedidos que ELE encerrou sem chamar a API. Não exige `
 ```json
 {"records": [{
   "occurred_at": "ISO-8601",
-  "method": "GET | POST | ...",
+  "method": "GET | POST | PUT | PATCH | DELETE | HEAD | OPTIONS | OTHER",
   "route": "modelo da rota ou unmatched",
   "status": 401,
-  "outcome": "token_invalid | route_not_found | origin_not_allowed | origin_blocked | rate_limited | unavailable",
+  "outcome": "token_invalid | route_not_found | origin_not_allowed | origin_blocked | invalid_request | payload_too_large | unsupported_media_type | unavailable | internal_error",
   "origin": "IP | null",
   "occurrences": 1
 }]}
 ```
 
-Validação: `method` e `outcome` de listas fechadas, `route` só modelos conhecidos ou `unmatched`, `occurrences >= 1`, no máximo
-um lote limitado (valor definido na implementação, limitado pelo corpo máximo de `BodyGuard`). `204` sem corpo. Registros gravados
-com `source = gateway`. O corpo nunca traz token, cabeçalho nem texto de conversa; a API recusa (`422 validation_failed`) campos
-desconhecidos (`extra="forbid"`).
+Os `outcome` relatáveis são só os que o GATEWAY encerra sozinho (os da API não passam por aqui; lista completa e quem grava cada um em `data-model.md`, AccessRecord): `token_invalid` (ausente, repetido ou fora do formato), `route_not_found` (404 de rota ou método inexistente), `origin_not_allowed` (`Origin`), `origin_blocked` (limite de origem, agregado), `invalid_request` (`Host` malformado ou duplicado), `payload_too_large` (413), `unsupported_media_type` (415), `unavailable` (API inalcançável ou código interno mapeado) e `internal_error` (500 do gateway). `GET /health` NÃO é relatado. Validação: `method` e `outcome` de listas fechadas, `route` só modelos conhecidos ou `unmatched`, `occurrences >= 1`, no máximo
+**100 registros por lote** (`ARTIGO2MD_GATEWAY_REPORT_BATCH_SIZE`; [PROPOSTA — a aceitar]; derivado: cada registro serializado tem menos de 512 bytes, 100 × 512 = 51 200 bytes, abaixo dos 64 KiB do corpo do gateway; lote maior ⇒ `422 validation_failed`). `204` sem corpo. Registros gravados
+com `source = gateway`. O corpo nunca traz token, cabeçalho nem texto de conversa; a API recusa campos desconhecidos
+(`extra="forbid"`) com `400 invalid_request` e valores fora das listas ou faixas com `422 validation_failed` (regra única da
+tarefa 1.1, CHK050; igual a `chat-http.md`).
