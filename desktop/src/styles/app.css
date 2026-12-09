@@ -135,7 +135,17 @@ h1, h2, h3 { line-height: 1.25; }
 .assistant-view { display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
 .assistant-list { flex: 0 0 240px; min-width: 180px; display: flex; flex-direction: column; min-height: 0; background: var(--bg-sidebar); border-right: 1px solid var(--border); }
 .assistant-conversation { flex: 1 1 320px; min-width: 320px; min-height: 0; display: flex; flex-direction: column; }
-.assistant-pdf { flex: 0 0 40%; min-width: 300px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--panel); }
+.assistant-list-full { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.assistant-list-collapse { align-self: flex-end; margin: 4px 6px 0; }
+.assistant-list-strip { display: none; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; }
+/* Lista recolhida a uma faixa de ícones (decisão 1.1.5): por escolha da pessoa ou, em `auto`, pela cedência abaixo. */
+.assistant-view[data-list="collapsed"] .assistant-list { flex: 0 0 auto; min-width: 0; }
+.assistant-view[data-list="collapsed"] .assistant-list-full { display: none; }
+.assistant-view[data-list="collapsed"] .assistant-list-strip { display: flex; }
+.assistant-pdf { position: relative; flex: 0 0 var(--pdf-width, 40%); min-width: 300px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--panel); }
+/* Divisor arrastável do painel de PDF (decisão 1.1.5): mesmo desenho do divisor da barra lateral, na borda esquerda. */
+.assistant-pdf-resizer { position: absolute; top: 0; left: 0; z-index: 1; width: 5px; height: 100%; cursor: col-resize; }
+.assistant-pdf-resizer:hover, .assistant-pdf-resizer:focus-visible { background: var(--accent); opacity: .5; }
 .assistant-pdf-viewer { flex: 1 1 auto; min-height: 0; }
 .assistant-pdf-passage { flex: 0 0 auto; max-height: 30%; overflow: auto; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 0.8125rem; }
 .assistant-pdf-passage-title { margin: 0 0 4px; color: var(--fg-muted); }
@@ -143,11 +153,14 @@ h1, h2, h3 { line-height: 1.25; }
 /* Decisão 1.1.5: sem largura para lista (240) + conversa (320) + painel (300), a lista recolhe; em janela ainda mais estreita
    o painel ocupa a área da conversa. */
 @media (max-width: 900px) {
-  .assistant-view:not([data-pdf="closed"]) .assistant-list { display: none; }
+  .assistant-view[data-list="auto"]:not([data-pdf="closed"]) .assistant-list { flex: 0 0 auto; min-width: 0; }
+  .assistant-view[data-list="auto"]:not([data-pdf="closed"]) .assistant-list-full { display: none; }
+  .assistant-view[data-list="auto"]:not([data-pdf="closed"]) .assistant-list-strip { display: flex; }
 }
 @media (max-width: 700px) {
   .assistant-view[data-pdf="open"] .assistant-conversation { display: none; }
   .assistant-view[data-pdf="open"] .assistant-pdf { flex: 1 1 auto; border-left: 0; }
+  .assistant-view[data-pdf="open"] .assistant-pdf-resizer { display: none; }
   .assistant-view[data-pdf="open"] .assistant-pdf-back { display: inline-flex; }
   .assistant-view[data-pdf="beside"] .assistant-pdf { display: none; }
 }

@@ -6,6 +6,13 @@
   import { chat as defaultChat, type ChatStore } from "../lib/chat.svelte";
   import { conversations as defaultList, type ConversationListStore } from "../lib/chat-list.svelte";
   import { conversationDisplayTitle } from "../lib/chat-format";
+  import {
+    clampPdfPanelWidth,
+    PDF_PANEL_MIN_WIDTH,
+    pdfPanelKeyWidth,
+    pdfPanelMaxWidth,
+    type AssistantListState,
+  } from "../lib/chat-layout";
   import { messages } from "../lib/messages";
   import { TEXT_LIMITS } from "../lib/plain-text";
   import { projectsState } from "../lib/projects.svelte";
@@ -17,6 +24,7 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import ConversationList from "./ConversationList.svelte";
   import CostSummary from "./CostSummary.svelte";
+  import Icon from "./Icon.svelte";
   import MessageList from "./MessageList.svelte";
   import PdfPanel from "./PdfPanel.svelte";
   import PlainText from "./PlainText.svelte";
@@ -64,6 +72,48 @@
     if (serial !== lastSerial) showConversation = false;
     lastSerial = serial;
   });
+
+  // Lista recolhível a uma faixa de ícones e divisor arrastável do painel de PDF (decisão 1.1.5). `auto` deixa a lista
+  // recolher sozinha em janela estreita (CSS); "Mostrar a lista" a mantém aberta mesmo assim.
+  let listState = $state<AssistantListState>("auto");
+  let pdfWidth = $state<number | null>(null);
+  let viewEl = $state<HTMLElement | null>(null);
+  let listEl = $state<HTMLElement | null>(null);
+
+  /** Largura livre para conversa + painel: a da aba menos a da lista (ou da faixa) que estiver à vista. */
+  function availableWidth(): number {
+    const view = viewEl?.getBoundingClientRect().width ?? 0;
+    const list = listEl?.getBoundingClientRect().width ?? 0;
+    return view - list;
+  }
+
+  function startPdfDrag(event: PointerEvent): void {
+    const handle = event.currentTarget as HTMLElement;
+    const right = viewEl?.getBoundingClientRect().right ?? 0;
+    const available = availableWidth();
+    handle.setPointerCapture(event.pointerId);
+    const move = (e: PointerEvent): void => {
+      pdfWidth = clampPdfPanelWidth(right - e.clientX, available);
+    };
+    const end = (): void => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+
+  function pdfResizeKey(event: KeyboardEvent): void {
+    const handle = event.currentTarget as HTMLElement;
+    const current = pdfWidth ?? Math.round(handle.parentElement?.getBoundingClientRect().width ?? PDF_PANEL_MIN_WIDTH);
+    const next = pdfPanelKeyWidth(event.key, current, pdfPanelMaxWidth(availableWidth()));
+    if (next !== null) {
+      event.preventDefault();
+      pdfWidth = next;
+    }
+  }
 
   let wasActive = false;
   $effect(() => {
@@ -115,9 +165,37 @@
   }
 </script>
 
-<section class="assistant-view" aria-label={messages.chatTitle} data-pdf={pdf !== null ? (showConversation ? "beside" : "open") : "closed"}>
-  <aside class="assistant-list" aria-label={messages.chatConversationsLabel}>
-    <ConversationList store={list} chat={store} {onOpenProjects} />
+<section
+  class="assistant-view"
+  aria-label={messages.chatTitle}
+  data-pdf={pdf !== null ? (showConversation ? "beside" : "open") : "closed"}
+  data-list={listState}
+  bind:this={viewEl}
+>
+  <aside class="assistant-list" aria-label={messages.chatConversationsLabel} bind:this={listEl}>
+    <div class="assistant-list-strip">
+      <button
+        type="button"
+        class="sidebar-toggle assistant-list-toggle"
+        aria-label={messages.chatExpandList}
+        aria-expanded="false"
+        onclick={() => (listState = "expanded")}
+      >
+        <Icon name="panelLeft" />
+      </button>
+    </div>
+    <div class="assistant-list-full">
+      <button
+        type="button"
+        class="sidebar-toggle assistant-list-toggle assistant-list-collapse"
+        aria-label={messages.chatCollapseList}
+        aria-expanded="true"
+        onclick={() => (listState = "collapsed")}
+      >
+        <Icon name="panelLeft" />
+      </button>
+      <ConversationList store={list} chat={store} {onOpenProjects} />
+    </div>
   </aside>
   <div class="assistant-conversation" role="region" aria-label={messages.chatMessagesLabel}>
     <ProviderBar store={providerStore} inProgress={selected?.live?.provider ?? null} {onOpenSettings} />
@@ -163,7 +241,19 @@
     {/if}
   </div>
   {#if pdf !== null}
-    <aside class="assistant-pdf" aria-label={messages.pdfSidebarLabel}>
+    <aside class="assistant-pdf" aria-label={messages.pdfSidebarLabel} style:--pdf-width={pdfWidth === null ? undefined : `${pdfWidth}px`}>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div
+        class="assistant-pdf-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={messages.pdfResize}
+        aria-valuemin={PDF_PANEL_MIN_WIDTH}
+        aria-valuenow={pdfWidth ?? undefined}
+        tabindex="0"
+        onpointerdown={startPdfDrag}
+        onkeydown={pdfResizeKey}
+      ></div>
       <button type="button" class="button button-small assistant-pdf-back" onclick={() => (showConversation = true)}>{messages.pdfBackToChat}</button>
       <div class="assistant-pdf-viewer">
         <PdfPanel documentId={pdf.documentId} documentName={pdf.documentName} page={pdf.page} onClose={() => store.closePdf()} />

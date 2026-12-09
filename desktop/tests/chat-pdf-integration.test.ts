@@ -253,3 +253,93 @@ describe("troca de conversa com o PDF aberto (decisão 1.2.1)", () => {
     expect(r.store.pdf).toBeNull();
   });
 });
+
+// Tarefa 10.1 (converge): faixa de ícones da lista e divisor arrastável do painel de PDF (decisão 1.1.5).
+describe("layout 1.1.5: faixa de ícones e divisor do painel", () => {
+  const widths: Record<string, number> = { "assistant-view": 1200, "assistant-list": 240, "assistant-pdf": 480 };
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const key = Object.keys(widths).find((name) => this.classList.contains(name));
+      const width = key === undefined ? 0 : widths[key]!;
+      return { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: width, width, height: 0, toJSON: () => ({}) } as DOMRect;
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const view = (root: HTMLElement): HTMLElement => root.querySelector<HTMLElement>(".assistant-view")!;
+  const button = (root: HTMLElement, label: string): HTMLButtonElement =>
+    root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+
+  async function withPdf(): Promise<HTMLElement> {
+    const root = await show(rig({ 1: [answer(10, [passage(1, 7)])] }), 1);
+    await until(() => openButtons(root).length === 1);
+    openButtons(root)[0]!.click();
+    await until(() => pageText(root) !== "");
+    return root;
+  }
+
+  it("recolher a lista a deixa numa faixa de ícones e o botão da faixa a mostra de novo", async () => {
+    const root = await show(rig({ 1: [] }), 1);
+    expect(view(root).dataset.list).toBe("auto");
+    button(root, messages.chatCollapseList).click();
+    flushSync();
+    expect(view(root).dataset.list).toBe("collapsed");
+    const expand = root.querySelector<HTMLButtonElement>(".assistant-list-strip button")!;
+    expect(expand.getAttribute("aria-label")).toBe(messages.chatExpandList);
+    expand.click();
+    flushSync();
+    expect(view(root).dataset.list).toBe("expanded");
+  });
+
+  it("a cedência por largura recolhe a lista à faixa, salvo quando a pessoa a mostrou", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/styles/app.css", "utf8");
+    expect(css).toContain('.assistant-view[data-list="auto"]:not([data-pdf="closed"]) .assistant-list-strip { display: flex; }');
+    expect(css).toContain('.assistant-view[data-list="collapsed"] .assistant-list-full { display: none; }');
+    expect(css).toContain("flex: 0 0 var(--pdf-width, 40%)");
+  });
+
+  it("o divisor do painel ajusta a largura pelo teclado, entre 300 px e o que deixa 320 px à conversa", async () => {
+    const root = await withPdf();
+    const handle = root.querySelector<HTMLElement>(".assistant-pdf-resizer")!;
+    expect(handle.getAttribute("role")).toBe("separator");
+    expect(handle.getAttribute("aria-label")).toBe(messages.pdfResize);
+    const key = (name: string): void => {
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+      flushSync();
+    };
+    const panel = (): HTMLElement => root.querySelector<HTMLElement>(".assistant-pdf")!;
+    key("ArrowLeft");
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("496px");
+    key("End");
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("640px");
+    key("ArrowLeft");
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("640px");
+    key("Home");
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("300px");
+    key("ArrowRight");
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("300px");
+    expect(handle.getAttribute("aria-valuenow")).toBe("300");
+  });
+
+  it("arrastar o divisor muda a largura do painel dentro dos limites", async () => {
+    const root = await withPdf();
+    const handle = root.querySelector<HTMLElement>(".assistant-pdf-resizer")!;
+    handle.setPointerCapture = vi.fn();
+    const pointer = (type: string, clientX: number): void => {
+      handle.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { clientX, pointerId: 1 }));
+      flushSync();
+    };
+    const panel = (): HTMLElement => root.querySelector<HTMLElement>(".assistant-pdf")!;
+    pointer("pointerdown", 720);
+    pointer("pointermove", 700);
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("500px");
+    pointer("pointermove", 100);
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("640px");
+    pointer("pointermove", 1150);
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("300px");
+    pointer("pointerup", 1150);
+    pointer("pointermove", 700);
+    expect(panel().style.getPropertyValue("--pdf-width")).toBe("300px");
+  });
+});
