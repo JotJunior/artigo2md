@@ -1,2 +1,3 @@
 <!-- converge-status: outcome=actionable; provenance=gate; at=2026-12-09T00:28:19Z; actionable=14; tasks-digest=0be920764506 -->
 <!-- converge-status: outcome=actionable; provenance=gate; at=2026-12-09T01:11:31Z; actionable=5; tasks-digest=31e84a5a6135 -->
+<!-- converge-status: outcome=actionable; provenance=gate; at=2026-12-09T02:08:09Z; actionable=3; tasks-digest=905c5623ac3a; note=FASE 12 (12.1 a 12.3). LOW aceitas para a proxima feature: (a) resposta em andamento sem provider/model proprio no cartao ao vivo, FR-017, a barra mostra o provedor em uso e a resposta final mostra os dois. (b) plan.md diz SettingsView com secao de aviso, mas o aviso vive em AssistantNotice na aba Assistente, FR-038 atendido. -->

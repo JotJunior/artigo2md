@@ -780,3 +780,45 @@ Ref: FR-002 · tipo: `unrequested` · severidade: `LOW`
 - [x] 11.6.1 Revisar `desktop/src-tauri/src/limits.rs`: decidir manter, documentar retroativamente na spec (junto com a decisão da 11.5) ou remover — bloqueio humano respondido (block-007, dec-079, opção B1): teto de 4 gerações simultâneas mantido (`CHAT_MAX_CONCURRENT_GENERATIONS`); spec documenta em FR-002 e nas Edge Cases, com a mensagem real de `generationLimit` (`desktop/src/lib/messages.ts`); sem mudança de código; Gate D: `uv run pytest` ok (sem mudança em `desktop/`)
 
 <!-- converge-key: ba50055ee221 -->
+
+
+## FASE 12 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009).
+
+### 12.1 Cartão de proposta durante a geração não chega à lista de mensagens `[A]`
+
+Ref: FR-030 / task 10.6.1 · tipo: `partial` · severidade: `MEDIUM`
+
+A 10.6.1 passou a desenhar `live.proposals` no ramo ao vivo de `desktop/src/components/MessageView.svelte`, mas só dentro de `{#if store && view}` (linha 88). Na aba, `desktop/src/components/MessageList.svelte:109` monta a mensagem ao vivo como `<MessageView live={view.live} />`, sem `store`, `view` nem `readOnly`; por isso o cartão de proposta continua aparecendo só depois de `message_final`. O teste da 10.6.1 renderiza `MessageView` direto com `store` e `view` e não cobre a montagem pela `MessageList`.
+
+- [ ] 12.1.1 Passar `store`, `view`, `readOnly` e `onOpenProcessing` à `MessageView` ao vivo em `desktop/src/components/MessageList.svelte`, com teste que monte a `MessageList` com `view.live.proposals` e encontre o cartão antes de `message_final`
+
+<!-- converge-key: 4c4207f8c806 -->
+
+### 12.2 Barra do provedor lê configurações e diagnóstico do Ollama uma vez por sessão do app `[A]`
+
+Ref: FR-018 / FR-017 · tipo: `contradicts` · severidade: `MEDIUM`
+
+`ProviderStore.ensureLoaded` (`desktop/src/lib/provider.svelte.ts:46-51`) lê configurações e `ollama_diagnose` uma única vez (`if (this.attempted) return;`), e a `AssistantView` fica sempre montada (`desktop/src/App.svelte`, FR-002). Nada mais chama `load()`. Assim: depois de instalar o Ollama ou baixar um modelo pelo guia das Configurações, a barra continua com o Ollama indisponível até reiniciar o app; se o app abrir com a stack fora do ar, a barra mostra para sempre "Não foi possível ler o provedor do assistente." (`desktop/src/components/ProviderBar.svelte:40`), sem como tentar de novo; e o modelo local trocado nas Configurações não aparece na barra.
+
+- [ ] 12.2.1 Reler configurações e diagnóstico do provedor ao entrar na aba "Assistente" (como `gateStore.refresh()` em `desktop/src/components/AssistantView.svelte`) e depois de uma falha de leitura, sem laço de releitura, com teste em `desktop/src/lib/provider.svelte.ts`/`ProviderBar.svelte`
+
+<!-- converge-key: d7ac35b29598 -->
+
+### 12.3 Conexão perdida não relê custo nem indicador de geração da conversa `[A]`
+
+Ref: FR-020 / FR-004 / task 11.1.1 · tipo: `partial` · severidade: `MEDIUM`
+
+Em `desktop/src/lib/chat.svelte.ts`, `refreshConversation` só é chamada depois de `message_final` (linha 540). O caminho `lost()` (linhas 565-586, usado também por `failed()`) e o botão "Tentar atualizar" (`store.refresh`, `desktop/src/components/MessageList.svelte:121`) releem só as mensagens. Depois de conexão perdida ou erro de envio, o custo do cabeçalho e o item da lista (custo, ordem e `generating`) ficam antigos até a pessoa reabrir a aba.
+
+- [ ] 12.3.1 Chamar `refreshConversation` também quando `lost()` ou "Tentar atualizar" relê a cauda com sucesso, em `desktop/src/lib/chat.svelte.ts`, com teste em `desktop/tests/chat-conversations.test.ts`
+
+<!-- converge-key: 509a92602340 -->
