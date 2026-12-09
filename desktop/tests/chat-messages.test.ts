@@ -215,11 +215,28 @@ describe("US1 e FR-010 a FR-012: perguntar, receber o texto e parar", () => {
     s.emit(started());
     flushSync();
     expect(sendButton().disabled).toBe(true);
+    expect(field().disabled).toBe(true); // US1.4: o campo também fica desabilitado
     expect(h.button("Parar")).toBeDefined();
     expect(h.target.querySelector(".composer-help")!.textContent).toContain("Esta conversa está gerando uma resposta.");
     submit();
     await tick();
     expect(s.sends).toEqual(["Primeira"]);
+  });
+
+  it("US1.4: o campo volta a ficar habilitado e com foco ao fim da geração", async () => {
+    const s = setup();
+    await open(s);
+    await typeAndSend("Pergunta");
+    s.emit(started());
+    flushSync();
+    expect(field().disabled).toBe(true);
+    const a = message(10, "assistant", { content: "Pronto.", status: "completed", error: null });
+    s.server.messages = [message(9, "user", { content: "Pergunta" }), a];
+    s.emit(final(a));
+    s.finish({ final_received: true });
+    await tick(10);
+    expect(field().disabled).toBe(false);
+    expect(document.activeElement).toBe(field());
   });
 
   it("FR-012: 'Parar' chama o cancelamento; a mensagem fica interrompida com o texto parcial e o foco volta ao campo", async () => {

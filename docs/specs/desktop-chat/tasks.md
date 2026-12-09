@@ -676,7 +676,7 @@ Ref: task 3.6.1 / US1.4 · tipo: `contradicts` · severidade: `HIGH`
 
 3.6.1 e US1.4: campo desabilitado durante a geração e habilitado de novo ao fim; `Composer.svelte:92` usa `disabled={readOnly}`, só o botão de envio é desabilitado.
 
-- [ ] 10.11.1 Corrigir `desktop/src/components/Composer.svelte` conforme 3.6.1/US1.4, mantendo o rascunho, com teste
+- [x] 10.11.1 Corrigir `desktop/src/components/Composer.svelte` conforme 3.6.1/US1.4, mantendo o rascunho, com teste — `disabled={readOnly || busy}` no campo (rascunho no store, intacto); testes em `tests/chat-messages.test.ts` (campo desabilitado durante a geração; habilitado e com foco ao fim); Gate D: `npm test` 932 ok, `cargo test --locked` 0 falhas
 
 <!-- converge-key: 9851a38def04 -->
 

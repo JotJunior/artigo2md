@@ -89,7 +89,7 @@
     bind:this={field}
     bind:value={view.draft}
     placeholder={messages.chatComposerPlaceholder}
-    disabled={readOnly}
+    disabled={readOnly || busy}
     aria-invalid={localError !== null}
     aria-describedby="composer-help-{view.id}"
     oninput={() => (localError = null)}
