@@ -436,10 +436,10 @@ Ref: spec.md FR-004, FR-005, FR-006, SC-003, SC-004; research D2 ("Prova" itens 
 
 Ref: quickstart.md (cenários 1 a 7); spec.md SC-001, SC-002, SC-005, SC-006, SC-007, SC-008; FR-027. Depende de 4.6, 5.3, 6.7 e 8.2
 
-- [ ] 8.3.1 Cobrir os cenários 1 e 2 do quickstart (US1 e US2) sem rede e sem Docker, com `fake_llm` e `fake_store`
-- [ ] 8.3.2 Cobrir os cenários 3 e 4 (US3 e US4): emitir/listar/revogar, teto, respostas sem custo calculado, limites de requisições e de gerações, concorrência
-- [ ] 8.3.3 Cobrir os cenários 5 e 6 (US5 e borda): registro sem conteúdo (marcadores únicos em tabelas, logs e saída padrão) e `Host`/`Origin`/corpo
-- [ ] 8.3.4 Rodar `uv run pytest` completo e confirmar que o guarda de rede (`tests/network_guard.py`) não detectou nenhuma chamada real
+- [x] 8.3.1 Cobrir os cenários 1 e 2 do quickstart (US1 e US2) sem rede e sem Docker, com `fake_llm` e `fake_store`
+- [x] 8.3.2 Cobrir os cenários 3 e 4 (US3 e US4): emitir/listar/revogar, teto, respostas sem custo calculado, limites de requisições e de gerações, concorrência
+- [x] 8.3.3 Cobrir os cenários 5 e 6 (US5 e borda): registro sem conteúdo (marcadores únicos em tabelas, logs e saída padrão) e `Host`/`Origin`/corpo
+- [x] 8.3.4 Rodar `uv run pytest` completo e confirmar que o guarda de rede (`tests/network_guard.py`) não detectou nenhuma chamada real
 
 ---
 
