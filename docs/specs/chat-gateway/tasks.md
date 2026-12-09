@@ -325,10 +325,10 @@ Ref: contracts/gateway-external-http.md "Origem, `Host` e CORS" e "Códigos de e
 
 Ref: research D2 ("O gateway monta os cabeçalhos da chamada à API do zero"), D9; plan.md Riscos 7 e 10; checklists/security.md CHK016; resultado de 1.4. Depende de 1.4 e 6.1
 
-- [ ] 6.2.1 Implementar o cliente `httpx` com URL fixa da API (nenhuma URL vem do cliente), `Host` fixo `127.0.0.1`, cabeçalhos montados do zero (credencial interna, `X-Gateway-Token`, `X-Gateway-Origin`) e nunca repassando `Authorization`/`X-Gateway-*` do cliente
-- [ ] 6.2.2 Aplicar os tempos limite de 1.4 e a política de nova tentativa (só leituras; nunca `POST .../messages`)
-- [ ] 6.2.3 Mapear as respostas da API para os códigos que o cliente externo vê, conforme 1.1 (códigos internos nunca vazam)
-- [ ] 6.2.4 Testes `tests/test_gateway_upstream.py` com servidor falso (sem rede real): cabeçalhos exatos enviados, cabeçalhos do cliente descartados, SSRF impossível (nenhum campo do pedido altera destino), tempo limite e API fora do ar ⇒ `gateway_unavailable`
+- [x] 6.2.1 Implementar o cliente `httpx` com URL fixa da API (nenhuma URL vem do cliente), `Host` fixo `127.0.0.1`, cabeçalhos montados do zero (credencial interna, `X-Gateway-Token`, `X-Gateway-Origin`) e nunca repassando `Authorization`/`X-Gateway-*` do cliente
+- [x] 6.2.2 Aplicar os tempos limite de 1.4 e a política de nova tentativa (só leituras; nunca `POST .../messages`)
+- [x] 6.2.3 Mapear as respostas da API para os códigos que o cliente externo vê, conforme 1.1 (códigos internos nunca vazam)
+- [x] 6.2.4 Testes `tests/test_gateway_upstream.py` com servidor falso (sem rede real): cabeçalhos exatos enviados, cabeçalhos do cliente descartados, SSRF impossível (nenhum campo do pedido altera destino), tempo limite e API fora do ar ⇒ `gateway_unavailable`
 
 ### 6.3 Projeção por lista de permissão (`projection.py`) `[C]`
 
