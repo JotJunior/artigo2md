@@ -558,3 +558,154 @@ flowchart TD
 | BULK-DEL | Apagar conversas em massa ou automaticamente | FR-007 proíbe |
 | NEW-API | Novas rotas, campos ou valores da API | Princípio V; contratos só da `chat-engine`, `llm-providers` e `project-api` |
 | PROD-INFRA | Deploy em nuvem, SLO, APM, autoescala | App local e monousuário; log de autenticação e auditoria não aplicáveis a esta aba (fora da omissão de segurança) |
+
+## FASE 10 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009).
+
+### 10.1 Divisor arrastável do painel de PDF `[A]`
+
+Ref: task 1.1.5 / 5.5.3 · tipo: `partial` · severidade: `MEDIUM`
+
+A decisão 1.1.5 (research "Layout (CHK024)") fixa o painel de PDF com 40% e mínimo de 300 px, com divisor arrastável; `AssistantView.svelte`/`styles/app.css` só têm o painel com largura fixa (5.5.3 registra "NÃO implementado: o divisor arrastável").
+
+- [x] 10.1.1 Implementar o divisor (`role="separator"`, arraste e teclado, entre 300 px e o que deixa 320 px à conversa) em `desktop/src/components/AssistantView.svelte` + `desktop/src/lib/chat-layout.ts`, com teste — `chat-layout.ts` (limites 300 px e 320 px, teclado invertido), divisor na borda esquerda de `.assistant-pdf` com `--pdf-width`; testes em `tests/chat-pdf-integration.test.ts` (teclado e arraste); Gate D: `npm test` 931 ok, `cargo test --locked` 0 falhas, `npm run build` ok
+
+<!-- converge-key: 3eb8dc602a51 -->
+
+### 10.2 Lista de conversas recolhível a uma faixa de ícones `[A]`
+
+Ref: task 1.1.5 / 5.5.3 · tipo: `partial` · severidade: `MEDIUM`
+
+A decisão 1.1.5 fixa a lista "recolhível a uma faixa de ícones" e a cedência "a lista recolhe sozinha"; `styles/app.css` só esconde a lista (`display: none`) em até 900 px com o PDF aberto, sem faixa nem botão de recolher.
+
+- [x] 10.2.1 Implementar a faixa de ícones (recolher/mostrar por botão; cedência em até 900 px recolhe à faixa) em `desktop/src/components/AssistantView.svelte` e `desktop/src/styles/app.css`, com teste — `data-list` (`auto`/`collapsed`/`expanded`) em `AssistantView.svelte`, faixa com botão "Mostrar a lista de conversas" e cedência em até 900 px recolhendo à faixa; testes em `tests/chat-pdf-integration.test.ts`
+
+<!-- converge-key: bbb373866ca6 -->
+
+### 10.3 Erro de tipo do svelte-check no teste do PDF `[A]`
+
+Ref: task 8.6 · tipo: `partial` · severidade: `MEDIUM`
+
+`svelte-check` acusa `tests/chat-pdf.test.ts:265` ("Tuple type '[]' of length '0' has no element at index '0'"): o `vi.fn` de `read` não declara o parâmetro. O arquivo é desta feature (5.4); os outros dois erros (`ProjectDetail.svelte:486`, `tests/infra-components.test.ts:211`) vêm de commits anteriores à feature e ficam só registrados.
+
+- [x] 10.3.1 Tipar o parâmetro do `read` falso em `desktop/tests/chat-pdf.test.ts` e conferir o `svelte-check` sem erro nesse arquivo — `vi.fn((_documentId: number) => ...)`; `svelte-check`: 2 erros restantes, ambos anteriores à feature (dec-066)
+
+<!-- converge-key: 45c27fbc62c2 -->
+
+### 10.4 Comandos proposal_confirm e proposal_decline ausentes no núcleo `[A]`
+
+Ref: task 7.1.2 / FR-031 · tipo: `missing` · severidade: `MEDIUM`
+
+`chat.ts:439-443` chama `proposal_confirm`/`proposal_decline`, que constam da lista fechada `CHAT_COMMANDS` (`commands.rs:38-39`), mas não há `#[tauri::command]` para eles e `lib.rs:255-267` registra só 13 comandos do chat: no app real Confirmar/Recusar sempre falha.
+
+- [ ] 10.4.1 Implementar e registrar `proposal_confirm`/`proposal_decline` em `desktop/src-tauri/src/chat/commands.rs` e `desktop/src-tauri/src/lib.rs` sobre os métodos já existentes de `api_client/chat.rs`, com teste
+
+<!-- converge-key: 79409c420600 -->
+
+### 10.5 Teste de registro completo da lista fechada de comandos `[A]`
+
+Ref: task 2.1.3 · tipo: `partial` · severidade: `MEDIUM`
+
+`registered_chat_commands_are_a_subset_of_the_closed_list` (`commands.rs:402`) só confere registrados ⊆ `CHAT_COMMANDS`; 2.1.3 prometia o teste de registro completo (todo comando da lista registrado), cuja falta deixou passar o achado dos comandos de proposta.
+
+- [ ] 10.5.1 Acrescentar o teste "todo comando de `CHAT_COMMANDS` está registrado" em `desktop/src-tauri/src/chat/commands.rs`
+
+<!-- converge-key: c4dc4d6ae881 -->
+
+### 10.6 Cartão de proposta durante a geração `[A]`
+
+Ref: task 7.1.1 / FR-030 · tipo: `partial` · severidade: `MEDIUM`
+
+`chat.svelte.ts:489-492` guarda `proposal_created` em `view.live.proposals`, mas o ramo ao vivo de `MessageView.svelte:75-88` só desenha texto e rodadas de ferramenta; o cartão só aparece depois de `message_final`.
+
+- [ ] 10.6.1 Renderizar `live.proposals` no ramo ao vivo de `desktop/src/components/MessageView.svelte`, com teste
+
+<!-- converge-key: 07dea6dce509 -->
+
+### 10.7 Ollama oferecido sem modelo `[A]`
+
+Ref: task 6.1.2 / FR-018 · tipo: `contradicts` · severidade: `MEDIUM`
+
+FR-018: indisponível "quando não instalado ou sem modelo"; `provider.svelte.ts:55-57` (`ollamaOffered`) só exclui `not_installed`, então `running_no_models` e outros estados ainda permitem escolher o Ollama.
+
+- [ ] 10.7.1 Corrigir `ollamaOffered` em `desktop/src/lib/provider.svelte.ts` conforme FR-018 (conferir os estados reais do contrato `ollama_diagnose`), com teste
+
+<!-- converge-key: 8b45fa4944a0 -->
+
+### 10.8 Aviso de que nada sai da máquina com o Ollama `[A]`
+
+Ref: task 6.1.1 / FR-017 · tipo: `partial` · severidade: `MEDIUM`
+
+US3.2 pede que a barra mostre, com o Ollama escolhido, o aviso de que nada sai da máquina; `ProviderBar.svelte:38-75` mostra só provedor, modelo e dicas.
+
+- [ ] 10.8.1 Acrescentar o aviso em `desktop/src/components/ProviderBar.svelte` (texto no catálogo `messages.ts`), com teste
+
+<!-- converge-key: 067bd9742c01 -->
+
+### 10.9 Falhas de transporte mapeadas ao catálogo `[A]`
+
+Ref: task 6.5.2 / FR-044 · tipo: `contradicts` · severidade: `MEDIUM`
+
+FR-044 manda mapear `app_token_invalid`, `assistant_not_configured`, `database_unavailable` e `index_test_scope` a mensagens do catálogo; em `chat.ts:272-282,339-345` esses códigos estão em `CHAT_API_CODES` e `chatErrorMessage` devolve a `message` da API.
+
+- [ ] 10.9.1 Corrigir `chatErrorMessage`/`CHAT_API_CODES` em `desktop/src/lib/chat.ts` conforme FR-044, com teste
+
+<!-- converge-key: 88c619046592 -->
+
+### 10.10 Stack fora do ar desabilita lista e campo `[A]`
+
+Ref: task 6.5.2 / Edge Case Stack fora do ar · tipo: `contradicts` · severidade: `MEDIUM`
+
+Edge Case "Stack fora do ar": lista e campo de pergunta ficam desabilitados com a mensagem da infraestrutura; `assistant-gate.svelte.ts:4,115-121` ("Uma falha de leitura nunca bloqueia por si só") ignora `availabilityError` em `blockReason`.
+
+- [ ] 10.10.1 Corrigir `blockReason` em `desktop/src/lib/assistant-gate.svelte.ts` (e a lista) conforme o Edge Case, sem perder o rascunho, com teste
+
+<!-- converge-key: 6b922024aa24 -->
+
+### 10.11 Campo de pergunta durante a geração `[C]`
+
+Ref: task 3.6.1 / US1.4 · tipo: `contradicts` · severidade: `HIGH`
+
+3.6.1 e US1.4: campo desabilitado durante a geração e habilitado de novo ao fim; `Composer.svelte:92` usa `disabled={readOnly}`, só o botão de envio é desabilitado.
+
+- [ ] 10.11.1 Corrigir `desktop/src/components/Composer.svelte` conforme 3.6.1/US1.4, mantendo o rascunho, com teste
+
+<!-- converge-key: 9851a38def04 -->
+
+### 10.12 document_name nos rótulos sem o helper de texto `[A]`
+
+Ref: task 5.4.2 / FR-041 · tipo: `partial` · severidade: `MEDIUM`
+
+Decisão 1.4.2: `document_name` passa pelo helper único de texto; `PdfPanel.svelte:180,214` e `AssistantView.svelte` põem `documentName` cru em `aria-label`.
+
+- [ ] 10.12.1 Passar `documentName` por `plainText` nos rótulos de `desktop/src/components/PdfPanel.svelte`, com teste
+
+<!-- converge-key: df58921d5d89 -->
+
+### 10.13 README diz que o visualizador de PDF não está entregue `[A]`
+
+Ref: task 8.4.1 / FR-047 · tipo: `contradicts` · severidade: `MEDIUM`
+
+`README.md:148-150`: "Ele ainda não está entregue: depende da tarefa 5 ... pendente"; a FASE 5 foi entregue (f8e0f98, 25d981f).
+
+- [ ] 10.13.1 Atualizar `README.md` (seção do visualizador de PDF) e o teste `tests/test_readme_notice.py` se ele cobrir o trecho
+
+<!-- converge-key: bfb362744f35 -->
+
+### 10.14 Registro de verificação parado antes da FASE 5 `[A]`
+
+Ref: task 8.6.1 · tipo: `partial` · severidade: `MEDIUM`
+
+`verification.md:5,39-41` ainda diz "antes da FASE 5" e lista FR-033 a FR-036/SC-003/SC-011 como "Sem teste ainda", embora `pdf_access.rs`, `pdf.ts`, `PdfPanel` e `chat-pdf.test.ts` existam.
+
+- [ ] 10.14.1 Atualizar `docs/specs/desktop-chat/verification.md` para a árvore final
+
+<!-- converge-key: 7693af4667d3 -->
