@@ -767,7 +767,7 @@ Ref: FR-012 · tipo: `contradicts` · severidade: `LOW`
 
 `desktop/src-tauri/src/limits.rs:45` (`CHAT_GENERATION_DEADLINE = 900 s`) e `desktop/src-tauri/src/chat/send.rs` encerram a geração por prazo (`transport_lost`), sem `cancel`; FR-012 diz que o cancelamento ocorre somente por ação explícita. O prazo só está justificado em `research.md`, não na spec.
 
-- [ ] 11.5.1 Abrir bloqueio humano: manter o prazo (e emendar FR-012/Edge Cases da spec) ou removê-lo; só depois alinhar código ou spec — não decidir sozinho
+- [x] 11.5.1 Abrir bloqueio humano: manter o prazo (e emendar FR-012/Edge Cases da spec) ou removê-lo; só depois alinhar código ou spec — não decidir sozinho — bloqueio humano respondido (block-007, dec-079, opção A1): prazo de 900 s mantido; spec emendada (FR-012 e nova Edge Case "Geração acima de 15 minutos": o app encerra a conexão sem `cancel` e a mensagem fica interrompida com o texto parcial); sem mudança de código; Gate D: `uv run pytest` ok (sem mudança em `desktop/`)
 
 <!-- converge-key: 2733018082dd -->
 
