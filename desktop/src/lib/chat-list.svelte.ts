@@ -5,7 +5,7 @@
 import * as api from "./api";
 import * as chatApi from "./chat";
 import { CHAT_PAGE_SIZE, chatErrorMessage, isChatNotFound, isConversationBusy, isProjectArchived, type Conversation } from "./chat";
-import { chat as defaultChat, type ChatStore } from "./chat.svelte";
+import { chat as defaultChat, isOlderConversation, type ChatStore } from "./chat.svelte";
 import { checkTitle } from "./chat-format";
 import { messages } from "./messages";
 import { asAppError } from "./processing.svelte";
@@ -68,6 +68,12 @@ export class ConversationListStore {
     this.chat.onGone = (id) => {
       previous?.(id);
       this.items = this.items.filter((item) => item.id !== id);
+    };
+    // A conversa relida (custo, `updated_at`, `generating`) atualiza o item da lista e a ordem (FR-004, FR-020).
+    const previousRefreshed = this.chat.onConversationRefreshed;
+    this.chat.onConversationRefreshed = (conversation) => {
+      previousRefreshed?.(conversation);
+      this.refreshItem(conversation);
     };
   }
 
@@ -195,6 +201,13 @@ export class ConversationListStore {
     this.drop(id);
     this.notice = messages.chatDeleted;
     return { ok: true };
+  }
+
+  /** Troca o item da lista pela conversa relida e reordena; conversa fora da lista (filtro, página) não entra. */
+  private refreshItem(conversation: Conversation): void {
+    const current = this.items.find((item) => item.id === conversation.id);
+    if (current === undefined || isOlderConversation(conversation, current)) return;
+    this.items = sortConversations(this.items.map((item) => (item.id === conversation.id ? conversation : item)));
   }
 
   private drop(id: number): void {

@@ -82,6 +82,13 @@ export function mergeMessages(existing: readonly Message[], incoming: readonly M
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
+/** `candidate` tem `updated_at` estritamente anterior ao de `current` (instante não legível: não é mais antiga). */
+export function isOlderConversation(candidate: Conversation, current: Conversation | null): boolean {
+  if (current === null) return false;
+  const delta = Date.parse(candidate.updated_at) - Date.parse(current.updated_at);
+  return !Number.isNaN(delta) && delta < 0;
+}
+
 /** Estado de uma conversa. Os campos reativos são lidos pelos componentes; a lógica fica no `ChatStore`. */
 export class ConversationView {
   conversation = $state.raw<Conversation | null>(null);
@@ -164,6 +171,8 @@ export class ChatStore {
   private frameScheduled = false;
   /** Avisado quando uma conversa some por 404 (a lista de conversas a tira da tela). */
   onGone: ((id: number) => void) | null = null;
+  /** Avisado quando o cabeçalho de uma conversa é relido (custo, `updated_at`, `generating`): a lista acompanha. */
+  onConversationRefreshed: ((conversation: Conversation) => void) | null = null;
 
   constructor(
     private readonly client: ChatClient = chatApi,
@@ -197,10 +206,13 @@ export class ChatStore {
     return view;
   }
 
-  /** Seleciona a conversa e lê as mensagens se ainda não leu ou se a última releitura falhou. */
+  /**
+   * Seleciona a conversa e lê as mensagens se ainda não leu ou se a última releitura falhou. A conversa recebida (da
+   * lista) não substitui a que a view já tem quando esta é mais recente (`updated_at`).
+   */
   select(id: number, conversation?: Conversation): void {
     const view = this.view(id);
-    if (conversation) view.conversation = conversation;
+    if (conversation && !isOlderConversation(conversation, view.conversation)) view.conversation = conversation;
     this.selectedId = id;
     this.goneNotice = false;
     this.reconcilePdf();
@@ -362,7 +374,10 @@ export class ChatStore {
     if (view === undefined) return;
     try {
       const conversation = await this.client.conversationGet(id);
-      if (this.views.get(id) === view) view.conversation = conversation;
+      if (this.views.get(id) === view) {
+        view.conversation = conversation;
+        this.onConversationRefreshed?.(conversation);
+      }
     } catch (raw) {
       if (isChatNotFound(asAppError(raw))) this.gone(id);
     }

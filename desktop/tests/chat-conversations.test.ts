@@ -396,3 +396,48 @@ describe("regra do título padrão (decisão 1.2.4)", () => {
     expect(conversationDisplayTitle(conv(1, { title: "Meu título" }))).toBe("Meu título");
   });
 });
+
+describe("tarefa 11.1.1: a lista acompanha a conversa relida (FR-004, FR-020)", () => {
+  const COST = { computed_usd: "0.0456", computed_messages: 3, local_zero_messages: 0, unknown_messages: 0, unavailable_messages: 0 };
+
+  it("depois de uma resposta, custo, ordem e indicador de geração da lista vêm da conversa relida", async () => {
+    const w = world([
+      conv(1, { updated_at: "2026-12-08T09:00:00+00:00", generating: true }),
+      conv(2, { updated_at: "2026-12-08T10:00:00+00:00" }),
+    ]);
+    await open(w);
+    expect(titles()).toEqual(["Conversa 2", "Conversa 1"]);
+    expect(item("Conversa 1").querySelector(".conversation-item-generating")).not.toBeNull();
+    // a API passa a devolver a conversa 1 respondida: mais recente, com custo e sem geração
+    w.server[0] = conv(1, { updated_at: "2026-12-08T12:00:00+00:00", generating: false, cost: COST });
+    w.chat.view(1);
+    await w.chat.refreshConversation(1);
+    await tick();
+    expect(titles()).toEqual(["Conversa 1", "Conversa 2"]);
+    expect(item("Conversa 1").textContent).toContain("US$ 0,0456");
+    expect(item("Conversa 1").querySelector(".conversation-item-generating")).toBeNull();
+  });
+
+  it("conversa relida que não está na lista (outro filtro ou página) não entra nela", async () => {
+    const w = world([conv(1), conv(2, { project_id: 5, project_name: "Outro" })]);
+    await open(w);
+    await w.list.setFilter(3);
+    expect(titles()).toEqual(["Conversa 1"]);
+    w.chat.view(2);
+    await w.chat.refreshConversation(2);
+    await tick();
+    expect(titles()).toEqual(["Conversa 1"]);
+  });
+
+  it("reabrir pela lista não devolve o cabeçalho ao custo antigo: a conversa mais recente prevalece", async () => {
+    const w = world([conv(1, { updated_at: "2026-12-08T09:00:00+00:00" })]);
+    const stale = w.server[0]!;
+    const view = w.chat.view(1);
+    view.conversation = conv(1, { updated_at: "2026-12-08T12:00:00+00:00", cost: COST });
+    w.list.open(stale);
+    expect(w.chat.view(1).conversation!.cost.computed_usd).toBe("0.0456");
+    // uma conversa mais nova que a da view a substitui
+    w.list.open(conv(1, { updated_at: "2026-12-08T13:00:00+00:00" }));
+    expect(w.chat.view(1).conversation!.updated_at).toBe("2026-12-08T13:00:00+00:00");
+  });
+});

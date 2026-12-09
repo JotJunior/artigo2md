@@ -727,7 +727,7 @@ Ref: FR-004 / FR-020 · tipo: `partial` · severidade: `MEDIUM`
 
 `ChatStore.refreshConversation` (`desktop/src/lib/chat.svelte.ts:360`) atualiza só `view.conversation`; `ConversationListStore.items` (`desktop/src/lib/chat-list.svelte.ts`) só muda em `load()`/`loadMore()`/criação/remoção. Depois de uma resposta, a lista mantém `cost`, `updated_at` (ordem) e `generating` antigos, e ao reabrir a conversa pela lista o cabeçalho volta ao custo antigo.
 
-- [ ] 11.1.1 Propagar a conversa relida por `refreshConversation` à lista (`items`, com reordenação por `updated_at`) e usar a conversa mais recente ao selecionar pela lista, com teste
+- [x] 11.1.1 Propagar a conversa relida por `refreshConversation` à lista (`items`, com reordenação por `updated_at`) e usar a conversa mais recente ao selecionar pela lista, com teste — gancho `ChatStore.onConversationRefreshed` encadeado pela `ConversationListStore` (`refreshItem`: troca o item, reordena, ignora conversa fora da lista ou mais antiga); `select` não sobrescreve a conversa da view por uma mais antiga (`isOlderConversation`); testes em `tests/chat-conversations.test.ts`; Gate D: `npm test` 942 ok (sem mudança em Rust)
 
 <!-- converge-key: 2d54ca0ebcbf -->
 
