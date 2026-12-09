@@ -137,10 +137,12 @@ pub async fn key_state(
 
 // ---- Configurações ----
 
-/// `{ provider, local_model, notice_accepted }` de `assistant_settings_get`.
+/// `{ provider, remote_model, local_model, notice_accepted }` de `assistant_settings_get`. `remote_model` é o campo
+/// aditivo da tarefa 11.4: vem de `GET /v1/assistant/settings`, nunca de um valor fixo do app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SettingsView {
     pub provider: String,
+    pub remote_model: String,
     pub local_model: Option<String>,
     pub notice_accepted: bool,
 }
@@ -151,6 +153,7 @@ pub async fn settings_get(api: &ApiClient, token: Option<&Secret>) -> AppResult<
     let notice = api.get_assistant_notice(token).await?;
     Ok(SettingsView {
         provider: settings.provider,
+        remote_model: settings.remote_model,
         local_model: settings.local_model,
         notice_accepted: notice.accepted,
     })
@@ -869,13 +872,14 @@ mod tests {
             view,
             SettingsView {
                 provider: "anthropic".into(),
+                remote_model: "modelo-remoto-ficticio".into(),
                 local_model: None,
                 notice_accepted: true
             }
         );
         assert_eq!(
             serde_json::to_value(&view).unwrap(),
-            json!({"provider": "anthropic", "local_model": null, "notice_accepted": true})
+            json!({"provider": "anthropic", "remote_model": "modelo-remoto-ficticio", "local_model": null, "notice_accepted": true})
         );
         // Sem token: erro de assistente não configurado, sem rede.
         let err = run(settings_get(&dead_api(), None)).unwrap_err();

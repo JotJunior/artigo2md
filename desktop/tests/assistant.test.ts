@@ -87,8 +87,10 @@ describe("assistant.ts: chamadas dos comandos (6.1.1)", () => {
     };
     invokeMock.mockResolvedValueOnce(diagnosis);
     expect(await assistant.ollamaDiagnose()).toEqual(diagnosis);
-    invokeMock.mockResolvedValueOnce({ provider: "ollama", local_model: "gemma4:e2b", notice_accepted: true });
-    expect((await assistant.assistantSettingsGet()).local_model).toBe("gemma4:e2b");
+    invokeMock.mockResolvedValueOnce({ provider: "ollama", remote_model: "modelo-remoto-de-teste", local_model: "gemma4:e2b", notice_accepted: true });
+    const settings = await assistant.assistantSettingsGet();
+    expect(settings.local_model).toBe("gemma4:e2b");
+    expect(settings.remote_model).toBe("modelo-remoto-de-teste");
     invokeMock.mockResolvedValueOnce({ present: true, suffix: "1234", delivered: false });
     expect(await assistant.assistantKeyStatus()).toEqual({ present: true, suffix: "1234", delivered: false });
   });

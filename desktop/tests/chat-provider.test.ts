@@ -22,6 +22,7 @@ function diagnosis(state: OllamaState): OllamaDiagnosis {
 function fakeClient(options: { provider?: string; state?: OllamaState; localModel?: string | null; setError?: AppError } = {}) {
   const settings: AssistantSettings = {
     provider: options.provider ?? "anthropic",
+    remote_model: "modelo-remoto-de-teste",
     local_model: options.localModel ?? null,
     notice_accepted: true,
   };
@@ -65,9 +66,15 @@ describe("provedor e modelo em uso", () => {
     expect(remote.root.querySelector(".provider-privacy")).toBeNull();
   });
 
-  it("no Claude Haiku não inventa modelo: só mostra o remoto depois da troca devolvê-lo", async () => {
+  it("no Claude Haiku mostra o modelo remoto das configurações desde o carregamento, antes de qualquer troca (11.4, FR-017)", async () => {
+    const { root, store, set } = await mountBar({ provider: "anthropic", state: "ready" });
+    expect(set).not.toHaveBeenCalled();
+    expect(store.model).toBe("modelo-remoto-de-teste");
+    expect(root.querySelector(".provider-model")!.textContent).toContain("modelo-remoto-de-teste");
+  });
+
+  it("depois de uma troca o modelo remoto passa a ser o que a troca devolve", async () => {
     const { root, store } = await mountBar({ provider: "anthropic", state: "ready" });
-    expect(root.querySelector(".provider-model")).toBeNull();
     select(root).value = "ollama";
     select(root).dispatchEvent(new Event("change", { bubbles: true }));
     await until(() => store.settings!.provider === "ollama");

@@ -33,7 +33,7 @@ export function providerName(provider: string | null | undefined): string {
 export class ProviderStore {
   settings = $state<AssistantSettings | null>(null);
   diagnosis = $state<OllamaDiagnosis | null>(null);
-  /** Modelo remoto: só se sabe depois de uma troca (a API de configurações lida pelo app não o devolve). */
+  /** Modelo remoto: vem das configurações lidas ao montar a barra e é atualizado a cada troca de provedor. */
   remoteModel = $state<string | null>(null);
   loading = $state(false);
   busy = $state(false);
@@ -63,7 +63,7 @@ export class ProviderStore {
     return this.diagnosis.state === "ready" ? null : messages.chatProviderOllamaNotReady;
   }
 
-  /** Modelo em uso, quando conhecido: o local vem das configurações; o remoto só depois de uma troca. */
+  /** Modelo em uso, quando conhecido: o local e o remoto vêm das configurações (FR-017). */
   get model(): string | null {
     if (this.settings === null) return null;
     return this.settings.provider === "ollama" ? this.settings.local_model : this.remoteModel;
@@ -73,8 +73,10 @@ export class ProviderStore {
     this.loading = true;
     this.error = null;
     const [settings, diagnosis] = await Promise.allSettled([this.client.assistantSettingsGet(), this.client.ollamaDiagnose()]);
-    if (settings.status === "fulfilled") this.settings = settings.value;
-    else this.error = assistantErrorMessage(toAssistantError(settings.reason));
+    if (settings.status === "fulfilled") {
+      this.settings = settings.value;
+      this.remoteModel = settings.value.remote_model;
+    } else this.error = assistantErrorMessage(toAssistantError(settings.reason));
     this.diagnosis = diagnosis.status === "fulfilled" ? diagnosis.value : null;
     this.loading = false;
   }

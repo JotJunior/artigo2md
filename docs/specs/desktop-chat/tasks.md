@@ -757,7 +757,7 @@ Ref: FR-017 · tipo: `partial` · severidade: `LOW`
 
 `desktop/src/lib/provider.svelte.ts:67-70`: com `anthropic`, `model` devolve `remoteModel`, só preenchido em `select()`; `AssistantSettings` (`desktop/src/lib/assistant.ts:75`) não traz `remote_model`, embora o núcleo regrave esse campo (`desktop/src-tauri/src/assistant/commands.rs:197`). FR-017 pede provedor e modelo em uso na tela da conversa.
 
-- [ ] 11.4.1 Conferir no contrato real (`SettingsView` do comando e `desktop-assistant.md`) se `remote_model` é devolvido pelas configurações; se for, ler e exibir o modelo remoto desde o carregamento, com teste (sem contrato, bloqueio humano)
+- [x] 11.4.1 Conferir no contrato real (`SettingsView` do comando e `desktop-assistant.md`) se `remote_model` é devolvido pelas configurações; se for, ler e exibir o modelo remoto desde o carregamento, com teste (sem contrato, bloqueio humano) — decisão do operador C1 (dec-079): campo aditivo `remote_model` em `SettingsView` (Rust, `assistant/commands.rs`, valor de `GET /v1/assistant/settings`/`api_types.rs`), em `AssistantSettings` (TS) e nos contratos `llm-providers/contracts/desktop-assistant.md` e `desktop-chat/contracts/tauri-commands.md`; `ProviderStore.load` preenche `remoteModel` desde o carregamento (a barra mostra o modelo antes da primeira troca); testes em `tests/chat-provider.test.ts`, `tests/assistant.test.ts` e no Rust (`settings_get_combines_settings_and_notice`); Gate D: `cargo test --locked` 709 ok, `npm test` 949 ok
 
 <!-- converge-key: 96802dd489bb -->
 

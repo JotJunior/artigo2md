@@ -31,7 +31,7 @@ Fontes das rotas: `CH` = `docs/specs/chat-engine/contracts/chat-http.md`; `AS` =
 | `document_pdf_probe` | `{ documentId: int }` | `{ available: bool, reason: PdfReason \| null }` | `GET /v1/documents/{document_id}` (PA) + verificação local |
 | `document_pdf_read` | `{ documentId: int }` | bytes do PDF (`tauri::ipc::Response`) | `GET /v1/documents/{document_id}` (PA) + leitura local |
 
-Reutilizados **sem mudança** (já registrados, `desktop-assistant.md`): `assistant_key_save`, `assistant_key_remove`, `assistant_key_status`, `ollama_diagnose`, `ollama_guide`, `assistant_settings_get`, `assistant_local_model_set`, `assistant_ollama_port_get`, `assistant_ollama_port_set`; e `list_projects` (projetos ativos para o escopo).
+Reutilizados **sem mudança** (já registrados, `desktop-assistant.md`): `assistant_key_save`, `assistant_key_remove`, `assistant_key_status`, `ollama_diagnose`, `ollama_guide`, `assistant_local_model_set`, `assistant_ollama_port_get`, `assistant_ollama_port_set`; e `list_projects` (projetos ativos para o escopo). `assistant_settings_get` é reutilizado com **um campo aditivo**: `{ provider, remote_model, local_model, notice_accepted }` (tarefa 11.4); `remote_model` é o valor devolvido por `GET /v1/assistant/settings`, lido ao montar a barra do assistente (FR-017).
 
 ### Tipos da ponte
 
