@@ -444,7 +444,7 @@ Ref: quickstart.md cenários 1 a 11; plan "Rastreabilidade FR/SC"
 - [x] 8.6.1 Executar os cenários automatizáveis do `quickstart.md` e registrar o resultado de cada um (os que dependem de provedor real ou de WKWebView ficam para a FASE 9)
 - [x] 8.6.2 Conferir a rastreabilidade FR/SC do plan contra os testes existentes e listar requisitos sem teste
 - [x] 8.6.3 Rodar o Gate D completo na árvore final e registrar as três saídas — árvore do commit 25d981f: `cargo test --locked` 708 passed / 0 failed; `npm test` 927 passed (0 falhas); `uv run pytest` via `gate-verify.sh run` gate=pass exit=0; `npm run build` ok. `svelte-check` aponta 3 erros de tipo já existentes fora desta tarefa (`ProjectDetail.svelte:486`, `tests/chat-pdf.test.ts:265`, `tests/infra-components.test.ts:211`), não cobertos pelo Gate D; registrados para a converge
-- [ ] 8.6.4 Rodar `/converge` contra `docs/specs/desktop-chat` e registrar as divergências em fase própria, se houver
+- [x] 8.6.4 Rodar `/converge` contra `docs/specs/desktop-chat` e registrar as divergências em fase própria, se houver — convergência em 5 rodadas; a última (13.1.1, commit 450a452) sem achados acionáveis; LOW aceitas registradas em converge-report.md
 
 ---
 
