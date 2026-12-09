@@ -626,7 +626,7 @@ Ref: task 7.1.1 / FR-030 · tipo: `partial` · severidade: `MEDIUM`
 
 `chat.svelte.ts:489-492` guarda `proposal_created` em `view.live.proposals`, mas o ramo ao vivo de `MessageView.svelte:75-88` só desenha texto e rodadas de ferramenta; o cartão só aparece depois de `message_final`.
 
-- [ ] 10.6.1 Renderizar `live.proposals` no ramo ao vivo de `desktop/src/components/MessageView.svelte`, com teste
+- [x] 10.6.1 Renderizar `live.proposals` no ramo ao vivo de `desktop/src/components/MessageView.svelte`, com teste — ramo ao vivo mostra um `ProposalCard` por `live.proposals`; teste em `tests/chat-proposals.test.ts`; Gate D: `npm test` ok
 
 <!-- converge-key: 07dea6dce509 -->
 
@@ -636,7 +636,7 @@ Ref: task 6.1.2 / FR-018 · tipo: `contradicts` · severidade: `MEDIUM`
 
 FR-018: indisponível "quando não instalado ou sem modelo"; `provider.svelte.ts:55-57` (`ollamaOffered`) só exclui `not_installed`, então `running_no_models` e outros estados ainda permitem escolher o Ollama.
 
-- [ ] 10.7.1 Corrigir `ollamaOffered` em `desktop/src/lib/provider.svelte.ts` conforme FR-018 (conferir os estados reais do contrato `ollama_diagnose`), com teste
+- [x] 10.7.1 Corrigir `ollamaOffered` em `desktop/src/lib/provider.svelte.ts` conforme FR-018 (conferir os estados reais do contrato `ollama_diagnose`), com teste — estados reais de `OLLAMA_STATES` (`assistant.ts`): `running_no_models` deixa de ser oferecido e ganha a dica `chatProviderOllamaNoModel`; `installed_stopped` segue oferecido com explicação (teste existente); teste em `tests/chat-provider.test.ts`
 
 <!-- converge-key: 8b45fa4944a0 -->
 
@@ -646,7 +646,7 @@ Ref: task 6.1.1 / FR-017 · tipo: `partial` · severidade: `MEDIUM`
 
 US3.2 pede que a barra mostre, com o Ollama escolhido, o aviso de que nada sai da máquina; `ProviderBar.svelte:38-75` mostra só provedor, modelo e dicas.
 
-- [ ] 10.8.1 Acrescentar o aviso em `desktop/src/components/ProviderBar.svelte` (texto no catálogo `messages.ts`), com teste
+- [x] 10.8.1 Acrescentar o aviso em `desktop/src/components/ProviderBar.svelte` (texto no catálogo `messages.ts`), com teste — `chatProviderLocalPrivacy` em `ProviderBar.svelte` quando o provedor é `ollama`; teste em `tests/chat-provider.test.ts`
 
 <!-- converge-key: 067bd9742c01 -->
 
@@ -656,7 +656,7 @@ Ref: task 6.5.2 / FR-044 · tipo: `contradicts` · severidade: `MEDIUM`
 
 FR-044 manda mapear `app_token_invalid`, `assistant_not_configured`, `database_unavailable` e `index_test_scope` a mensagens do catálogo; em `chat.ts:272-282,339-345` esses códigos estão em `CHAT_API_CODES` e `chatErrorMessage` devolve a `message` da API.
 
-- [ ] 10.9.1 Corrigir `chatErrorMessage`/`CHAT_API_CODES` em `desktop/src/lib/chat.ts` conforme FR-044, com teste
+- [x] 10.9.1 Corrigir `chatErrorMessage`/`CHAT_API_CODES` em `desktop/src/lib/chat.ts` conforme FR-044, com teste — as quatro falhas de transporte saem de `CHAT_API_CODES` e caem em `CHAT_ERROR_FALLBACKS` (catálogo); testes em `tests/chat.test.ts` e `tests/chat-conversations.test.ts`
 
 <!-- converge-key: 88c619046592 -->
 
@@ -666,7 +666,7 @@ Ref: task 6.5.2 / Edge Case Stack fora do ar · tipo: `contradicts` · severidad
 
 Edge Case "Stack fora do ar": lista e campo de pergunta ficam desabilitados com a mensagem da infraestrutura; `assistant-gate.svelte.ts:4,115-121` ("Uma falha de leitura nunca bloqueia por si só") ignora `availabilityError` em `blockReason`.
 
-- [ ] 10.10.1 Corrigir `blockReason` em `desktop/src/lib/assistant-gate.svelte.ts` (e a lista) conforme o Edge Case, sem perder o rascunho, com teste
+- [x] 10.10.1 Corrigir `blockReason` em `desktop/src/lib/assistant-gate.svelte.ts` (e a lista) conforme o Edge Case, sem perder o rascunho, com teste — `blockReason` `infra` (mensagem da infraestrutura) quando a leitura da disponibilidade falha; `ConversationList` desabilita itens e "Nova conversa" ("Atualizar" continua); falha só do aviso/chave não bloqueia; testes em `tests/chat-key-notice.test.ts`, `tests/chat-availability.test.ts` e `tests/chat-conversations.test.ts`
 
 <!-- converge-key: 6b922024aa24 -->
 
