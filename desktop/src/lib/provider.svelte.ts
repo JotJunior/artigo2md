@@ -41,6 +41,8 @@ export class ProviderStore {
 
   private attempted = false;
   private inflight: Promise<void> | null = null;
+  /** Conta as trocas de provedor concluídas: uma leitura iniciada antes de uma troca não pode sobrescrevê-la (FR-017). */
+  private switches = 0;
 
   constructor(private readonly client: ProviderClient = defaultClient) {}
 
@@ -90,10 +92,14 @@ export class ProviderStore {
   private async read(): Promise<void> {
     this.loading = true;
     this.error = null;
+    const switchesAtStart = this.switches;
     const [settings, diagnosis] = await Promise.allSettled([this.client.assistantSettingsGet(), this.client.ollamaDiagnose()]);
     if (settings.status === "fulfilled") {
-      this.settings = settings.value;
-      this.remoteModel = settings.value.remote_model;
+      // Houve troca concluída durante a leitura: as configurações lidas são anteriores a ela e ficam de fora; o diagnóstico vale.
+      if (this.switches === switchesAtStart) {
+        this.settings = settings.value;
+        this.remoteModel = settings.value.remote_model;
+      }
     } else this.error = assistantErrorMessage(toAssistantError(settings.reason));
     this.diagnosis = diagnosis.status === "fulfilled" ? diagnosis.value : null;
     this.loading = false;
@@ -109,6 +115,7 @@ export class ProviderStore {
       const choice = await this.client.assistantProviderSet(provider);
       this.settings = { ...this.settings, provider: choice.provider, local_model: choice.local_model };
       this.remoteModel = choice.remote_model;
+      this.switches += 1;
       return true;
     } catch (raw) {
       this.error = assistantErrorMessage(toAssistantError(raw));

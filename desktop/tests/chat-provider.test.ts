@@ -238,3 +238,35 @@ describe("tarefa 12.2.1: a barra relê o provedor e o diagnóstico do Ollama (FR
     expect(root.querySelector(".provider-hint")).toBeNull();
   });
 });
+
+describe("tarefa 13.1.1: uma releitura não desfaz a troca de provedor feita durante ela (FR-017)", () => {
+  it("reload com diagnóstico pendente, troca concluída, diagnóstico resolve: a barra mantém o provedor escolhido e o diagnóstico novo vale", async () => {
+    const fake = fakeClient({ provider: "anthropic", state: "ready", localModel: "llama3.2:3b" });
+    let release: (value: OllamaDiagnosis) => void = () => undefined;
+    const store = new ProviderStore(fake.client);
+    await store.load();
+    expect(store.settings!.provider).toBe("anthropic");
+    // segunda leitura: as configurações voltam já (ainda com o provedor antigo), o diagnóstico fica pendente
+    vi.mocked(fake.client.ollamaDiagnose).mockImplementationOnce(() => new Promise<OllamaDiagnosis>((resolve) => (release = resolve)));
+    const reading = store.reload();
+    await tick();
+    expect(store.loading).toBe(true);
+    expect(await store.select("ollama")).toBe(true);
+    expect(store.settings!.provider).toBe("ollama");
+    release(diagnosis("running_no_models"));
+    await reading;
+    expect(store.loading).toBe(false);
+    expect(store.settings!.provider).toBe("ollama");
+    expect(store.model).toBe("llama3.2:3b");
+    expect(store.diagnosis!.state).toBe("running_no_models");
+  });
+
+  it("depois de uma troca, uma nova leitura volta a valer (o servidor é a fonte)", async () => {
+    const fake = fakeClient({ provider: "anthropic", state: "ready" });
+    const store = new ProviderStore(fake.client);
+    await store.load();
+    await store.select("ollama");
+    await store.reload();
+    expect(store.settings!.provider).toBe("anthropic");
+  });
+});
