@@ -777,6 +777,6 @@ Ref: FR-002 · tipo: `unrequested` · severidade: `LOW`
 
 `desktop/src-tauri/src/limits.rs:49` (`CHAT_MAX_CONCURRENT_GENERATIONS = 4`) está justificado em `research.md` (Decision 15, "Teto local x várias conversas gerando") como requisito do app e não de custo, mas a spec (FR-002 e Edge Cases) fala em várias gerações sem citar o teto; o research prometia atualizar as Edge Cases.
 
-- [ ] 11.6.1 Revisar `desktop/src-tauri/src/limits.rs`: decidir manter, documentar retroativamente na spec (junto com a decisão da 11.5) ou remover
+- [x] 11.6.1 Revisar `desktop/src-tauri/src/limits.rs`: decidir manter, documentar retroativamente na spec (junto com a decisão da 11.5) ou remover — bloqueio humano respondido (block-007, dec-079, opção B1): teto de 4 gerações simultâneas mantido (`CHAT_MAX_CONCURRENT_GENERATIONS`); spec documenta em FR-002 e nas Edge Cases, com a mensagem real de `generationLimit` (`desktop/src/lib/messages.ts`); sem mudança de código; Gate D: `uv run pytest` ok (sem mudança em `desktop/`)
 
 <!-- converge-key: ba50055ee221 -->
