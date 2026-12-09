@@ -2,9 +2,9 @@
   // Uma mensagem da conversa (FR-010, FR-011, FR-014 a FR-016): a pergunta, a resposta gravada ou a resposta ao vivo.
   // Todo texto da API ou do modelo entra por `PlainText` (texto simples, sem HTML nem âncora, Decision 12). Sem cor como
   // único sinal: cada `status` tem ícone de forma própria e texto. Citações e propostas entram nas tarefas 4.2 e 7.1.
-  import type { Message } from "../lib/chat";
+  import type { Citation, Message } from "../lib/chat";
   import type { LiveMessage } from "../lib/chat.svelte";
-  import { citationCardId, citationMarkId, citationMarkLabel, messageStatusInfo, numberDetail } from "../lib/chat-format";
+  import { citationCardId, citationMarkId, citationMarkLabel, messageStatusInfo, numberDetail, pdfTargetFromPassage } from "../lib/chat-format";
   import { messageCostText } from "../lib/chat-cost";
   import { groupCitations, layoutAnnotations } from "../lib/citations";
   import { chatToolRoundText, messages } from "../lib/messages";
@@ -53,6 +53,12 @@
   function goToCard(ref: number, markId: string): void {
     lastMarkByRef[ref] = markId;
     document.getElementById(citationCardId(messageId, ref))?.focus();
+  }
+
+  // "Abrir PDF" (US2.4): o painel mostra o trecho ao lado; só a conversa deste cartão o abre (o store guarda o alvo).
+  function openPdf(passage: NonNullable<Citation["passage"]>): void {
+    if (store === undefined || view === undefined) return;
+    store.openPdf(pdfTargetFromPassage(passage, view.id));
   }
 
   function backToText(ref: number): void {
@@ -150,6 +156,7 @@
             {messageId}
             placed={group.placed}
             onBack={group.placed ? () => backToText(group.ref) : undefined}
+            onOpenPdf={store !== undefined && view !== undefined ? openPdf : undefined}
           />
         {/each}
       </section>

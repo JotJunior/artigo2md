@@ -103,6 +103,27 @@ export function passagePageLabel(passage: Pick<Passage, "page_kind" | "page_star
   return messages.chatPageUnknown;
 }
 
+/** Página em que o PDF abre (FR-027, SC-003): `page` e `range` abrem em `page_start`; `unknown` não inventa página. */
+export function passageOpenPage(passage: Pick<Passage, "page_kind" | "page_start">): number | null {
+  const start = passage.page_start;
+  if ((passage.page_kind === "page" || passage.page_kind === "range") && isPage(start)) return start;
+  return null;
+}
+
+/** Alvo do painel de PDF para o trecho de um cartão (o texto só é lido aqui, nunca nos componentes). */
+export function pdfTargetFromPassage(
+  passage: Pick<Passage, "document_id" | "document_name" | "page_kind" | "page_start" | "text">,
+  conversationId: number,
+): { documentId: number; documentName: string; page: number | null; passageText: string; conversationId: number } {
+  return {
+    documentId: passage.document_id,
+    documentName: passage.document_name,
+    page: passageOpenPage(passage),
+    passageText: passage.text,
+    conversationId,
+  };
+}
+
 /** Avisos do cartão sobre o documento (FR-028), sem repetição; estado desconhecido não gera aviso nem some com os demais. */
 export function passageWarnings(passage: Pick<Passage, "outdated" | "document_absent" | "document_state">): string[] {
   const found: string[] = [];

@@ -138,8 +138,25 @@ export class ConversationView {
   }
 }
 
+/** Documento aberto no painel de PDF ao lado da conversa (US2.4; decisões 1.2.1 e 1.1.5). Só um por vez. */
+export interface PdfTarget {
+  documentId: number;
+  documentName: string;
+  /** Página pedida pela citação; `null` para `unknown` ou intervalo sem início (abre na primeira). */
+  page: number | null;
+  /** Trecho citado, mostrado ao lado do painel. */
+  passageText: string;
+  /** Conversa em que o cartão foi acionado. */
+  conversationId: number;
+  /** Cada abertura recebe um número novo: reabrir o mesmo cartão reposiciona o painel. */
+  serial: number;
+}
+
 export class ChatStore {
   selectedId = $state<number | null>(null);
+  /** Painel de PDF aberto (ou `null`); sobrevive à troca de aba como o resto do estado do chat. */
+  pdf = $state.raw<PdfTarget | null>(null);
+  private pdfSerial = 0;
   /** A conversa selecionada não existe mais (404): a tela mostra `chatConversationGone` e some ao dispensar. */
   goneNotice = $state(false);
   readonly views = new SvelteMap<number, ConversationView>();
@@ -186,11 +203,44 @@ export class ChatStore {
     if (conversation) view.conversation = conversation;
     this.selectedId = id;
     this.goneNotice = false;
+    this.reconcilePdf();
     if (!view.loaded || view.needsRefresh) void this.refresh(id);
   }
 
   deselect(): void {
     this.selectedId = null;
+    this.pdf = null;
+  }
+
+  /** Abre (ou troca) o documento do painel: um só painel, sem acumular. */
+  openPdf(target: Omit<PdfTarget, "serial">): void {
+    this.pdfSerial += 1;
+    this.pdf = { ...target, serial: this.pdfSerial };
+  }
+
+  /** Fechar o painel nunca cancela uma geração (FR-012). */
+  closePdf(): void {
+    this.pdf = null;
+  }
+
+  /**
+   * Decisão 1.2.1: o painel só permanece se o documento aberto é citado (`annotations.citations[].passage`) nas mensagens
+   * da conversa visível. Sem conversa visível, fecha. Com as mensagens ainda sem carregar, mantém e reavalia ao carregar.
+   */
+  reconcilePdf(): void {
+    const open = this.pdf;
+    if (open === null) return;
+    const view = this.selected;
+    if (view === null) {
+      this.pdf = null;
+      return;
+    }
+    if (view.id === open.conversationId) return;
+    if (!view.loaded) return;
+    const cited = view.messages.some((message) =>
+      (message.annotations?.citations ?? []).some((citation) => citation.passage?.document_id === open.documentId),
+    );
+    if (!cited) this.pdf = null;
   }
 
   dismissGone(): void {
@@ -207,6 +257,7 @@ export class ChatStore {
     }
     this.views.delete(id);
     if (this.selectedId === id) this.selectedId = null;
+    this.reconcilePdf();
   }
 
   /** Reage a um 404 da API: tira a conversa do store e avisa (decisão 1.3.3). */
@@ -288,6 +339,7 @@ export class ChatStore {
       view.needsRefresh = false;
       this.dropAnsweredPending(view);
       this.settleAfterLoss(view);
+      this.reconcilePdf();
       return true;
     } catch (raw) {
       if (view.loadSerial !== serial || this.views.get(id) !== view) return false;
@@ -537,6 +589,7 @@ export class ChatStore {
     for (const view of this.views.values()) view.sendSerial += 1;
     this.views.clear();
     this.selectedId = null;
+    this.pdf = null;
     this.goneNotice = false;
   }
 }

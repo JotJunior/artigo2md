@@ -18,6 +18,7 @@
   import ConversationList from "./ConversationList.svelte";
   import CostSummary from "./CostSummary.svelte";
   import MessageList from "./MessageList.svelte";
+  import PdfPanel from "./PdfPanel.svelte";
   import PlainText from "./PlainText.svelte";
   import ProviderBar from "./ProviderBar.svelte";
 
@@ -52,6 +53,17 @@
   let confirming = $state(false);
   let deleting = $state(false);
   let deleteError = $state<string | null>(null);
+
+  // Painel de PDF ao lado (US2.4; decisões 1.1.5 e 1.2.1). Em janela estreita ele ocupa a área da conversa (que continua
+  // montada, a geração continua) e "Voltar à conversa" o recolhe; abrir outro cartão o mostra de novo.
+  let pdf = $derived(store.pdf);
+  let showConversation = $state(false);
+  let lastSerial = 0;
+  $effect(() => {
+    const serial = pdf?.serial ?? 0;
+    if (serial !== lastSerial) showConversation = false;
+    lastSerial = serial;
+  });
 
   let wasActive = false;
   $effect(() => {
@@ -103,7 +115,7 @@
   }
 </script>
 
-<section class="assistant-view" aria-label={messages.chatTitle}>
+<section class="assistant-view" aria-label={messages.chatTitle} data-pdf={pdf !== null ? (showConversation ? "beside" : "open") : "closed"}>
   <aside class="assistant-list" aria-label={messages.chatConversationsLabel}>
     <ConversationList store={list} chat={store} {onOpenProjects} />
   </aside>
@@ -150,6 +162,18 @@
       <p class="assistant-empty">{messages.chatNoSelection}</p>
     {/if}
   </div>
+  {#if pdf !== null}
+    <aside class="assistant-pdf" aria-label={messages.pdfSidebarLabel}>
+      <button type="button" class="button button-small assistant-pdf-back" onclick={() => (showConversation = true)}>{messages.pdfBackToChat}</button>
+      <div class="assistant-pdf-viewer">
+        <PdfPanel documentId={pdf.documentId} documentName={pdf.documentName} page={pdf.page} onClose={() => store.closePdf()} />
+      </div>
+      <section class="assistant-pdf-passage" aria-label={messages.pdfPassageLabel}>
+        <p class="assistant-pdf-passage-title">{messages.pdfPassageLabel}</p>
+        <PlainText value={pdf.passageText} limit={TEXT_LIMITS.passage} />
+      </section>
+    </aside>
+  {/if}
   <ChatAnnouncer view={selected} />
 </section>
 
