@@ -270,4 +270,13 @@ describe("integração com a mensagem", () => {
     const readOnly = h.render(MessageView, { message, store: fake.store, view: fake.view, readOnly: true });
     expect(readOnly.querySelectorAll(".proposal-confirm")).toHaveLength(0);
   });
+
+  it("MessageView mostra o cartão da proposta durante a geração, antes de message_final", () => {
+    const fake = setup();
+    const live = { text: "Posso converter.", tool_round: null, proposals: [proposal({ id: 7 })] };
+    const root = h.render(MessageView, { live, store: fake.store, view: fake.view, readOnly: false });
+    expect(root.querySelector(".message-assistant")!.getAttribute("data-status")).toBe("generating");
+    expect(root.querySelectorAll(".proposal-card")).toHaveLength(1);
+    expect(root.querySelectorAll(".proposal-confirm")).toHaveLength(1);
+  });
 });

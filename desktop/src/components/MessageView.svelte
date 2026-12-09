@@ -85,6 +85,11 @@
     {#if live.tool_round !== null}
       <p class="message-tool-round">{chatToolRoundText(live.tool_round)}</p>
     {/if}
+    {#if store && view}
+      {#each live.proposals as proposal (proposal.id)}
+        <ProposalCard {proposal} {store} {view} {readOnly} {onOpenProcessing} />
+      {/each}
+    {/if}
   </article>
 {:else if message !== undefined && isUser}
   <article class="message message-user" aria-label={messages.chatRoleUser}>
