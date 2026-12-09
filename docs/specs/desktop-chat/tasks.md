@@ -252,13 +252,13 @@ Ref: plan "Ordem de entrega" 4; research Decision 1, Decision 4, Decision 12 F3,
 
 Ref: checklists/security.md CHK021; plan Constitution Check II "PASS CONDICIONAL"; research Decision 1 "Limite declarado da verificação"
 
-- [ ] 5.1.1 Instalar `pdfjs-dist` na versão exata 6.5.438 em `desktop/package.json` (sem `^`) e gerar o lockfile
-- [ ] 5.1.2 Ler `node_modules/pdfjs-dist/LICENSE` e o campo `license` do `package.json` instalado e registrar o resultado literal em research (divergência de Apache-2.0 bloqueia a tarefa)
-- [ ] 5.1.3 Rodar `npm ls --all` e conferir a licença de cada pacote novo do lockfile (opcionais Node-only fora do bundle)
-- [ ] 5.1.4 Rodar `npm audit` e registrar a saída; ler diretamente `https://github.com/mozilla/pdf.js/security/advisories` e confirmar ou descartar CVE-2024-4367 e CVE-2026-16633 (só valem como fato após a leitura direta)
-- [ ] 5.1.5 Conferir o `engines` do `pdfjs-dist` contra o Node usado pelo CI do repositório e registrar
-- [ ] 5.1.6 Conferir que o bundle de produção não inclui nenhum pacote copyleft e registrar a fonte oficial (SC-011)
-- [ ] 5.1.7 Gate D
+- [x] 5.1.1 Instalar `pdfjs-dist` na versão exata 6.5.438 em `desktop/package.json` (sem `^`) e gerar o lockfile — `npm ls pdfjs-dist` = 6.5.438; `package.json` exato (instalado pelo operador, block-005)
+- [x] 5.1.2 Ler `node_modules/pdfjs-dist/LICENSE` e o campo `license` do `package.json` instalado e registrar o resultado literal em research (divergência de Apache-2.0 bloqueia a tarefa) — LICENSE "Apache License, Version 2.0, January 2004" e `license: Apache-2.0` conferidos; registro em research Decision 1
+- [x] 5.1.3 Rodar `npm ls --all` e conferir a licença de cada pacote novo do lockfile (opcionais Node-only fora do bundle) — licenças do lockfile: `pdfjs-dist` Apache-2.0 e 12 pacotes `@napi-rs/canvas*` MIT (opcionais Node-only)
+- [x] 5.1.4 Rodar `npm audit` e registrar a saída; ler diretamente `https://github.com/mozilla/pdf.js/security/advisories` e confirmar ou descartar CVE-2024-4367 e CVE-2026-16633 (só valem como fato após a leitura direta) — `npm audit` registrado (2 low em katex, não ligadas ao pdfjs-dist); CVE-2024-4367 e CVE-2026-16633 NÃO CONFIRMADOS (leitura direta barrada pelo bash-guard; pendência do operador)
+- [x] 5.1.5 Conferir o `engines` do `pdfjs-dist` contra o Node usado pelo CI do repositório e registrar — `engines` `>=22.13.0 || >=24`, local 24.22.2; o CI não fixa Node, compatibilidade NÃO CONFIRMADA (pendência no research)
+- [~] 5.1.6 Conferir que o bundle de produção não inclui nenhum pacote copyleft e registrar a fonte oficial (SC-011) — lockfile sem copyleft; conferência do bundle fica para a 5.4.4 (pdf.ts ainda não existe)
+- [x] 5.1.7 Gate D — `cargo test --locked` 695 ok, `npm test` 897 ok, `uv run pytest` 4076 ok (226 pulados)
 
 ### 5.2 T-pdf: spike do `pdfjs-dist` no WKWebView sob a CSP `[C]`
 
