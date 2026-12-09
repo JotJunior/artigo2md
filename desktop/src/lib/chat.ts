@@ -390,6 +390,25 @@ export function conversationMessages(
   return call<MessageList>("conversation_messages", args);
 }
 
+/** Motivo de o PDF não estar disponível (`PdfReason` do contrato `document_pdf_probe`). */
+export type PdfReason = "missing" | "unreadable" | "not_pdf" | "too_large" | "document_unknown";
+
+export interface PdfProbe {
+  available: boolean;
+  reason: PdfReason | null;
+}
+
+/** Só o id do documento: o caminho do arquivo nunca chega à interface (FR-034, contrato). */
+export function documentPdfProbe(documentId: number): Promise<PdfProbe> {
+  return call<PdfProbe>("document_pdf_probe", { documentId });
+}
+
+/** Bytes do PDF. O `Response` do Tauri chega como `ArrayBuffer` (mesmo plano B de `readImage`). */
+export async function documentPdfRead(documentId: number): Promise<ArrayBuffer> {
+  const raw = await call<ArrayBuffer | number[]>("document_pdf_read", { documentId });
+  return raw instanceof ArrayBuffer ? raw : new Uint8Array(raw).buffer;
+}
+
 export function conversationDrop(conversationId: number): Promise<Dropped> {
   return call<Dropped>("conversation_drop", { conversationId });
 }

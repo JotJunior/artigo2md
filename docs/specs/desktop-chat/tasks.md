@@ -287,12 +287,12 @@ Ref: research Decision 4, Decision 12 F3; contracts/tauri-commands.md "Comportam
 
 Ref: spec US7, FR-033 a FR-035; decisões 1.5.1, 1.5.2, 1.5.6 e do spike 5.2; research Decision 1
 
-- [ ] 5.4.1 Criar `desktop/src/lib/pdf.ts` (carga com `pdfjs-dist`, render em canvas, sem camada de texto, de anotações nem de formulários, sem rede, destruir o documento ao trocar)
-- [ ] 5.4.2 Implementar `PdfPanel.svelte` (página, zoom 0,5 a 3,0 em passos de 0,25, navegação por botões e teclado, fechar, foco conforme 1.5.2)
-- [ ] 5.4.3 Tratar página fora do intervalo (abre na última e informa o intervalo real), arquivo ausente, corrompido, protegido por senha e `too_large`, cada um com mensagem em português
-- [ ] 5.4.4 Ajustar `vite.config.ts` para worker e ativos do pdf.js como arquivos locais, e o limite de zoom efetivo pela área de canvas
-- [ ] 5.4.5 Escrever `chat-pdf.test.ts` (clamp de página, estados de erro, nenhuma requisição de rede com guarda de rede, link embutido não abre)
-- [ ] 5.4.6 Gate D
+- [x] 5.4.1 Criar `desktop/src/lib/pdf.ts` (carga com `pdfjs-dist`, render em canvas, sem camada de texto, de anotações nem de formulários, sem rede, destruir o documento ao trocar) — `lib/pdf.ts`: carga tardia do `pdfjs-dist/legacy`, opções do spike (`PDF_DOCUMENT_OPTIONS`), render em canvas com `annotationMode: 0`, sem `getAnnotations`, `destroy()` do documento; `documentPdfProbe`/`documentPdfRead` em `lib/chat.ts`
+- [x] 5.4.2 Implementar `PdfPanel.svelte` (página, zoom 0,5 a 3,0 em passos de 0,25, navegação por botões e teclado, fechar, foco conforme 1.5.2) — `PdfPanel.svelte` (página X de N, zoom 0,5 a 3,0 em passos de 0,25, ajustar à largura, atalhos da decisão 1.5.1, Esc fecha, foco no painel ao abrir e devolvido ao controle de origem ao fechar)
+- [x] 5.4.3 Tratar página fora do intervalo (abre na última e informa o intervalo real), arquivo ausente, corrompido, protegido por senha e `too_large`, cada um com mensagem em português — página fora do intervalo abre na última com aviso do intervalo real; ausente, grande demais, não-PDF, ilegível, senha, corrompido e falha genérica, cada um com mensagem em português (`messages.pdf*`)
+- [~] 5.4.4 Ajustar `vite.config.ts` para worker e ativos do pdf.js como arquivos locais, e o limite de zoom efetivo pela área de canvas — FEITO: limite de zoom efetivo pela área de canvas (`effectiveScale`, `PDF_MAX_CANVAS_PIXELS`); PENDENTE: o `vite.config.ts` só pode ser conferido com o painel importado por um componente (5.5.1): hoje o `vite build` não traz o chunk do pdf.js, então worker e extensão do arquivo (`.mjs`) serão conferidos na 5.5 e na 5.1.6
+- [x] 5.4.5 Escrever `chat-pdf.test.ts` (clamp de página, estados de erro, nenhuma requisição de rede com guarda de rede, link embutido não abre) — `tests/chat-pdf.test.ts` (20 casos: clamp de página e zoom, MediaBox gigante, classificação de erros, opções sem rede/anotações com `fetch`/XHR/`window.open` espionados, estados de erro, atalhos, troca de documento destrói o anterior, foco devolvido) e hospedeiro `tests/PdfSwitchHost.svelte`
+- [x] 5.4.6 Gate D — `npm test` 917 ok; `cargo test --locked` (708 ok) e `uv run pytest` (4076 ok) sem arquivo Rust/Python alterado desde as execuções anteriores
 
 ### 5.5 Integração cartão-painel e troca de conversa `[A]`
 
