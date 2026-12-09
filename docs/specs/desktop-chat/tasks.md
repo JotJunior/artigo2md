@@ -799,7 +799,7 @@ Ref: FR-030 / task 10.6.1 · tipo: `partial` · severidade: `MEDIUM`
 
 A 10.6.1 passou a desenhar `live.proposals` no ramo ao vivo de `desktop/src/components/MessageView.svelte`, mas só dentro de `{#if store && view}` (linha 88). Na aba, `desktop/src/components/MessageList.svelte:109` monta a mensagem ao vivo como `<MessageView live={view.live} />`, sem `store`, `view` nem `readOnly`; por isso o cartão de proposta continua aparecendo só depois de `message_final`. O teste da 10.6.1 renderiza `MessageView` direto com `store` e `view` e não cobre a montagem pela `MessageList`.
 
-- [ ] 12.1.1 Passar `store`, `view`, `readOnly` e `onOpenProcessing` à `MessageView` ao vivo em `desktop/src/components/MessageList.svelte`, com teste que monte a `MessageList` com `view.live.proposals` e encontre o cartão antes de `message_final`
+- [x] 12.1.1 Passar `store`, `view`, `readOnly` e `onOpenProcessing` à `MessageView` ao vivo em `desktop/src/components/MessageList.svelte`, com teste que monte a `MessageList` com `view.live.proposals` e encontre o cartão antes de `message_final` — `MessageList` passa `store`, `view`, `readOnly` e `onOpenProcessing` à `MessageView` ao vivo; testes que montam a `MessageList` real em `desktop/tests/chat-proposals.test.ts` (cartão com botões antes de `message_final`; `read_only` sem botões); Gate D: `npm test` 951 ok
 
 <!-- converge-key: 4c4207f8c806 -->
 

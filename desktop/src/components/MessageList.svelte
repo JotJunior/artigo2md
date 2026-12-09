@@ -106,7 +106,13 @@
       <MessageView pending={view.pending.text} />
     {/if}
     {#if view.live !== null}
-      <MessageView live={view.live} />
+      <MessageView
+        live={view.live}
+        {store}
+        {view}
+        readOnly={view.readOnly || (view.conversation?.mode ?? "full") !== "full"}
+        {onOpenProcessing}
+      />
     {:else if view.phase === "sending"}
       <div class="message-state message-waiting" data-status="generating">
         <span>{messages.chatMessageGenerating}</span>

@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ChatAnnouncer from "../src/components/ChatAnnouncer.svelte";
+import MessageList from "../src/components/MessageList.svelte";
 import MessageView from "../src/components/MessageView.svelte";
 import ProposalCard from "../src/components/ProposalCard.svelte";
 import type { ActionProposal, Message, ProposalJob } from "../src/lib/chat";
@@ -279,6 +280,28 @@ describe("integração com a mensagem", () => {
     expect(root.querySelector(".message-assistant")!.getAttribute("data-status")).toBe("generating");
     expect(root.querySelectorAll(".proposal-card")).toHaveLength(1);
     expect(root.querySelectorAll(".proposal-confirm")).toHaveLength(1);
+  });
+});
+
+describe("tarefa 12.1.1: a MessageList monta o cartão da proposta ao vivo (FR-030)", () => {
+  it("com view.live.proposals, o cartão aparece pela MessageList antes de message_final e com botões", async () => {
+    const fake = setup();
+    fake.view.live = { message_id: 11, text: "Posso converter.", tool_round: null, proposals: [proposal({ id: 7 })] } as never;
+    const root = h.render(MessageList, { store: fake.store, view: fake.view });
+    await tick();
+    expect(root.querySelector(".message-assistant")!.getAttribute("data-status")).toBe("generating");
+    expect(root.querySelectorAll(".proposal-card")).toHaveLength(1);
+    expect(root.querySelectorAll(".proposal-confirm")).toHaveLength(1);
+  });
+
+  it("conversa read_only: o cartão ao vivo aparece sem botões", async () => {
+    const fake = setup();
+    fake.view.readOnly = true;
+    fake.view.live = { message_id: 11, text: "", tool_round: null, proposals: [proposal({ id: 7 })] } as never;
+    const root = h.render(MessageList, { store: fake.store, view: fake.view });
+    await tick();
+    expect(root.querySelectorAll(".proposal-card")).toHaveLength(1);
+    expect(root.querySelectorAll(".proposal-confirm")).toHaveLength(0);
   });
 });
 
