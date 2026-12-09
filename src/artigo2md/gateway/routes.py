@@ -82,17 +82,20 @@ def _invalid_field(field: str) -> UpstreamError:
     return UpstreamError("invalid_request", message=f"O campo {field} é inválido ou não é aceito.")
 
 
-def _out_of_range(field: str) -> UpstreamError:
-    return UpstreamError("validation_failed", message=f"O campo {field} está fora do domínio aceito.")
-
-
-def _missing(field: str) -> UpstreamError:
-    return UpstreamError("validation_failed", message=f"O campo {field} é obrigatório.")
-
-
 def _report(request: Request, status: int, outcome: str, origin: str | None) -> None:
     request.app.state.reporter.report(
         method=request.method, path=request.url.path, status=status, outcome=outcome, origin=origin)
+
+
+def _out_of_range(request: Request, origin: str | None, field: str) -> UpstreamError:
+    """422 decidido pelo próprio gateway (FR-020: toda recusa gera registro): relata e devolve o erro a levantar."""
+    _report(request, 422, "validation_failed", origin)
+    return UpstreamError("validation_failed", message=f"O campo {field} está fora do domínio aceito.")
+
+
+def _missing(request: Request, origin: str | None, field: str) -> UpstreamError:
+    _report(request, 422, "validation_failed", origin)
+    return UpstreamError("validation_failed", message=f"O campo {field} é obrigatório.")
 
 
 async def _authenticate(request: Request) -> tuple[str, str | None]:
@@ -164,13 +167,13 @@ def _page_value(request: Request, origin: str | None, name: str, default: int, l
         raise _structural(request, origin, _invalid_field(name))
     number = int(values[0])
     if not low <= number <= high:
-        raise _out_of_range(name)
+        raise _out_of_range(request, origin, name)
     return number
 
 
-def _conversation_id(value: int) -> int:
+def _conversation_id(request: Request, origin: str | None, value: int) -> int:
     if not 1 <= value <= MAX_ID:
-        raise _out_of_range("conversation_id")
+        raise _out_of_range(request, origin, "conversation_id")
     return value
 
 
@@ -188,13 +191,13 @@ async def create_conversation(request: Request) -> Response:
     body = await _json_object(request, origin, frozenset({"project_id", "title"}))  # `mode` e o resto: 400
     project_id, title = body.get("project_id"), body.get("title")
     if project_id is None:
-        raise _missing("project_id")
+        raise _missing(request, origin, "project_id")
     if isinstance(project_id, bool) or not isinstance(project_id, int):
         raise _structural(request, origin, _invalid_field("project_id"))
     if title is not None and not isinstance(title, str):
         raise _structural(request, origin, _invalid_field("title"))
     if not 1 <= project_id <= MAX_ID:
-        raise _out_of_range("project_id")
+        raise _out_of_range(request, origin, "project_id")
     data = await _call(request, token, origin, request.app.state.upstream.create_conversation(
         token=token, origin=origin, project_id=project_id, title=title))
     return JSONResponse(_project(request, origin, lambda: project_conversation(data)), status_code=201)
@@ -204,7 +207,7 @@ async def create_conversation(request: Request) -> Response:
 @router.get("/v1/conversations/{conversation_id:boundedid}")
 async def get_conversation(request: Request, conversation_id: int) -> Response:
     token, origin = await _authenticate(request)
-    identifier = _conversation_id(conversation_id)
+    identifier = _conversation_id(request, origin, conversation_id)
     data = await _call(request, token, origin, request.app.state.upstream.get_conversation(
         token=token, origin=origin, conversation_id=identifier))
     return JSONResponse(_project(request, origin, lambda: project_conversation(data)))
@@ -214,7 +217,7 @@ async def get_conversation(request: Request, conversation_id: int) -> Response:
 @router.get("/v1/conversations/{conversation_id:boundedid}/messages")
 async def list_messages(request: Request, conversation_id: int) -> Response:
     token, origin = await _authenticate(request)
-    identifier = _conversation_id(conversation_id)
+    identifier = _conversation_id(request, origin, conversation_id)
     limit = _page_value(request, origin, "limit", DEFAULT_PAGE, 1, MAX_PAGE)
     offset = _page_value(request, origin, "offset", 0, 0, MAX_ID)
     data = await _call(request, token, origin, request.app.state.upstream.list_messages(
@@ -226,11 +229,11 @@ async def list_messages(request: Request, conversation_id: int) -> Response:
 @router.post("/v1/conversations/{conversation_id:boundedid}/messages")
 async def ask(request: Request, conversation_id: int) -> Response:
     token, origin = await _authenticate(request)
-    identifier = _conversation_id(conversation_id)
+    identifier = _conversation_id(request, origin, conversation_id)
     body = await _json_object(request, origin, frozenset({"content"}))
     content = body.get("content")
     if content is None:
-        raise _missing("content")
+        raise _missing(request, origin, "content")
     if not isinstance(content, str):
         raise _structural(request, origin, _invalid_field("content"))
     stream = await _call(request, token, origin, request.app.state.upstream.open_stream(

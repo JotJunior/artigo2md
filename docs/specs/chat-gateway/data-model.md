@@ -106,7 +106,7 @@ contrato do relato e em `gateway-local-http.md`). Cada recusa possível por rota
 | `generation_limit` | 429 | limite de gerações simultâneas | `api` |
 | `origin_not_allowed` | 403 | `Origin` fora da lista | `gateway` |
 | `invalid_request` | 400 | corpo não-JSON, campo desconhecido, tipo errado, `Host` malformado ou duplicado | `api` (corpo), `gateway` (`Host`, e corpo recusado antes da API) |
-| `validation_failed` | 422 | valor fora da faixa ou campo obrigatório ausente | `api` |
+| `validation_failed` | 422 | valor fora da faixa ou campo obrigatório ausente | `api` (corpo, caminho e paginação), `gateway` (o 422 que ele decide sozinho, antes de chamar a API) |
 | `payload_too_large` | 413 | corpo acima do limite do gateway | `gateway` |
 | `unsupported_media_type` | 415 | `Content-Type` diferente de `application/json` | `gateway` |
 | `conversation_busy` | 409 | a conversa já gera | `api` |

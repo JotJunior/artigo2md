@@ -2,7 +2,7 @@
 /v1/gateway-engine/access-records`; FR-020, FR-021, SC-008).
 
 O gateway relata à API SÓ o que ele mesmo encerra sem chamar a API (token ausente, repetido ou fora do formato, rota ou
-método inexistente, `Origin` recusado, origem bloqueada, `Host` malformado, 413, 415, API inalcançável, 500 dele); o que a
+método inexistente, `Origin` recusado, origem bloqueada, `Host` malformado, 413, 415, 422 de domínio, API inalcançável, 500 dele); o que a
 API atende ou recusa ela grava (`source = 'api'`). `GET /health` NÃO é relatado.
 
 Garantias:
@@ -33,19 +33,21 @@ from typing import Any
 from starlette.types import Scope
 
 from .origin_limiter import client_origin
+from .routes import MAX_ID_DIGITS
 
 logger = logging.getLogger("artigo2md.gateway")
 
 # Conjuntos fechados do contrato (`gateway-engine-http.md`, `access-records`; `data-model.md`, AccessRecord).
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
 UNMATCHED_ROUTE = "unmatched"
-# `outcome` que o gateway encerra sozinho, com os status que cada um admite (`unavailable` cobre 503 e o 500 mapeado).
+# `outcome` que o gateway encerra sozinho, com os status que cada um admite (`unavailable` cobre 503 e o 500 mapeado; `validation_failed` é o 422 de domínio que o gateway decide sozinho).
 REPORTABLE_OUTCOMES: dict[str, frozenset[int]] = {
     "token_invalid": frozenset({401}),
     "route_not_found": frozenset({404}),
     "origin_not_allowed": frozenset({403}),
     "origin_blocked": frozenset({429}),
     "invalid_request": frozenset({400}),
+    "validation_failed": frozenset({422}),
     "payload_too_large": frozenset({413}),
     "unsupported_media_type": frozenset({415}),
     "unavailable": frozenset({503, 500}),
@@ -60,10 +62,12 @@ CODE_TO_OUTCOME = {
     "unsupported_media_type": "unsupported_media_type",
     "not_found": "route_not_found",
 }
+# O id do caminho tem o mesmo teto de dígitos do roteador (`MAX_ID_DIGITS`): acima dele a rota não existe (`unmatched`).
+_ID = f"[0-9]{{1,{MAX_ID_DIGITS}}}"
 _ROUTE_PATTERNS = (
     (re.compile(r"/v1/conversations"), "/v1/conversations"),
-    (re.compile(r"/v1/conversations/[0-9]+"), "/v1/conversations/{conversation_id}"),
-    (re.compile(r"/v1/conversations/[0-9]+/messages"), "/v1/conversations/{conversation_id}/messages"),
+    (re.compile(rf"/v1/conversations/{_ID}"), "/v1/conversations/{conversation_id}"),
+    (re.compile(rf"/v1/conversations/{_ID}/messages"), "/v1/conversations/{conversation_id}/messages"),
 )
 HEALTH_PATH = "/health"
 DEFAULT_QUEUE_SIZE = 1000

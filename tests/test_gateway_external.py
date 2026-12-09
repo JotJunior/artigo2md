@@ -445,6 +445,49 @@ def test_the_gateway_reports_only_what_it_refused_alone_and_the_report_has_no_co
     assert SECRET not in wire and TOKEN not in wire and "evil.test" not in wire
 
 
+def test_every_422_the_gateway_decides_alone_is_reported_as_validation_failed_without_content():
+    """FR-020: toda recusa gera registro. Os 422 de domínio (campo ausente, id e paginação fora da faixa) eram só respondidos."""
+    import asyncio
+
+    client, api, app = make()
+    client.post("/v1/conversations", json={}, headers=AUTH)  # project_id ausente
+    client.post("/v1/conversations", json={"project_id": 0}, headers=AUTH)  # project_id fora da faixa
+    client.post("/v1/conversations/1/messages", json={}, headers=AUTH)  # content ausente
+    client.get("/v1/conversations/0", headers=AUTH)  # conversation_id fora da faixa
+    client.get("/v1/conversations/1/messages?limit=501", headers=AUTH)  # limit fora da faixa
+    client.get("/v1/conversations/1/messages?offset=-1", headers=AUTH)  # offset fora da faixa
+    client.get("/v1/conversations/1/messages?limit=abc", headers=AUTH)  # formato: 400, um único relato
+    assert app.state.reporter.pending() == 7
+    assert asyncio.run(app.state.reporter.flush()) == 7
+    sent = [r for r in api.requests if r.url.path == "/v1/gateway-engine/access-records"]
+    records = json.loads(sent[0].content)["records"]
+    assert [(r["outcome"], r["status"], r["route"]) for r in records] == [
+        ("validation_failed", 422, "/v1/conversations"), ("validation_failed", 422, "/v1/conversations"),
+        ("validation_failed", 422, "/v1/conversations/{conversation_id}/messages"),
+        ("validation_failed", 422, "/v1/conversations/{conversation_id}"),
+        ("validation_failed", 422, "/v1/conversations/{conversation_id}/messages"),
+        ("validation_failed", 422, "/v1/conversations/{conversation_id}/messages"),
+        ("invalid_request", 400, "/v1/conversations/{conversation_id}/messages")]
+    assert api.calls() == []  # nenhuma chamada às rotas de conversa: só o relato
+
+
+def test_a_path_id_over_the_digit_ceiling_is_reported_as_unmatched_and_never_as_a_route_model():
+    import asyncio
+
+    client, api, app = make()
+    huge = "9" * 65
+    for path in (f"/v1/conversations/{huge}", f"/v1/conversations/{huge}/messages"):
+        assert error(client.get(path, headers=AUTH)) == (404, "not_found")
+    client.get(f"/v1/conversations/{'9' * 64}", headers=AUTH)  # no teto: ainda é a rota (422 do domínio)
+    assert asyncio.run(app.state.reporter.flush()) == 3
+    sent = [r for r in api.requests if r.url.path == "/v1/gateway-engine/access-records"]
+    records = json.loads(sent[0].content)["records"]
+    assert [(r["route"], r["outcome"]) for r in records] == [
+        ("unmatched", "route_not_found"), ("unmatched", "route_not_found"),
+        ("/v1/conversations/{conversation_id}", "validation_failed")]
+    assert huge not in sent[0].content.decode()
+
+
 def test_a_failing_report_never_changes_the_clients_answer():
     client, api, app = make()
     api.on("POST", "/v1/gateway-engine/access-records", httpx.Response(500, text=SECRET))

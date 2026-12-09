@@ -94,13 +94,13 @@ Relato, pelo gateway, de pedidos que ELE encerrou sem chamar a API. Não exige `
   "method": "GET | POST | PUT | PATCH | DELETE | HEAD | OPTIONS | OTHER",
   "route": "modelo da rota ou unmatched",
   "status": 401,
-  "outcome": "token_invalid | route_not_found | origin_not_allowed | origin_blocked | invalid_request | payload_too_large | unsupported_media_type | unavailable | internal_error",
+  "outcome": "token_invalid | route_not_found | origin_not_allowed | origin_blocked | invalid_request | validation_failed | payload_too_large | unsupported_media_type | unavailable | internal_error",
   "origin": "IP | null",
   "occurrences": 1
 }]}
 ```
 
-Os `outcome` relatáveis são só os que o GATEWAY encerra sozinho (os da API não passam por aqui; lista completa e quem grava cada um em `data-model.md`, AccessRecord): `token_invalid` (ausente, repetido ou fora do formato), `route_not_found` (404 de rota ou método inexistente), `origin_not_allowed` (`Origin`), `origin_blocked` (limite de origem, agregado), `invalid_request` (`Host` malformado ou duplicado), `payload_too_large` (413), `unsupported_media_type` (415), `unavailable` (API inalcançável ou código interno mapeado) e `internal_error` (500 do gateway). `GET /health` NÃO é relatado. Validação: `method` e `outcome` de listas fechadas, `route` só modelos conhecidos ou `unmatched`, `occurrences >= 1`, no máximo
+Os `outcome` relatáveis são só os que o GATEWAY encerra sozinho (os da API não passam por aqui; lista completa e quem grava cada um em `data-model.md`, AccessRecord): `token_invalid` (ausente, repetido ou fora do formato), `route_not_found` (404 de rota ou método inexistente), `origin_not_allowed` (`Origin`), `origin_blocked` (limite de origem, agregado), `invalid_request` (`Host` malformado ou duplicado, e o 400 de corpo, caminho ou paginação que ele recusa antes da API), `validation_failed` (422 de valor fora da faixa ou campo obrigatório ausente, que ele decide sozinho antes da API), `payload_too_large` (413), `unsupported_media_type` (415), `unavailable` (API inalcançável ou código interno mapeado) e `internal_error` (500 do gateway). `GET /health` NÃO é relatado. Validação: `method` e `outcome` de listas fechadas, `route` só modelos conhecidos ou `unmatched`, `occurrences >= 1`, no máximo
 **100 registros por lote** (`ARTIGO2MD_GATEWAY_REPORT_BATCH_SIZE`; [PROPOSTA — a aceitar]; derivado: cada registro serializado tem menos de 512 bytes, 100 × 512 = 51 200 bytes, abaixo dos 64 KiB do corpo do gateway; lote maior ⇒ `422 validation_failed`). `204` sem corpo. Registros gravados
 com `source = gateway`. O corpo nunca traz token, cabeçalho nem texto de conversa; a API recusa campos desconhecidos
 (`extra="forbid"`) com `400 invalid_request` e valores fora das listas ou faixas com `422 validation_failed` (regra única da

@@ -37,6 +37,7 @@ REPORTABLE_OUTCOMES: dict[str, frozenset[int]] = {
     "origin_not_allowed": frozenset({403}),
     "origin_blocked": frozenset({429}),
     "invalid_request": frozenset({400}),
+    "validation_failed": frozenset({422}),
     "payload_too_large": frozenset({413}),
     "unsupported_media_type": frozenset({415}),
     "unavailable": frozenset({503, 500}),

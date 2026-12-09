@@ -43,7 +43,7 @@ def test_methods_outside_the_fixed_set_become_other_and_routes_are_models_only()
 
 def test_a_valid_batch_is_accepted_for_every_reportable_outcome():
     cases = [("token_invalid", 401), ("route_not_found", 404), ("origin_not_allowed", 403), ("origin_blocked", 429),
-             ("invalid_request", 400), ("payload_too_large", 413), ("unsupported_media_type", 415),
+             ("invalid_request", 400), ("validation_failed", 422), ("payload_too_large", 413), ("unsupported_media_type", 415),
              ("unavailable", 503), ("unavailable", 500), ("internal_error", 500)]
     for outcome, status in cases:
         (record,) = validate(item(outcome=outcome, status=status, origin=None, method="OPTIONS"))

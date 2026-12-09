@@ -118,7 +118,7 @@ corpo da API. Mapeamento fechado:
 | `500 internal_error` ou qualquer 5xx não listado | `503 gateway_unavailable` | idem |
 | API inalcançável, conexão recusada, tempo esgotado | `503 gateway_unavailable` | idem |
 | código desconhecido (não listado neste contrato) | `503 gateway_unavailable` | idem |
-| `500 internal_error` do próprio gateway (defeito dele) | `500 internal_error` | `outcome = unavailable`, `status = 500` |
+| `500 internal_error` do próprio gateway (defeito dele) | `500 internal_error` | `outcome = internal_error`, `status = 500` |
 
 Os códigos `401 gateway_token_invalid`, `403 gateway_*`, `429 gateway_*`, `404 not_found`, `409`, `422` e `assistant_unavailable`
 que a API devolve com o mesmo significado deste contrato passam com o mesmo status e mensagem.
