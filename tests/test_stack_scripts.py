@@ -93,6 +93,7 @@ class Stack:
         self.secret = "S3nha-" + secrets.token_hex(8)  # 18 caracteres, gerada em tempo de execução
         self.secret2 = "R4bbit-" + secrets.token_hex(8)
         self.app_token = "T0ken-" + secrets.token_hex(16)  # token do app preexistente (llm-providers 4.6.2)
+        self.engine_key = "Eng1ne-" + secrets.token_hex(16)  # credencial interna do gateway preexistente (chat-gateway 7.2)
         self.data_dir = (tmp / "dados").resolve()  # forma canônica (no macOS, /var -> /private/var)
         self.data_dir.mkdir()
 
@@ -114,6 +115,7 @@ class Stack:
             "RABBITMQ_DEFAULT_PASS": self.secret2,
             "ARTIGO2MD_DATA_DIR": str(self.data_dir),
             "ARTIGO2MD_API_APP_TOKEN": self.app_token,
+            "ARTIGO2MD_GATEWAY_ENGINE_KEY": self.engine_key,
         }
         for k, v in overrides.items():
             if v is None:
@@ -216,7 +218,7 @@ def test_up_rejects_a_short_token_naming_only_the_variable(stack):
 
 def test_up_recreates_the_api_when_the_token_was_just_generated_even_if_everything_runs(stack):
     stack.write_env(ARTIGO2MD_API_APP_TOKEN=None)
-    proc = stack.run("up.sh", env={"FAKE_RUNNING": "postgres rabbitmq api"})
+    proc = stack.run("up.sh", env={"FAKE_RUNNING": "postgres rabbitmq api gateway"})
     assert proc.returncode == 0
     assert any(" up " in f" {call} " for call in stack.calls())  # sem o atalho "já estava no ar"
     assert "A infraestrutura já estava no ar." not in proc.stdout
@@ -574,7 +576,7 @@ def test_up_uses_the_documented_compose_invocation_from_any_directory(stack, tmp
 )
 def test_up_already_running_shortcut_only_when_panel_publication_matches_the_mode(stack, option, panel_addr, calls_up):
     stack.write_env()
-    env = {"FAKE_RUNNING": "postgres rabbitmq api"}
+    env = {"FAKE_RUNNING": "postgres rabbitmq api gateway"}
     if panel_addr:
         env["FAKE_PANEL_ADDR"] = panel_addr
 
@@ -589,7 +591,7 @@ def test_up_already_running_shortcut_only_when_panel_publication_matches_the_mod
 def test_up_when_everything_is_running_does_not_call_up_again(stack):
     stack.write_env()
 
-    proc = stack.run("up.sh", env={"FAKE_RUNNING": "postgres rabbitmq api"})
+    proc = stack.run("up.sh", env={"FAKE_RUNNING": "postgres rabbitmq api gateway"})
 
     assert proc.returncode == 0
     assert "A infraestrutura já estava no ar." in proc.stdout

@@ -89,9 +89,9 @@ def with_management(base: dict, extra: dict) -> dict:
 
 
 # ── compose.yaml real ────────────────────────────────────────────────────────────
-def test_compose_has_the_three_services_and_a_fixed_project_name(compose):
+def test_compose_has_the_services_and_a_fixed_project_name(compose):
     assert compose["name"] == "artigo2md"
-    assert set(compose["services"]) == {"postgres", "rabbitmq", "api"}
+    assert set(compose["services"]) == {"postgres", "rabbitmq", "api", "gateway"}
     assert set(compose["volumes"]) == {"pgdata", "rabbitmqdata"}
 
 
@@ -139,8 +139,8 @@ def test_no_service_is_privileged_or_exposes_the_docker_socket(compose):
     assert privilege_violations(compose) == []
 
 
-def test_no_new_privileges_is_set_on_all_three_services(compose):
-    assert no_new_privileges_missing(compose, ("postgres", "rabbitmq", "api")) == []
+def test_no_new_privileges_is_set_on_all_services(compose):
+    assert no_new_privileges_missing(compose, ("postgres", "rabbitmq", "api", "gateway")) == []
 
 
 def test_only_the_api_service_gets_the_extra_hardening(compose):

@@ -58,7 +58,7 @@ pytestmark = pytest.mark.skipif(
 
 ROOT = Path(__file__).resolve().parent.parent
 API_IMAGE = PROCESS_IMAGE  # tag própria do teste; a `artigo2md-api:local` é do operador e nunca é tocada (13.6)
-SERVICES = ("postgres", "rabbitmq", "api")
+SERVICES = ("postgres", "rabbitmq", "api", "gateway")
 PORT_VARS = (
     "ARTIGO2MD_POSTGRES_PORT",
     "ARTIGO2MD_RABBITMQ_PORT",
@@ -256,6 +256,7 @@ def launch_stack(tmp_path_factory: pytest.TempPathFactory, *, rebuild_api: bool 
         f"POSTGRES_USER={user}\nPOSTGRES_PASSWORD={password}\nPOSTGRES_DB={db}\n"
         f"RABBITMQ_DEFAULT_USER={user}\nRABBITMQ_DEFAULT_PASS={password}\n"
         f"ARTIGO2MD_DATA_DIR={data_dir}\n"
+        f"ARTIGO2MD_GATEWAY_ENGINE_KEY={secrets.token_hex(32)}\n"  # credencial interna do gateway (o compose a exige)
     )
     for key, value in (extra_env or {}).items():
         assert key.startswith("ARTIGO2MD_") and "\n" not in value

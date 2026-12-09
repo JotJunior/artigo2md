@@ -384,19 +384,19 @@ Ref: contracts/gateway-external-http.md (`GET /health` e 4 rotas de conversa, "O
 
 Ref: research D11; spec.md FR-001, FR-005, SC-009; checklists/security.md CHK019, CHK037; stack/compose.yaml. Depende de 6.7
 
-- [ ] 7.1.1 Adicionar o serviço `gateway` em `stack/compose.yaml` com a imagem da API e `command` próprio, sem porta publicada, `read_only`, `cap_drop: [ALL]`, `no-new-privileges` e usuário `10001`
-- [ ] 7.1.2 Passar ao `gateway` só o ambiente necessário (credencial interna e `ARTIGO2MD_GATEWAY_*`); nunca o token do app, a chave do LLM nem credenciais de banco
-- [ ] 7.1.3 Definir as redes: `gateway` alcança só a `api`; `api`, `postgres` e `rabbitmq` ficam fora da rede `edge`
-- [ ] 7.1.4 Testes `tests/test_gateway_stack_files.py` (leitura estática do compose, sem Docker): nenhuma porta publicada pelo gateway, ambiente sem segredos proibidos, flags de endurecimento, `127.0.0.1` nas portas existentes
+- [x] 7.1.1 Adicionar o serviço `gateway` em `stack/compose.yaml` com a imagem da API e `command` próprio, sem porta publicada, `read_only`, `cap_drop: [ALL]`, `no-new-privileges` e usuário `10001`
+- [x] 7.1.2 Passar ao `gateway` só o ambiente necessário (credencial interna e `ARTIGO2MD_GATEWAY_*`); nunca o token do app, a chave do LLM nem credenciais de banco
+- [x] 7.1.3 Definir as redes: `gateway` alcança só a `api`; `api`, `postgres` e `rabbitmq` ficam fora da rede `edge`
+- [x] 7.1.4 Testes `tests/test_gateway_stack_files.py` (leitura estática do compose, sem Docker): nenhuma porta publicada pelo gateway, ambiente sem segredos proibidos, flags de endurecimento, `127.0.0.1` nas portas existentes
 
 ### 7.2 `stack/up.sh`: gerar a credencial interna `[C]`
 
 Ref: research D2, D10; stack/up.sh (geração do token do app, linhas citadas em D10); spec.md FR-004; plan.md Riscos 2. Depende de 7.1
 
-- [ ] 7.2.1 Gerar `ARTIGO2MD_GATEWAY_ENGINE_KEY` em `stack/up.sh` com a mesma técnica do token do app (32 bytes), distinta dele e com o comprimento mínimo de 16 caracteres
-- [ ] 7.2.2 Não sobrescrever uma credencial já existente em `stack/.env` e documentar a rotação (regenerar a variável e reiniciar os dois serviços)
-- [ ] 7.2.3 Garantir que `stack/.env` continua fora do versionamento e que a credencial nunca é impressa em log do script
-- [ ] 7.2.4 Teste estático em `tests/test_gateway_stack_files.py` do trecho do `up.sh` e do `.gitignore`; rodar o script só em projeto Compose isolado (nunca `up.sh` do repositório)
+- [x] 7.2.1 Gerar `ARTIGO2MD_GATEWAY_ENGINE_KEY` em `stack/up.sh` com a mesma técnica do token do app (32 bytes), distinta dele e com o comprimento mínimo de 16 caracteres
+- [x] 7.2.2 Não sobrescrever uma credencial já existente em `stack/.env` e documentar a rotação (regenerar a variável e reiniciar os dois serviços)
+- [x] 7.2.3 Garantir que `stack/.env` continua fora do versionamento e que a credencial nunca é impressa em log do script
+- [x] 7.2.4 Teste estático em `tests/test_gateway_stack_files.py` do trecho do `up.sh` e do `.gitignore`; rodar o script só em projeto Compose isolado (nunca `up.sh` do repositório)
 
 ### 7.3 Perfil `tunnel` com `cloudflared` e rede `edge` `[A]`
 
