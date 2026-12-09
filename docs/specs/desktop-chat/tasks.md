@@ -709,3 +709,74 @@ Ref: task 8.6.1 · tipo: `partial` · severidade: `MEDIUM`
 - [x] 10.14.1 Atualizar `docs/specs/desktop-chat/verification.md` para a árvore final — `verification.md` reescrito para a árvore final (cargo 709, npm 939, pytest 4077)
 
 <!-- converge-key: 7693af4667d3 -->
+
+## FASE 11 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009).
+
+### 11.1 Lista de conversas fica com custo, ordem e indicador de geração antigos `[A]`
+
+Ref: FR-004 / FR-020 · tipo: `partial` · severidade: `MEDIUM`
+
+`ChatStore.refreshConversation` (`desktop/src/lib/chat.svelte.ts:360`) atualiza só `view.conversation`; `ConversationListStore.items` (`desktop/src/lib/chat-list.svelte.ts`) só muda em `load()`/`loadMore()`/criação/remoção. Depois de uma resposta, a lista mantém `cost`, `updated_at` (ordem) e `generating` antigos, e ao reabrir a conversa pela lista o cabeçalho volta ao custo antigo.
+
+- [ ] 11.1.1 Propagar a conversa relida por `refreshConversation` à lista (`items`, com reordenação por `updated_at`) e usar a conversa mais recente ao selecionar pela lista, com teste
+
+<!-- converge-key: 2d54ca0ebcbf -->
+
+### 11.2 Estado do job de uma proposta decidida não é relido ao reabrir a conversa `[M]`
+
+Ref: FR-032 · tipo: `partial` · severidade: `LOW`
+
+`ProposalCard.svelte:27` (`known?.proposal ?? base`) faz `view.decided` prevalecer sobre a proposta relida, e `ChatStore.select` não relê uma conversa já carregada; o `job` só se atualiza ao reiniciar o app ou por "Tentar atualizar". FR-032 pede reler o `job` ao reabrir a conversa.
+
+- [ ] 11.2.1 Ao reabrir/selecionar uma conversa já carregada, reler as mensagens e deixar a proposta relida (com o `job` atual) prevalecer sobre `view.decided`, sem polling, com teste
+
+<!-- converge-key: 2674f3758294 -->
+
+### 11.3 Conversa de projeto desarquivado continua somente leitura `[M]`
+
+Ref: FR-008 · tipo: `partial` · severidade: `LOW`
+
+`desktop/src/lib/chat-list.svelte.ts:160` só faz `readOnly = true`; não há `readOnly = false`. Com o projeto desarquivado e o app aberto, a conversa segue travada até reiniciar; se `loadProjects` falhar, `isArchived` dá falso e o bloqueio só aparece após um 409 no envio.
+
+- [ ] 11.3.1 Recalcular `readOnly` a cada seleção a partir do estado atual do projeto (liberar quando não arquivado), com teste
+
+<!-- converge-key: 48bb31fce338 -->
+
+### 11.4 Barra do assistente não mostra o modelo do Claude Haiku antes da primeira troca `[M]`
+
+Ref: FR-017 · tipo: `partial` · severidade: `LOW`
+
+`desktop/src/lib/provider.svelte.ts:67-70`: com `anthropic`, `model` devolve `remoteModel`, só preenchido em `select()`; `AssistantSettings` (`desktop/src/lib/assistant.ts:75`) não traz `remote_model`, embora o núcleo regrave esse campo (`desktop/src-tauri/src/assistant/commands.rs:197`). FR-017 pede provedor e modelo em uso na tela da conversa.
+
+- [ ] 11.4.1 Conferir no contrato real (`SettingsView` do comando e `desktop-assistant.md`) se `remote_model` é devolvido pelas configurações; se for, ler e exibir o modelo remoto desde o carregamento, com teste (sem contrato, bloqueio humano)
+
+<!-- converge-key: 96802dd489bb -->
+
+### 11.5 Geração encerrada aos 15 min sem ação da pessoa `[M]`
+
+Ref: FR-012 · tipo: `contradicts` · severidade: `LOW`
+
+`desktop/src-tauri/src/limits.rs:45` (`CHAT_GENERATION_DEADLINE = 900 s`) e `desktop/src-tauri/src/chat/send.rs` encerram a geração por prazo (`transport_lost`), sem `cancel`; FR-012 diz que o cancelamento ocorre somente por ação explícita. O prazo só está justificado em `research.md`, não na spec.
+
+- [ ] 11.5.1 Abrir bloqueio humano: manter o prazo (e emendar FR-012/Edge Cases da spec) ou removê-lo; só depois alinhar código ou spec — não decidir sozinho
+
+<!-- converge-key: 2733018082dd -->
+
+### 11.6 [Revisar] Teto local de 4 gerações simultâneas sem base na spec `[M]`
+
+Ref: FR-002 · tipo: `unrequested` · severidade: `LOW`
+
+`desktop/src-tauri/src/limits.rs:49` (`CHAT_MAX_CONCURRENT_GENERATIONS = 4`) está justificado em `research.md` (Decision 15, "Teto local x várias conversas gerando") como requisito do app e não de custo, mas a spec (FR-002 e Edge Cases) fala em várias gerações sem citar o teto; o research prometia atualizar as Edge Cases.
+
+- [ ] 11.6.1 Revisar `desktop/src-tauri/src/limits.rs`: decidir manter, documentar retroativamente na spec (junto com a decisão da 11.5) ou remover
+
+<!-- converge-key: ba50055ee221 -->
