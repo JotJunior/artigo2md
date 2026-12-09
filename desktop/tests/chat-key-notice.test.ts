@@ -300,7 +300,22 @@ describe("bloqueio de perguntas ao Claude Haiku (6.4.3)", () => {
     expect(local.blockReason).toBeNull();
   });
 
-  it("falha ao ler o aviso e a disponibilidade não bloqueia: a API decide no envio", async () => {
+  it("falha ao ler só o aviso e a chave não bloqueia: a API decide no envio", async () => {
+    const partial = new AssistantGateStore({
+      assistantAvailabilityGet: async () => availability(),
+      assistantNoticeGet: async () => {
+        throw { code: "apiUnavailable", detail: null };
+      },
+      assistantNoticeAccept: async () => NOTICE_V1,
+      assistantKeyStatus: async () => {
+        throw { code: "apiUnavailable", detail: null };
+      },
+    });
+    await partial.refresh();
+    expect(partial.blockReason).toBeNull();
+  });
+
+  it("Edge Case Stack fora do ar: a leitura da disponibilidade falha, o campo e a lista ficam bloqueados com a mensagem da infraestrutura e o rascunho fica", async () => {
     const broken = new AssistantGateStore({
       assistantAvailabilityGet: async () => {
         throw { code: "apiUnavailable", detail: null };
@@ -312,7 +327,15 @@ describe("bloqueio de perguntas ao Claude Haiku (6.4.3)", () => {
       assistantKeyStatus: async () => ({ present: true, suffix: "abcd", delivered: true }),
     });
     await broken.refresh();
-    expect(broken.blockReason).toBeNull();
     expect(broken.availabilityError).toBe(messages.chatApiUnavailable);
+    expect(broken.blockReason).toBe("infra");
+    expect(broken.blockText).toBe(messages.chatApiUnavailable);
+    const { view, send, root } = draftFor(broken);
+    expect(root.querySelector<HTMLButtonElement>("button[type=submit]")!.disabled).toBe(true);
+    expect(root.querySelector(".composer-blocked")!.textContent).toBe(messages.chatApiUnavailable);
+    h.submit(root.querySelector("form")!);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    expect(view.draft).toBe("Qual é o tema do acervo?");
   });
 });

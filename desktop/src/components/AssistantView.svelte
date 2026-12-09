@@ -194,7 +194,7 @@
       >
         <Icon name="panelLeft" />
       </button>
-      <ConversationList store={list} chat={store} {onOpenProjects} />
+      <ConversationList store={list} chat={store} {onOpenProjects} disabled={gateStore.blockReason === "infra"} />
     </div>
   </aside>
   <div class="assistant-conversation" role="region" aria-label={messages.chatMessagesLabel}>

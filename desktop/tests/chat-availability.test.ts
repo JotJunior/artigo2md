@@ -148,7 +148,7 @@ describe("erros de transporte (6.5.2, 6.5.4)", () => {
   it("falha ao ler a disponibilidade (stack fora do ar) mostra a mensagem do catálogo, o atalho e permite verificar de novo", async () => {
     const { store, root, onOpenInfra } = await mountNotice({ code: "apiUnavailable", detail: null });
     expect(root.querySelector(".availability-error")!.textContent).toContain(messages.chatApiUnavailable);
-    expect(store.blockReason).toBeNull();
+    expect(store.blockReason).toBe("infra"); // Edge Case Stack fora do ar: campo e lista bloqueados (10.10)
     root.querySelector<HTMLButtonElement>(".availability-shortcut")!.click();
     expect(onOpenInfra).toHaveBeenCalledTimes(1);
     expect(root.querySelector(".availability-recheck")).not.toBeNull();

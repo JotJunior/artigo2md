@@ -8,6 +8,7 @@ import { CHAT_PAGE_SIZE, DEFAULT_CHAT_TITLE, MAX_TITLE_CHARS, type Conversation 
 import { ChatStore, type ChatClient } from "../src/lib/chat.svelte";
 import { checkTitle, conversationDisplayTitle, hasDefaultTitle } from "../src/lib/chat-format";
 import { ConversationListStore, sortConversations, type ConversationListClient } from "../src/lib/chat-list.svelte";
+import { AssistantGateStore } from "../src/lib/assistant-gate.svelte";
 import { messages } from "../src/lib/messages";
 import { projectsState } from "../src/lib/projects.svelte";
 import type { AppError, ProjectSummary } from "../src/lib/types";
@@ -148,6 +149,30 @@ describe("US6.1: lista (FR-004)", () => {
     h.button("Tentar atualizar")!.click();
     await tick();
     expect(titles()).toEqual(["Conversa 1"]);
+  });
+
+  it("Edge Case Stack fora do ar: a lista e 'Nova conversa' ficam desabilitadas e 'Tentar atualizar' continua", async () => {
+    const w = world([conv(1)]);
+    const down = new AssistantGateStore({
+      assistantAvailabilityGet: async () => {
+        throw { code: "apiUnavailable", detail: null };
+      },
+      assistantNoticeGet: async () => {
+        throw { code: "apiUnavailable", detail: null };
+      },
+      assistantNoticeAccept: async () => {
+        throw { code: "apiUnavailable", detail: null };
+      },
+      assistantKeyStatus: async () => {
+        throw { code: "apiUnavailable", detail: null };
+      },
+    });
+    await open(w, { gateStore: down });
+    await tick();
+    expect(down.blockReason).toBe("infra");
+    expect(item("Conversa 1").disabled).toBe(true);
+    expect(h.button("Nova conversa")!.disabled).toBe(true);
+    expect(h.button("Atualizar")!.disabled).toBe(false);
   });
 
   it("pagina: página cheia oferece 'Carregar mais conversas' e deduplica por id", async () => {

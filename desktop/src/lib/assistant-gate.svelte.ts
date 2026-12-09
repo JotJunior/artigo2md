@@ -1,8 +1,9 @@
 // Disponibilidade, aviso e chave do assistente (feature desktop-chat, tarefas 6.4 e 6.5; FR-019, FR-038, FR-039, FR-044).
 // O store só lê (disponibilidade, aviso, estado da chave) e registra o aceite do aviso com a `version` exibida; o texto do
 // aviso vem da API e nunca é redefinido aqui. Perguntas ao Claude Haiku ficam bloqueadas sem chave entregue e aviso aceito;
-// o resto do app não depende deste store. Uma falha de leitura nunca bloqueia por si só: a API recusa o envio e o erro
-// aparece no campo de pergunta, com o rascunho mantido.
+// o resto do app não depende deste store. Uma falha de leitura da disponibilidade (stack fora do ar, token, banco) bloqueia
+// a lista e o campo de pergunta com a mensagem da infraestrutura (Edge Case "Stack fora do ar"), sem perder o rascunho; a
+// falha de leitura só do aviso ou da chave não bloqueia: a API recusa o envio e o erro aparece no campo.
 
 import { assistantKeyStatus, toAssistantError, type KeyState } from "./assistant";
 import {
@@ -66,7 +67,7 @@ export function missingShortcut(code: string): ChatErrorShortcut | null {
 }
 
 /** Motivo do bloqueio de perguntas; `null` quando nada impede o envio. */
-export type BlockReason = "notice" | "key" | "unavailable";
+export type BlockReason = "infra" | "notice" | "key" | "unavailable";
 
 export class AssistantGateStore {
   availability = $state<Availability | null>(null);
@@ -111,8 +112,9 @@ export class AssistantGateStore {
     return this.needsNotice && this.acceptedVersion !== null && this.notice !== null && this.notice.version > this.acceptedVersion;
   }
 
-  /** Motivo do bloqueio, na ordem em que a pessoa corrige: aviso, chave, indisponibilidade reportada pela API. */
+  /** Motivo do bloqueio, na ordem em que a pessoa corrige: infraestrutura, aviso, chave, indisponibilidade da API. */
   get blockReason(): BlockReason | null {
+    if (this.availabilityError !== null) return "infra";
     if (this.provider === "anthropic") {
       if (this.noticeAccepted === false) return "notice";
       if (this.credentialDelivered === false) return "key";
@@ -123,6 +125,8 @@ export class AssistantGateStore {
   /** Texto que explica o bloqueio ao lado do campo de pergunta; `null` sem bloqueio. */
   get blockText(): string | null {
     switch (this.blockReason) {
+      case "infra":
+        return this.availabilityError;
       case "notice":
         return messages.chatBlockedNotice;
       case "key":

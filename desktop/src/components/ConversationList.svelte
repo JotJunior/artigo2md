@@ -14,9 +14,11 @@
     store: ConversationListStore;
     chat: ChatStore;
     onOpenProjects: () => void;
+    /** Infraestrutura fora do ar (Edge Case "Stack fora do ar"): criar e abrir conversas ficam desabilitados; "Atualizar" não. */
+    disabled?: boolean;
   }
 
-  let { store, chat, onOpenProjects }: Props = $props();
+  let { store, chat, onOpenProjects, disabled = false }: Props = $props();
 
   let creating = $state(false);
 
@@ -33,12 +35,12 @@
     <button type="button" class="button button-small" disabled={store.loading} onclick={() => void store.load()}>
       {messages.chatRefreshList}
     </button>
-    <button type="button" class="button button-small button-primary" aria-expanded={creating} onclick={() => (creating = !creating)}>
+    <button type="button" class="button button-small button-primary" aria-expanded={creating} {disabled} onclick={() => (creating = !creating)}>
       {messages.chatNewConversation}
     </button>
   </div>
 
-  {#if creating}
+  {#if creating && !disabled}
     <ConversationCreate {store} {onOpenProjects} onDone={() => (creating = false)} />
   {/if}
 
@@ -64,7 +66,7 @@
   {:else if store.loaded && store.items.length === 0 && !store.error}
     <div class="assistant-empty conversation-empty">
       <p>{messages.chatNoConversations}</p>
-      <button type="button" class="button" onclick={() => (creating = true)}>{messages.chatNewConversation}</button>
+      <button type="button" class="button" {disabled} onclick={() => (creating = true)}>{messages.chatNewConversation}</button>
     </div>
   {:else}
     <ul class="conversation-items" aria-label={messages.chatConversationsLabel}>
@@ -75,6 +77,7 @@
             class="conversation-item"
             class:active={chat.selectedId === conversation.id}
             aria-current={chat.selectedId === conversation.id ? "true" : undefined}
+            {disabled}
             onclick={() => store.open(conversation)}
           >
             <span class="conversation-item-title">
