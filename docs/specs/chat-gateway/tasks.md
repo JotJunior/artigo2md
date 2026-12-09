@@ -361,10 +361,10 @@ Ref: research D5, D7; spec.md FR-019; plan.md Riscos 3; checklists/security.md C
 
 Ref: research D8; contracts/gateway-engine-http.md `access-records`; spec.md FR-020, FR-021, SC-008; resultado de 1.2 e 1.4. Depende de 1.2, 1.4 e 6.2
 
-- [ ] 6.6.1 Implementar a fila limitada de relatos (tamanho de 1.4), o envio em lote e o descarte com contagem, sem conteúdo, quando a fila enche
-- [ ] 6.6.2 Relatar só o que o gateway recusa sozinho (413, 415, `Host` malformado, `origin_not_allowed`, `route_not_found`, recusas por origem agregadas), com rota-modelo e `outcome` da lista fechada
-- [ ] 6.6.3 Garantir que falha do relato nunca derruba nem atrasa o pedido do cliente
-- [ ] 6.6.4 Testes `tests/test_gateway_reporter.py`: nenhum token, cabeçalho, corpo ou texto no relato, fila cheia, API fora do ar, lote acima do máximo dividido
+- [x] 6.6.1 Implementar a fila limitada de relatos (tamanho de 1.4), o envio em lote e o descarte com contagem, sem conteúdo, quando a fila enche
+- [x] 6.6.2 Relatar só o que o gateway recusa sozinho (413, 415, `Host` malformado, `origin_not_allowed`, `route_not_found`, recusas por origem agregadas), com rota-modelo e `outcome` da lista fechada
+- [x] 6.6.3 Garantir que falha do relato nunca derruba nem atrasa o pedido do cliente
+- [x] 6.6.4 Testes `tests/test_gateway_reporter.py`: nenhum token, cabeçalho, corpo ou texto no relato, fila cheia, API fora do ar, lote acima do máximo dividido
 
 ### 6.7 Rotas externas do gateway `[C]`
 
