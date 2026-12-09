@@ -114,6 +114,46 @@ desabilite o Gatekeeper globalmente.
 **Gerar o `.dmg`.** Em um Mac com Apple Silicon, em `desktop/`: `npm ci` e `npm run build:dmg`. O comando imprime
 o caminho, a SHA-256 e o commit de origem do `.dmg`. Detalhes em [`desktop/README.md`](desktop/README.md).
 
+### O assistente do acervo: o que sai da máquina
+
+O app tem uma aba **Assistente** para conversar com o acervo (perguntas sobre os documentos já convertidos e indexados).
+Conversão, OCR, inspeção, embeddings, índice e busca continuam 100% locais. O assistente é a **exceção A do princípio I**
+da [constitution](docs/constitution.md): só usa um modelo remoto depois de você configurar a **sua** chave e aceitar o aviso
+abaixo. Spec em [`docs/specs/desktop-chat/`](docs/specs/desktop-chat/).
+
+**Claude Haiku (remoto, pela API da Anthropic).** Só funciona com a sua chave e com o aviso aceito. O aviso é o texto
+que o app mostra (a API o devolve em `GET /v1/assistant/notice`, versão 1). A redação, sem paráfrase, é esta:
+
+*O que sai da máquina*
+
+- a pergunta que você digitou
+- o histórico da conversa
+- os trechos dos documentos recuperados do índice local para responder
+
+*O que fica na máquina*
+
+- o arquivo original dos documentos
+- o Markdown completo de qualquer documento
+
+Aprovado pelo operador em 2026-12-08, sem mudança de redação. Se o texto mudar um dia, a versão do aviso sobe e o app
+pede novo aceite.
+
+**Ollama (local, opcional).** Se você instalar o Ollama e escolher o modelo local, **nada sai da máquina**: a API
+alcança o Ollama do seu próprio Mac em `host.docker.internal`. O app só verifica se ele está instalado, em execução e
+com modelos; não instala nem baixa nada.
+
+**Arquivo original e Markdown completo: nunca saem.** Nenhum dos dois é enviado a serviço externo em nenhum modo. O
+que o modelo remoto recebe de um documento são só os trechos recuperados do índice local para responder a pergunta.
+
+**Visualizador de PDF: local.** O visualizador de PDF do assistente (abrir a página de origem de um trecho citado) lê
+o arquivo no próprio computador e não faz nenhuma requisição de rede. Ele está entregue: abre o PDF ao lado da
+conversa, na página do trecho citado.
+
+**Chave e custo.** A chave é guardada no Keychain do macOS e nunca vai a arquivo, banco nem log. O app mostra o custo
+real de cada resposta e da conversa, calculado a partir do uso que a API da Anthropic devolve, ou "desconhecido"
+quando não dá para calcular, nunca um valor estimado. Mais detalhes na seção
+[Assistente (camada de LLM)](#assistente-camada-de-llm).
+
 ## Como o motor é escolhido (`-e auto`)
 
 1. PDF com muitas fórmulas **e** MinerU instalado → MinerU primeiro.
@@ -351,7 +391,7 @@ exceção A do princípio I da constitution. Spec e contratos em `docs/specs/llm
 recuperados do índice local para responder. Não saem o arquivo original dos documentos nem o Markdown completo de
 qualquer documento. O pedido só é feito depois de a pessoa aceitar o aviso (versão do aviso em
 `src/artigo2md/llm/notice.py`); sem aceite ou sem chave a camada recusa antes de abrir qualquer conexão. A tela do
-aviso e a da chave ficam na feature `desktop-chat`; esta feature entrega a camada e os comandos que ela usará.
+aviso e a da chave estão no app desktop (seção [O assistente do acervo](#o-assistente-do-acervo-o-que-sai-da-máquina)); esta camada entrega o que elas usam.
 
 **Onde a chave vive.** A chave da Anthropic é da própria pessoa. No app ela fica no Keychain do macOS e é entregue
 à API por loopback (`127.0.0.1`) com o token do app; na API ela existe só em memória. Nunca é gravada em arquivo, no

@@ -23,6 +23,7 @@ use crate::limits::{
 pub mod processing;
 // Rotas `/v1/assistant` (llm-providers, contracts/assistant-http.md): mesmo padrão, token do app por chamada.
 pub mod assistant;
+pub mod chat;
 /// Reserva para os campos fora da lista `documents` no corpo de um lote (`kind`, `mode`, `path` de até
 /// 1 024 bytes UTF-8 escapados em JSON, chaves): mantém o corpo inteiro abaixo de `MAX_BATCH_BODY_BYTES`.
 pub const BATCH_ENVELOPE_RESERVE_BYTES: u64 = 16_384;

@@ -459,12 +459,284 @@ export const messages = {
   assistantCopied: "Copiado.",
   assistantCopyFailed: "Não foi possível copiar; selecione o texto e use Cmd+C.",
   assistantReadyNote: "Nada a fazer: o modo local está pronto.",
+
+  // Assistente do acervo (chat): aba, conversas e mensagens (feature desktop-chat; research Decision 13 a 17)
+  navAssistant: "Assistente",
+  chatTitle: "Assistente do acervo",
+  chatConversationsLabel: "Conversas",
+  chatMessagesLabel: "Mensagens da conversa",
+  chatNewConversation: "Nova conversa",
+  chatNoConversations: "Nenhuma conversa ainda. Crie uma para perguntar sobre os seus documentos.",
+  chatNoActiveProject: "Nenhum projeto ativo. Crie um projeto e adicione documentos para conversar com o acervo.",
+  chatOpenProjects: "Abrir Projetos",
+  chatOpenProject: "Abrir o projeto",
+  chatNoSelection: "Escolha uma conversa na lista ou crie uma nova.",
+  chatScopeAll: "Todos os projetos",
+  chatScopeLabel: "Escopo",
+  chatTitleLabel: "Título (opcional)",
+  chatTitleInvalid: "O título precisa ter de 1 a 200 caracteres.",
+  chatCreate: "Criar conversa",
+  chatCreateCancel: "Cancelar",
+  chatCreateFailed: "Não foi possível criar a conversa.",
+  chatRefreshList: "Atualizar",
+  chatProjectsLoading: "Carregando os projetos…",
+  chatProjectsError: "Não foi possível ler a lista de projetos.",
+  chatTitleHelp: "Em branco, a lista mostra o nome do escopo e a data.",
+  chatScopeArchivedSuffix: "arquivado",
+  chatCostNone: "sem custo calculado",
+  chatCostLocalZero: "local, sem custo",
+  chatDismiss: "Fechar aviso",
+  chatCreating: "Criando…",
+  chatFilterLabel: "Filtrar por projeto",
+  chatFilterAll: "Todos os projetos",
+  chatLoadMoreConversations: "Carregar mais conversas",
+  chatLoadEarlier: "Carregar anteriores",
+  chatLoadingEarlier: "Carregando…",
+  chatGoToEnd: "Ir para o fim",
+  chatConversationGone: "Esta conversa não existe mais.",
+  chatGeneratingBadge: "gerando",
+  chatGeneratingAria: "Gerando resposta",
+  chatStatusGenerating: "Assistente gerando",
+  chatStatusGeneratingAria: "O assistente está gerando uma resposta",
+  chatProviderInProgress: "Em andamento com",
+  chatLoading: "Carregando…",
+  chatListError: "Não foi possível carregar as conversas.",
+  chatMessagesError: "Não foi possível carregar as mensagens.",
+  chatRetryRefresh: "Tentar atualizar",
+  chatApiUnavailable: "Os serviços locais não estão acessíveis. Suba a infraestrutura e tente de novo.",
+  chatReadOnlyArchived: "Este projeto está arquivado: a conversa fica só para leitura.",
+
+  // Apagar conversa
+  chatDeleteTitle: "Apagar conversa",
+  chatDeleteConfirm: "Apagar",
+  chatDeleteCancel: "Cancelar",
+  chatDeleteBody:
+    "A conversa, as suas mensagens, os trechos, as citações e as propostas serão apagados. Os jobs já criados continuam.",
+  chatDeleted: "Conversa apagada: as mensagens, os trechos e as propostas dela foram apagados. Os jobs já criados continuam.",
+  chatDeleteAction: "Apagar conversa",
+  chatDeleteFailed: "Não foi possível apagar a conversa.",
+  chatDeleteBusy: "Esta conversa está gerando uma resposta. Pare a geração antes de apagar.",
+
+  // Campo de pergunta (FR-009)
+  chatComposerLabel: "Pergunta ao assistente",
+  chatComposerPlaceholder: "Pergunte sobre os documentos do acervo",
+  chatSend: "Enviar",
+  chatStop: "Parar",
+  chatStopping: "Parando…",
+  chatQuestionEmpty: "Escreva uma pergunta antes de enviar.",
+  chatQuestionTooLong: "A pergunta passa de 4000 caracteres. Encurte o texto e envie de novo.",
+  chatQuestionControlChars: "A pergunta tem caracteres de controle que não são aceitos. Remova-os e envie de novo.",
+  chatSendDisabledBusy: "Esta conversa está gerando uma resposta.",
+
+  // Estado da mensagem (FR-015)
+  chatRoleUser: "Você",
+  chatRoleAssistant: "Assistente",
+  chatMessageGenerating: "Gerando a resposta…",
+  chatMessageCompleted: "Resposta concluída",
+  chatMessageInterrupted: "Resposta interrompida: o texto abaixo é parcial.",
+  chatMessageError: "A resposta terminou com erro.",
+  chatMessageIncomplete: "Resposta incompleta: o texto abaixo pode estar cortado.",
+  chatMessageUnknownStatus: "Estado da resposta desconhecido.",
+  chatConnectionInterrupted: "Conexão interrompida",
+  chatConnectionInterruptedHint: "A conexão com a resposta foi interrompida. O texto parcial continua visível até a conversa ser atualizada.",
+  chatAnnouncementStarted: "O assistente começou a responder.",
+  chatAnnouncementFinished: "O assistente terminou a resposta.",
+  chatAnnouncementStopped: "A resposta foi interrompida.",
+  chatAnnouncementFailed: "A resposta terminou com erro.",
+  // Citações e numerais (FR-023 a FR-029; decisões 1.2.3 e 1.5.4): "referência" nunca é "verificada" nem "confirmada".
+  chatCitationsTitle: "Referências desta resposta",
+  chatCitationDocument: "Documento",
+  chatCitationProject: "Projeto",
+  chatCitationPage: "Página",
+  chatCitationPassage: "Trecho recuperado",
+  chatCitationVerifiedLabel: "Referência ao trecho recuperado",
+  chatCitationVerifiedNote:
+    "Este trecho foi recuperado nesta conversa. A referência só indica de onde ele veio: conferir se ele sustenta a frase é com você.",
+  chatCitationUnverifiedLabel: "Referência não encontrada no que foi recuperado",
+  chatCitationUnverifiedNote: "Esta referência não corresponde a nenhum trecho recuperado nesta conversa.",
+  chatCitationNotPlaced: "referência não posicionada",
+  chatCitationNotPlacedNote: "A posição desta referência no texto não pôde ser usada, por isso ela não está marcada na resposta.",
+  chatCitationBack: "Voltar ao texto",
+  chatCitationOpenPdf: "Abrir PDF",
+  pdfSidebarLabel: "PDF aberto ao lado da conversa",
+  pdfPassageLabel: "Trecho citado",
+  pdfBackToChat: "Voltar à conversa",
+  pdfResize: "Ajustar largura do painel de PDF",
+  chatCollapseList: "Recolher a lista de conversas",
+  chatExpandList: "Mostrar a lista de conversas",
+  pdfPanelLabel: "Visualizador de PDF",
+  pdfLoading: "Carregando o PDF…",
+  pdfPageOf: "Página {page} de {total}",
+  pdfPrevious: "Página anterior",
+  pdfNext: "Próxima página",
+  pdfZoomOut: "Diminuir o zoom",
+  pdfZoomIn: "Aumentar o zoom",
+  pdfFitWidth: "Ajustar à largura",
+  pdfClose: "Fechar o PDF",
+  pdfZoomClamped: "O zoom foi reduzido porque esta página é grande demais para ser desenhada por inteiro.",
+  pdfPageAdjusted: "A página pedida não existe: o documento tem {total} páginas e a última foi aberta.",
+  pdfMissing: "O arquivo PDF não está mais no disco.",
+  pdfUnreadable: "Não foi possível ler o arquivo PDF.",
+  pdfNotPdf: "O arquivo não é um PDF.",
+  pdfTooLarge: "O PDF é grande demais para ser exibido aqui.",
+  pdfDocumentUnknown: "O documento não é mais conhecido pelo app.",
+  pdfPassword: "Este PDF é protegido por senha e não pode ser exibido aqui.",
+  pdfCorrupt: "O arquivo PDF está corrompido e não pôde ser aberto.",
+  pdfFailed: "Não foi possível exibir este PDF.",
+  chatPageUnknown: "página desconhecida",
+  chatDocumentChanged: "O documento mudou desde que o trecho foi recuperado.",
+  chatDocumentAbsent: "O documento não está mais disponível no acervo.",
+  chatDocumentDeleted: "O documento foi apagado.",
+  chatPassageOutdated: "O documento foi alterado depois de indexado: o trecho pode estar desatualizado.",
+  chatNumberUnchecked: "não conferido",
+  chatNumberUncheckedUnverified: "não está nos dados consultados nem nos trechos recuperados",
+  chatNumberUncheckedPassageOnly: "aparece só em texto de trecho recuperado, que não confere números",
+  chatNumbersUnplacedTitle: "Números da resposta sem posição no texto",
+  // Barra do provedor (FR-017, FR-018, FR-040; decisão 1.1.4).
+  chatProviderBarLabel: "Provedor do assistente",
+  chatProviderSelectLabel: "Provedor",
+  chatProviderAnthropic: "Claude Haiku (Anthropic)",
+  chatProviderOllama: "Ollama (local)",
+  chatProviderOllamaUnavailable: "indisponível",
+  chatProviderModel: "Modelo",
+  chatProviderOllamaNotInstalled:
+    "O Ollama não está instalado neste Mac. Veja o guia nas Configurações; o app não baixa nada sozinho.",
+  chatProviderLocalPrivacy: "Com o Ollama, nada sai da máquina.",
+  chatProviderOllamaNoModel:
+    "O Ollama está em execução, mas ainda não há modelo baixado. Veja o guia nas Configurações; o app não baixa nada sozinho.",
+  chatProviderOllamaNotChecked: "Não foi possível verificar se o Ollama está instalado. Veja as Configurações.",
+  chatProviderOllamaNotReady: "O Ollama está instalado, mas ainda não está pronto para responder. Veja as Configurações.",
+  chatProviderNextQuestion: "A nova escolha vale a partir da próxima pergunta.",
+  chatProviderSetFailed: "Não foi possível trocar o provedor.",
+  chatProviderLoadFailed: "Não foi possível ler o provedor do assistente.",
+  chatProviderRetry: "Ler o provedor de novo",
+  chatProviderOpenSettings: "Abrir Configurações",
+  chatProviderLocalSettings: "Modelo local e porta do Ollama",
+  chatProviderLoading: "Lendo o provedor…",
+  // Custo (FR-020 a FR-022; decisão dec-064): valor só das respostas calculadas; os demais estados à parte.
+  chatCostTitle: "Custo da conversa",
+  chatCostComputedLabel: "Calculado",
+  chatCostLocalLabel: "Local, sem custo",
+  chatCostUnknownLabel: "Não calculado (modelo ou preço desconhecido)",
+  chatCostUnavailableLabel: "Não calculado (uso de tokens indisponível)",
+  chatCostMessageUnknown: "Custo não calculado: o modelo não está na tabela de preços ou o cálculo não pôde ser garantido.",
+  chatCostMessageUnavailable: "Custo não calculado: o provedor não devolveu o uso completo de tokens.",
+  chatCostMessageOther: "Custo não calculado.",
+
+  // Chave da Anthropic nas Configurações (desktop-chat 6.3; FR-037; contracts/desktop-assistant.md)
+  assistantKeyTitle: "Chave da Anthropic (Claude Haiku)",
+  assistantKeyIntro:
+    "A chave fica guardada no Keychain do macOS e só é entregue à API local do app. Ela nunca é gravada em arquivo, banco nem log, e não aparece de novo depois de guardada.",
+  assistantKeyLabel: "Chave da API da Anthropic",
+  assistantKeySave: "Guardar chave",
+  assistantKeySaving: "Guardando…",
+  assistantKeySaved: "Chave guardada com segurança.",
+  assistantKeyEmpty: "Cole a chave antes de guardar.",
+  assistantKeyPresent: "Chave guardada, terminada em",
+  assistantKeyAbsent: "Nenhuma chave guardada.",
+  assistantKeyDelivered: "Entregue ao assistente.",
+  assistantKeyNotDelivered: "Ainda não entregue à API: a entrega acontece quando a infraestrutura estiver no ar.",
+  assistantKeyStatusFailed: "Não foi possível ler o estado da chave.",
+  assistantKeyRemove: "Remover chave",
+  assistantKeyRemoveTitle: "Remover a chave da Anthropic",
+  assistantKeyRemoveBody: "A chave será apagada do Keychain e da API local. Para perguntar ao Claude Haiku de novo será preciso guardar uma chave.",
+  assistantKeyRemoveConfirm: "Remover",
+  assistantKeyRemoving: "Removendo…",
+  assistantKeyRemoved: "Chave removida.",
+
+  // Aviso do Princípio I e disponibilidade (desktop-chat 6.4 e 6.5; FR-019, FR-038, FR-039, FR-044)
+  assistantNoticeTitle: "Aviso antes de usar o Claude Haiku",
+  assistantNoticeLeaves: "O que sai da máquina",
+  assistantNoticeStays: "O que fica na máquina",
+  assistantNoticeAccept: "Aceitar o aviso",
+  assistantNoticeAccepting: "Registrando o aceite…",
+  assistantNoticeAcceptedOn: "Aviso aceito",
+  assistantNoticeNewVersion: "O aviso mudou e precisa de um novo aceite.",
+  assistantNoticeLoadFailed: "Não foi possível ler o aviso.",
+  assistantNoticeAcceptFailed: "Não foi possível registrar o aceite.",
+  chatBlockedNotice: "Aceite o aviso para perguntar ao Claude Haiku.",
+  chatBlockedKey: "Guarde a chave da Anthropic nas Configurações para perguntar ao Claude Haiku.",
+  chatBlockedUnavailable: "O assistente não está disponível agora; veja o motivo acima.",
+  availabilityTitle: "Assistente indisponível",
+  availabilityRecheck: "Verificar de novo",
+  availabilityChecking: "Verificando…",
+  availabilityLoadFailed: "Não foi possível consultar a disponibilidade do assistente.",
+  availabilityFix_credential_not_delivered:
+    "A chave da Anthropic não está entregue ao assistente. Guarde a chave em Configurações; se ela já está guardada, suba a infraestrutura para entregá-la.",
+  availabilityFix_notice_not_accepted: "O aviso ainda não foi aceito. Leia e aceite o aviso acima.",
+  availabilityFix_local_provider_not_ready:
+    "O Ollama não está pronto ou o modelo local escolhido não está na lista. Veja o guia do modo local em Configurações.",
+  availabilityFix_local_provider_unreachable_from_runtime:
+    "O Ollama não é alcançado a partir da API local. Confira a porta e o guia do modo local em Configurações.",
+  availabilityFix_settings_unreadable:
+    "Não foi possível ler a configuração do assistente. Confira a infraestrutura e verifique de novo.",
+  availabilityFix_unknown: "Há um motivo de indisponibilidade que este app não conhece; veja a mensagem acima.",
+  chatShortcutInfra: "Abrir a infraestrutura",
+  chatShortcutSettings: "Abrir as Configurações",
+  chatErrorFallback_app_token_invalid: "O app não foi aceito pela API local. Confira a infraestrutura.",
+  chatErrorFallback_assistant_not_configured: "A API local ainda não está configurada para o assistente. Confira a infraestrutura.",
+  chatErrorFallback_database_unavailable: "O banco de dados da infraestrutura não está acessível. Confira a infraestrutura.",
+  chatErrorFallback_index_test_scope: "A infraestrutura está em modo de teste e não atende o acervo real. Confira a infraestrutura.",
+  chatErrorFallback_assistant_unavailable: "O assistente não está disponível agora. Veja as Configurações do assistente.",
+
+  // Propostas de ação do assistente (desktop-chat 7.1 e 7.2; FR-030 a FR-032)
+  chatProposalTitle: "Proposta do assistente",
+  chatProposalKind_convert: "Converter o documento",
+  chatProposalKind_reprocess: "Reprocessar o documento",
+  chatProposalKindUnknown: "Ação proposta",
+  chatProposalDocument: "Documento",
+  chatProposalEngine: "Motor",
+  chatProposalReasonLabel: "Texto do assistente, não validado",
+  chatProposalState_pending: "Aguardando a sua decisão",
+  chatProposalState_confirmed: "Você confirmou: o processamento foi pedido",
+  chatProposalState_declined: "Recusada",
+  chatProposalState_failed: "Não foi executada",
+  chatProposalState_unknown: "Estado desconhecido",
+  chatProposalConfirm: "Confirmar",
+  chatProposalDecline: "Recusar",
+  chatProposalWorking: "Enviando…",
+  chatProposalFailureLabel: "Motivo",
+  chatProposalReadOnly: "Conversa só para leitura: a proposta não pode ser decidida aqui.",
+  chatProposalJobLabel: "Processamento",
+  chatProposalJobRead: "status lido às",
+  chatProposalOpenProcessing: "Abrir o processamento",
+  chatOpenProcessingUnavailable: "O projeto deste documento não está entre os projetos ativos; abra-o em Projetos.",
+  chatProposalAnnounce_confirmed: "Você confirmou a proposta.",
+  chatProposalAnnounce_declined: "Proposta recusada.",
+  chatProposalAnnounce_failed: "A proposta não foi executada.",
+  chatProposalAnnounceError: "Não foi possível decidir a proposta.",
 } as const;
 
 /** Texto de `apiUnavailable`: cita a porta em uso quando conhecida (project-api-usage.md). */
 export function apiUnavailableAt(port?: number): string {
   const where = port !== undefined ? ` em 127.0.0.1:${port}` : "";
   return `Os serviços locais não estão acessíveis${where}. ${messages.apiUnavailableHint}`;
+}
+
+/** Custo de uma conversa na lista (FR-020): `computed_usd` como valor e as demais contagens à parte, nunca somadas. */
+export function chatCostSummary(cost: {
+  computed_usd: string;
+  computed_messages: number;
+  local_zero_messages: number;
+  unknown_messages: number;
+  unavailable_messages: number;
+}): string {
+  const parts: string[] = [];
+  if (cost.computed_messages > 0) parts.push(`US$ ${cost.computed_usd.replace(".", ",")}`);
+  if (cost.local_zero_messages > 0) parts.push(`${cost.local_zero_messages} ${messages.chatCostLocalZero}`);
+  const notComputed = cost.unknown_messages + cost.unavailable_messages;
+  if (notComputed > 0) parts.push(`${notComputed} ${notComputed === 1 ? "resposta não calculada" : "respostas não calculadas"}`);
+  return parts.length === 0 ? messages.chatCostNone : parts.join(" · ");
+}
+
+/** Quantas mensagens ainda estão acima da janela mostrada (botão "Carregar anteriores"). */
+export function chatEarlierCount(count: number): string {
+  return `${count} ${count === 1 ? "mensagem anterior" : "mensagens anteriores"}`;
+}
+
+/** Indicação de progresso do `tool_round` (FR-011): só o número da rodada, nunca argumentos nem resultados. */
+export function chatToolRoundText(round: number): string {
+  return `Consultando o acervo, rodada ${round}`;
 }
 
 /** Progresso de uma operação de adicionar: "Copiando: 3 de 10"; sem total (listagem), só a contagem. */
@@ -524,6 +796,12 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
       return messages.archivedProjectNote;
     case "keychainUnavailable":
       return "Não foi possível guardar a chave com segurança.";
+    case "conversationBusy":
+      return "Esta conversa já está gerando uma resposta. Aguarde ou pare antes de perguntar de novo.";
+    case "generationLimit":
+      return "Há respostas demais sendo geradas ao mesmo tempo. Aguarde uma terminar ou pare uma delas para fazer outra pergunta.";
+    case "validationFailed":
+      return "A pergunta não é válida. Escreva de 1 a 4000 caracteres, sem caracteres de controle.";
     case "io":
       return context === "image" ? messages.imageReadError : messages.ioError;
     case "operationInProgress":

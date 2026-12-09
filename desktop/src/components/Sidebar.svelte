@@ -23,6 +23,7 @@
   const WORK: { view: View; icon: IconName; label: string }[] = [
     { view: "projects", icon: "folder", label: messages.navProjects },
     { view: "files", icon: "files", label: messages.navFiles },
+    { view: "assistant", icon: "chat", label: messages.navAssistant },
   ];
 </script>
 

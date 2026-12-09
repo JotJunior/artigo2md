@@ -146,19 +146,20 @@ describe("Sidebar: faixa de ícones (FR-002, FR-039)", () => {
     expect(target.querySelector<HTMLImageElement>(".sidebar-logo")!.getAttribute("alt")).toBe("artigo2md");
   });
 
-  it("mostra Projetos, Arquivos, Infraestrutura e Configurações e destaca a entrada atual", () => {
+  it("mostra Projetos, Arquivos, Assistente, Infraestrutura e Configurações e destaca a entrada atual", () => {
     render(Sidebar, props({ view: "settings" }));
     const buttons = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
     expect(buttons.map((b) => b.querySelector(".infra-badge") === null ? b.textContent!.trim() : "Infraestrutura")).toEqual([
       "Projetos",
       "Arquivos",
+      "Assistente",
       "Infraestrutura",
       "Configurações",
     ]);
-    expect(buttons[3]!.getAttribute("aria-current")).toBe("page");
+    expect(buttons[4]!.getAttribute("aria-current")).toBe("page");
     expect(buttons[0]!.hasAttribute("aria-current")).toBe(false);
     expect(buttons[1]!.hasAttribute("aria-current")).toBe(false);
-    expect(buttons[2]!.hasAttribute("aria-current")).toBe(false);
+    expect(buttons[3]!.hasAttribute("aria-current")).toBe(false);
   });
 
   it("cada entrada é um ícone com nome acessível e dica (o ícone é decorativo)", () => {
@@ -174,20 +175,22 @@ describe("Sidebar: faixa de ícones (FR-002, FR-039)", () => {
     const p = props();
     render(Sidebar, p);
     const items = target.querySelectorAll<HTMLButtonElement>(".nav-item");
-    items[3]!.click();
+    items[4]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("settings");
-    items[2]!.click();
+    items[3]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("infra");
     items[0]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("projects");
     items[1]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("files");
+    items[2]!.click();
+    expect(p.onSelect).toHaveBeenCalledWith("assistant");
   });
 
   it("com o painel lateral recolhido, as entradas continuam e o botão oferece Expandir barra lateral", () => {
     const p = props({ collapsed: true });
     render(Sidebar, p);
-    expect(target.querySelectorAll(".nav-item")).toHaveLength(4);
+    expect(target.querySelectorAll(".nav-item")).toHaveLength(5);
     const toggle = target.querySelector<HTMLButtonElement>(".sidebar-toggle")!;
     expect(toggle.getAttribute("aria-label")).toBe("Expandir barra lateral");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -654,7 +657,7 @@ describe("App (FR-001, FR-007, FR-023, FR-028)", () => {
     render(App, {});
     await tick();
     expect(target.querySelectorAll('[role="treeitem"]')).toHaveLength(1);
-    target.querySelectorAll<HTMLButtonElement>(".nav-item")[3]!.click();
+    target.querySelectorAll<HTMLButtonElement>(".nav-item")[4]!.click();
     await tick();
     expect(target.querySelector(".settings-view")).not.toBeNull();
     expect(target.querySelector(".files-view")!.closest("[hidden]")).not.toBeNull();

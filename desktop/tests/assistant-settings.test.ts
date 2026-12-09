@@ -96,7 +96,7 @@ beforeEach(() => {
   document.body.appendChild(target);
   for (const fn of [api.ollamaDiagnose, api.ollamaGuide, api.assistantSettingsGet, api.assistantLocalModelSet, api.assistantOllamaPortGet, api.assistantOllamaPortSet]) fn.mockReset();
   api.assistantOllamaPortGet.mockResolvedValue({ port: 11434, default_port: 11434, editable: true });
-  api.assistantSettingsGet.mockResolvedValue({ provider: "ollama", local_model: null, notice_accepted: true });
+  api.assistantSettingsGet.mockResolvedValue({ provider: "ollama", remote_model: "modelo-remoto-de-teste", local_model: null, notice_accepted: true });
   Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
 });
 
@@ -292,7 +292,7 @@ describe("AssistantSettings: seletor de modelo local (6.2.4)", () => {
   }
 
   it("mostra o modelo já gravado e grava a escolha por assistant_local_model_set", async () => {
-    api.assistantSettingsGet.mockResolvedValue({ provider: "ollama", local_model: "gemma4:e2b", notice_accepted: true });
+    api.assistantSettingsGet.mockResolvedValue({ provider: "ollama", remote_model: "modelo-remoto-de-teste", local_model: "gemma4:e2b", notice_accepted: true });
     mockDiagnosis(diagnosis("ready"));
     api.assistantLocalModelSet.mockResolvedValue({ local_model: "llama3.2:3b" });
     await render();

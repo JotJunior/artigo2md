@@ -5,7 +5,9 @@ pub mod add_commands;
 pub mod api_client;
 pub mod api_types;
 pub mod assistant;
+pub mod async_lock;
 pub mod cancel;
+pub mod chat;
 pub mod commands;
 pub mod copy;
 pub mod document;
@@ -28,6 +30,7 @@ pub mod project_model;
 pub mod project_tree;
 pub mod selection;
 pub mod settings;
+pub mod sse;
 pub mod stack;
 pub mod state;
 #[cfg(test)]
@@ -127,6 +130,7 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             app.manage(state::AppState::new(config_dir.clone(), log_dir));
             app.manage(processing_commands::ProcessingState::default());
+            app.manage(chat::state::ChatState::default());
             let home = app.path().home_dir()?;
 
             // `app_config_dir` e `app_data_dir` ficam com modo 0700 (plan.md M17). Uma falha aqui
@@ -248,6 +252,21 @@ pub fn run() {
             assistant::commands::assistant_local_model_set,
             assistant::commands::assistant_ollama_port_get,
             assistant::commands::assistant_ollama_port_set,
+            chat::commands::conversation_list,
+            chat::commands::conversation_create,
+            chat::commands::conversation_get,
+            chat::commands::conversation_messages,
+            chat::commands::conversation_drop,
+            chat::commands::chat_send,
+            chat::commands::chat_stop,
+            chat::commands::proposal_confirm,
+            chat::commands::proposal_decline,
+            chat::commands::assistant_availability_get,
+            chat::commands::assistant_notice_get,
+            chat::commands::assistant_notice_accept,
+            chat::commands::assistant_provider_set,
+            chat::commands::document_pdf_probe,
+            chat::commands::document_pdf_read,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo");
@@ -267,6 +286,10 @@ pub fn run() {
             if code.is_none() && intercept_close(handle) {
                 api.prevent_exit();
             }
+        }
+        RunEvent::Exit => {
+            // Encerra as conexões das respostas em andamento sem enviar `cancel` (a API grava `interrupted`).
+            handle.state::<chat::state::ChatState>().abort_all();
         }
         _ => {}
     });

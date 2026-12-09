@@ -16,6 +16,12 @@ export const ICONS = {
     "M3 2.5h10a1 1 0 0 1 1 1V6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1zM3 9h10a1 1 0 0 1 1 1v2.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM4.6 4.75h.01M4.6 11.25h.01",
   sliders:
     "M2 4h6.5M11.5 4H14M2 8h1.5M6.5 8H14M2 12h7.5M12.5 12H14M8.5 4a1.5 1.5 0 1 0 3 0a1.5 1.5 0 0 0-3 0zM3.5 8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 0 0-3 0zM9.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 0 0-3 0z",
+  // Assistente: balão de conversa; pulso e elo (inteiro/partido) distinguem estados por forma, não só por cor
+  chat: "M2.5 3.25h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8L5 13.75v-3H2.5a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z",
+  pulse: "M1.75 8h2l1.5-3.5 2.5 7 1.75-5 1 1.5h3.75",
+  linkSolid: "M6.5 9.5l3-3M5.75 7.25l-.9.9a2.5 2.5 0 0 0 3.5 3.5l.9-.9M10.25 8.75l.9-.9a2.5 2.5 0 0 0-3.5-3.5l-.9.9",
+  linkBroken:
+    "M6 10l-.9.9a2.5 2.5 0 0 1-3.5-3.5l.9-.9M10 6l.9-.9a2.5 2.5 0 0 1 3.5 3.5l-.9.9M7 5.25V3.5M5.25 7H3.5M9 10.75v1.75M10.75 9h1.75",
   panelLeft: `${WINDOW}M6 2.75v10.5`,
   panelBottom: `${WINDOW}M1.5 9.5h13`,
 

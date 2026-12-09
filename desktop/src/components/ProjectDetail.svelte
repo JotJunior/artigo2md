@@ -69,8 +69,8 @@
   let documentNotice = $state<string | null>(null);
   /** Documentos abertos em abas, na ordem em que foram abertos; `selectedId` é a aba ativa. */
   let openTabs = $state<number[]>([]);
-  /** Painel "Processamento" aberto embaixo do documento; fechado, o acompanhamento ao vivo não roda. */
-  let panelOpen = $state(false);
+  // O painel "Processamento" (aberto embaixo do documento; fechado, o acompanhamento ao vivo não roda) vive em
+  // `projectsState.panelOpen`: o assistente pode abri-lo ao levar a pessoa a um documento (7.2.2).
 
   function selectDocument(documentId: number): void {
     selectedId = documentId;
@@ -87,8 +87,8 @@
   }
 
   function togglePanel(): void {
-    panelOpen = !panelOpen;
-    if (!panelOpen) queueMicrotask(() => document.getElementById("project-tab-processing")?.focus());
+    projectsState.panelOpen = !projectsState.panelOpen;
+    if (!projectsState.panelOpen) queueMicrotask(() => document.getElementById("project-tab-processing")?.focus());
   }
 
   function findDocument(nodes: Node[], id: number): Node | null {
@@ -154,6 +154,17 @@
     documentNotice = null;
     notice = null;
     untrack(() => void loadTree());
+  });
+
+  // Pedido do assistente (7.2.2): com a árvore carregada, abre o documento e deixa o painel de processamento à vista.
+  $effect(() => {
+    const wanted = projectsState.focusDocumentId;
+    if (wanted === null || tree === null) return;
+    untrack(() => {
+      selectDocument(wanted);
+      projectsState.panelOpen = true;
+      projectsState.focusDocumentId = null;
+    });
   });
 
   // Soltar itens (FR-018): só um projeto ativo aberto aceita; o resto é descartado pelo store (FR-019).
@@ -463,8 +474,8 @@
         </div>
       </div>
 
-      <section class="bottom-panel" class:open={panelOpen} aria-label={processingMessages.tabProcessing}>
-        {#if panelOpen}
+      <section class="bottom-panel" class:open={projectsState.panelOpen} aria-label={processingMessages.tabProcessing}>
+        {#if projectsState.panelOpen}
           <ProcessingPanel
             {selectedNode}
             selectedDocumentId={selectedId}

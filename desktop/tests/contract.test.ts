@@ -4,7 +4,12 @@
 // `cargo test` antes de `npm test`. Sem ele, os testes que dependem dele são pulados com aviso;
 // o restante do arquivo (guardas de formato) roda sempre.
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { CHAT_EVENT_KINDS, MAX_CONTENT_CHARS, MAX_TITLE_CHARS } from "../src/lib/chat";
+import chatEventsRs from "../src-tauri/src/chat/events.rs?raw";
+import chatTypesRs from "../src-tauri/src/chat/types.rs?raw";
+import chatFixtures from "./fixtures/chat-contract.json";
 import {
   APPEARANCES,
   ERROR_CODES,
@@ -205,6 +210,9 @@ describe("contrato: guardas de formato (sem depender do cargo test)", () => {
         "invalidName",
         "projectArchived",
         "keychainUnavailable",
+        "conversationBusy",
+        "generationLimit",
+        "validationFailed",
         "selectionExpired",
         "folderUnavailable",
         "invalidSettings",
@@ -237,6 +245,130 @@ describe("contrato: guardas de formato (sem depender do cargo test)", () => {
         "downloadFailed",
         "invalidStackSettings",
       ].sort(),
+    );
+  });
+});
+
+// Tarefa 3.1.4 (desktop-chat): as fixtures do contrato (`fixtures/chat-contract.json`, copiadas de `chat-http.md` e
+// `assistant-http.md`, sem `ARTIGO2MD_STACK=1`) têm exatamente os campos das estruturas do núcleo Rust, e os limites
+// espelhados na interface batem com as constantes do código da API.
+
+/** Nomes de campo (como serializados) de `pub struct <name>` em um arquivo Rust. */
+function rustFields(source: string, name: string): string[] {
+  const start = source.indexOf(`pub struct ${name} {`);
+  expect(start, `struct ${name}`).toBeGreaterThanOrEqual(0);
+  const body = source.slice(start, source.indexOf("\n}", start));
+  const fields: string[] = [];
+  let renamed: string | null = null;
+  for (const line of body.split("\n").slice(1)) {
+    const rename = /#\[serde\([^\]]*rename = "(\w+)"/.exec(line);
+    if (rename) renamed = rename[1];
+    const field = /^\s*pub (\w+):/.exec(line);
+    if (field) {
+      fields.push(renamed ?? field[1]);
+      renamed = null;
+    }
+  }
+  return fields.sort();
+}
+
+// Caminhos relativos a `desktop/` (cwd do `npm test`), como em `markdown.test.ts`.
+const conversationsPy = readFileSync("../src/artigo2md/api/routes/conversations.py", "utf8");
+const modelsPy = readFileSync("../src/artigo2md/store/models.py", "utf8");
+
+const keys = (value: object): string[] => Object.keys(value).sort();
+
+describe("contrato do chat: fixtures x núcleo Rust (3.1.4)", () => {
+  it("Conversation, ConversationCost, Message e as peças de annotations", () => {
+    expect(keys(chatFixtures.conversation)).toEqual(rustFields(chatTypesRs, "Conversation"));
+    expect(keys(chatFixtures.conversation.cost)).toEqual(rustFields(chatTypesRs, "ConversationCost"));
+    for (const message of [chatFixtures.userMessage, chatFixtures.assistantMessage, chatFixtures.errorMessage]) {
+      expect(keys(message)).toEqual(rustFields(chatTypesRs, "Message"));
+    }
+    const annotations = chatFixtures.assistantMessage.annotations;
+    expect(keys(annotations)).toEqual(rustFields(chatTypesRs, "Annotations"));
+    expect(keys(annotations.citations[0])).toEqual(rustFields(chatTypesRs, "Citation"));
+    expect(keys(annotations.citations[0].passage!)).toEqual(rustFields(chatTypesRs, "Passage"));
+    expect(keys(annotations.numbers[0])).toEqual(rustFields(chatTypesRs, "NumberMark"));
+    expect(keys(chatFixtures.assistantMessage.notices[0])).toEqual(rustFields(chatTypesRs, "MessageNotice"));
+    expect(keys(chatFixtures.errorMessage.error)).toEqual(rustFields(chatTypesRs, "ChatError"));
+    expect(keys(chatFixtures.assistantMessage.cost)).toEqual(rustFields(chatTypesRs, "MessageCostSummary"));
+    expect(keys(chatFixtures.assistantMessage.cost.calls[0])).toEqual(rustFields(chatTypesRs, "MessageCost"));
+    expect(keys(chatFixtures.assistantMessage.cost.calls[0].breakdown[0])).toEqual(rustFields(chatTypesRs, "CostLine"));
+    expect(keys(chatFixtures.cancelResult)).toEqual(rustFields(chatTypesRs, "CancelResult"));
+  });
+
+  it("ActionProposal", () => {
+    expect(keys(chatFixtures.assistantMessage.proposals[0])).toEqual(rustFields(chatTypesRs, "ActionProposal"));
+  });
+
+  it("eventos do canal: os seis `kind` e os campos de cada um", () => {
+    expect([...CHAT_EVENT_KINDS]).toEqual([
+      "message_started",
+      "text_delta",
+      "tool_round",
+      "proposal_created",
+      "message_final",
+      "transport_lost",
+    ]);
+    const events = chatFixtures.events;
+    const without = (value: object): string[] => keys(value).filter((k) => k !== "kind");
+    expect(without(events.message_started)).toEqual(rustFields(chatEventsRs, "MessageStarted"));
+    expect(without(events.text_delta)).toEqual(rustFields(chatEventsRs, "TextDelta"));
+    expect(without(events.tool_round)).toEqual(rustFields(chatEventsRs, "ToolRound"));
+    expect(keys(events.tool_round.calls[0])).toEqual(rustFields(chatEventsRs, "ToolCall"));
+    expect(without(events.proposal_created)).toEqual(rustFields(chatEventsRs, "ProposalCreated"));
+    expect(without(events.transport_lost)).toEqual(rustFields(chatEventsRs, "TransportLost"));
+    const kinds = [...chatEventsRs.matchAll(/^\s+(\w+)\((\w+)\),$/gm)].map((m) => m[1]);
+    expect(kinds.length).toBe(CHAT_EVENT_KINDS.length);
+  });
+
+  it("os valores de `reason` de transport_lost e os desfechos de ferramenta do exemplo existem no código", () => {
+    expect(chatEventsRs).toContain("ConnectionLost");
+    expect(chatEventsRs).toContain("AppClosing");
+    expect(modelsPy).toMatch(/CHAT_TOOL_OUTCOMES = \([^)]*"ok"/);
+    expect(chatFixtures.events.tool_round.calls[0].outcome).toBe("ok");
+  });
+
+  it("limites espelhados na interface batem com o código da API", () => {
+    expect(conversationsPy).toContain(`MAX_CONTENT_CHARS = ${MAX_CONTENT_CHARS}`);
+    expect(modelsPy).toContain(`MAX_CHAT_TITLE_CHARS = ${MAX_TITLE_CHARS}`);
+  });
+
+  it("disponibilidade, aviso e provedor", () => {
+    expect(keys(chatFixtures.notice)).toEqual(["accepted", "accepted_at", "leaves_machine", "stays_local", "version"]);
+    expect(keys(chatFixtures.availability)).toEqual(["local", "message", "missing", "provider", "remote", "state"]);
+    expect(keys(chatFixtures.providerChoice)).toEqual(["local_model", "provider", "remote_model"]);
+  });
+});
+
+// Tarefa 8.2.3 (desktop-chat): exemplos REAIS recebidos pelo núcleo Rust da API em container, gravados por
+// `tests/test_chat_desktop_roundtrip.py` (ARTIGO2MD_STACK=1, stack isolada) em `src-tauri/target/chat-roundtrip-samples.json`
+// (arquivo próprio: o `contract-samples.json` é regravado por inteiro, com valores de teste, a cada `cargo test`). Sem o
+// arquivo (o caso comum) os testes são pulados; com ele, o conjunto de chaves de cada objeto tem de ser igual ao das fixtures
+// do contrato, nem a mais nem a menos.
+const realFound = import.meta.glob("../src-tauri/target/chat-roundtrip-samples.json", { eager: true, import: "default" });
+const real = (Object.values(realFound)[0] ?? {}) as Record<string, Record<string, unknown>>;
+const sameKeys = (a: object, b: object): void => expect(Object.keys(a).sort()).toEqual(Object.keys(b).sort());
+
+describe.skipIf(Object.keys(realFound).length === 0)("contrato do chat: exemplos reais da API em container (8.2.3)", () => {
+  it("Conversation, mensagem do usuário e da assistente têm as mesmas chaves das fixtures", () => {
+    sameKeys(real.conversation!, chatFixtures.conversation);
+    sameKeys(real.userMessage!, chatFixtures.userMessage);
+    sameKeys(real.assistantMessage!, chatFixtures.assistantMessage);
+  });
+
+  it("a mensagem da assistente recebida da API real está concluída e a conversa está em modo full", () => {
+    expect(real.assistantMessage!.status).toBe("completed");
+    expect(real.conversation!.mode).toBe("full");
+  });
+
+  it("a proposta confirmada traz o job e o conjunto de chaves de ActionProposal", () => {
+    const proposal = real.proposal!;
+    expect(proposal.status).toBe("confirmed");
+    expect(proposal.job).not.toBeNull();
+    expect(Object.keys(proposal).sort()).toEqual(
+      ["conversation_id", "created_at", "decided_at", "document_id", "document_name", "engine", "failure", "id", "job", "kind", "message_id", "project_id", "reason", "status"],
     );
   });
 });

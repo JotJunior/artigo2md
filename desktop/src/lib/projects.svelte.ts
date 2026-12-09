@@ -29,6 +29,10 @@ export class ProjectsStore {
   dragActive = $state(false);
   /** Explicação de por que soltar não registrou nada (FR-019). */
   dropNotice = $state<string | null>(null);
+  /** Painel "Processamento" aberto embaixo do documento (elevado do `ProjectDetail` para o assistente poder abri-lo, 7.2.2). */
+  panelOpen = $state(false);
+  /** Documento que o assistente pediu para abrir no processamento; o `ProjectDetail` o consome quando a árvore chega. */
+  focusDocumentId = $state<number | null>(null);
   readonly expanded = new SvelteSet<string>();
   private generation = 0;
   private dropHandler: DropHandler | null = null;
@@ -44,6 +48,8 @@ export class ProjectsStore {
     this.generation += 1;
     this.expanded.clear();
     this.pending = false;
+    this.panelOpen = false;
+    this.focusDocumentId = null;
   }
 
   close(): void {
@@ -51,6 +57,14 @@ export class ProjectsStore {
     this.generation += 1;
     this.expanded.clear();
     this.pending = false;
+    this.panelOpen = false;
+    this.focusDocumentId = null;
+  }
+
+  /** Pede para abrir o documento e o painel de processamento assim que o projeto aberto carregar a árvore. */
+  requestProcessing(documentId: number): void {
+    this.focusDocumentId = documentId;
+    this.panelOpen = true;
   }
 
   /** Atualiza os dados do projeto aberto (renomear, arquivar) sem trocar de projeto. */
