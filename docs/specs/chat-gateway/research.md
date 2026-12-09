@@ -520,3 +520,33 @@ continuam citando as variáveis, e os testes injetam os próprios valores.
   registro sem conteúdo; SSE com projeção; compose por `docker compose config` sem subir nada (`tests/test_stack_files.py`
   é o precedente). Servidor de LLM falso: `tests/fake_llm.py`; guarda de rede: `tests/network_guard.py`. Roundtrip com
   stack real: opt-in `ARTIGO2MD_STACK=1`, só em projeto Compose isolado (`tests/stack_isolation.py`).
+
+---
+
+## Divergências registradas na implementação (tarefa 8.1.1)
+
+Registro do que a implementação decidiu diferente ou além do texto do plan, para a revisão do operador. Nada abaixo é política
+do operador; tudo é **PROPOSTA — a aceitar** até ele aceitar.
+
+- **Validação estrutural do corpo no gateway antes de chamar a API (dec-062, tarefa 6.7)**: D2/D9 não diziam onde o corpo é
+  conferido. O gateway nunca repassa o corpo do cliente (monta o interno só com campos tipados), então confere a estrutura (400/422
+  por NOME de campo) antes da API. Desvio da ordem E4 a E7 do contrato: token bem formado, mas desconhecido, com corpo malformado
+  recebe `400` e não `401`/`429`; a resposta não depende de o token existir, então nada vaza. Limites de domínio de `title` e
+  `content` seguem só na API. Contrato externo, "Validação estrutural no gateway".
+- **Variáveis do limite por origem**: D7 só dizia "configuráveis por variável de ambiente com prefixo `ARTIGO2MD_GATEWAY_`". Os nomes
+  `ARTIGO2MD_GATEWAY_ORIGIN_LIMIT`, `ARTIGO2MD_GATEWAY_ORIGIN_WINDOW_SECONDS` e `ARTIGO2MD_GATEWAY_MAX_TRACKED_ORIGINS` são
+  **PROPOSTA — nomes a validar** (`gateway/config.py`); os valores padrão (10, 60 s, 10 000) são os da política (dec-024).
+- **Token já validado e o limite por origem (tarefa 6.5)**: D7 diz que um pedido com token já validado nunca é barrado pelo balde
+  GLOBAL; a implementação estende a regra ao balde da própria origem (apresentar credencial válida não é adivinhar, e o limite de
+  FR-019 é de "credencial inválida"). O gateway guarda só o digest SHA-256 do token, por no máximo `W` s e `M` entradas.
+- **Agregação do relato `origin_blocked` (tarefa 6.6)**: um relato por (origem, método, rota) por janela de `W` s, com `occurrences`;
+  os demais `outcome` são um relato por pedido (a API coalesce os sem token). Fila cheia descarta o MAIS ANTIGO e conta
+  (`AccessReporter.dropped`; só o número vai ao log).
+- **`redirect_slashes` desligado**: `/health/` e afins respondem `404 not_found` uniforme, nunca `307`.
+- **`GET /health`**: `version` é `artigo2md.__version__`; `GET /health` não é relatado nem limitado; `POST /health` é rota inexistente
+  (`404`, relatada como `route_not_found`).
+- **Nomes de arquivo de teste**: `tests/test_gateway_origin_limiter.py` (o nome `test_gateway_limits.py` já é da tarefa 3.3).
+- **SSE**: o fluxo da API é lido em BYTES (`UpstreamStream.aiter_bytes`), não em linhas: o `httpx` quebra linha também em U+2028 e
+  U+0085, que o JSON de `data:` da API pode carregar. O quadro que o gateway emite usa `ensure_ascii=True`.
+- **Compose**: o `gateway` repete o bloco `build` da `api` (mesma tag), para `--pull always` não tentar baixar `artigo2md-api:local`;
+  `read_only` sem `tmpfs` (o serviço não grava em disco) é suposição a conferir no roundtrip real da tarefa 9.1.

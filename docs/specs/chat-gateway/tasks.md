@@ -417,20 +417,20 @@ Ref: research D1, D11; spec.md FR-022, FR-023, FR-024, SC-009, US6; plan.md Risc
 
 Ref: spec.md FR-026, SC-010; contracts/gateway-external-http.md ("Cobertura"), contracts/gateway-engine-http.md, contracts/gateway-local-http.md; checklists/api.md CHK041, CHK042, CHK065, CHK066; tests/test_api_contract_coverage.py; research D12. Depende de 1.1 a 1.9 e 4.3 a 6.7
 
-- [ ] 8.1.1 Reconciliar os 3 contratos com o que foi implementado: tirar a marca "[PROPOSTA — a validar na implementação]" apenas do que foi validado por teste e registrar divergências em research.md
-- [ ] 8.1.2 Estender `tests/test_api_contract_coverage.py` para as 5 rotas internas e as 6 de gestão (rotas registradas × contrato)
-- [ ] 8.1.3 Criar o teste de cobertura rotas × contrato do app do gateway (5 rotas externas) e o teste da superfície negativa (nenhuma rota de escrita, conversão, gestão, download ou cancelamento no gateway nem nas rotas internas)
-- [ ] 8.1.4 Registrar no contrato externo a política de quebra e descontinuação decidida em 1.9 (CHK066) e a regra aditiva `/v1`
-- [ ] 8.1.5 Rodar `uv run pytest` e conferir a cobertura 100% rotas × contrato (SC-010)
+- [x] 8.1.1 Reconciliar os 3 contratos com o que foi implementado: tirar a marca "[PROPOSTA — a validar na implementação]" apenas do que foi validado por teste e registrar divergências em research.md
+- [x] 8.1.2 Estender `tests/test_api_contract_coverage.py` para as 5 rotas internas e as 6 de gestão (rotas registradas × contrato)
+- [x] 8.1.3 Criar o teste de cobertura rotas × contrato do app do gateway (5 rotas externas) e o teste da superfície negativa (nenhuma rota de escrita, conversão, gestão, download ou cancelamento no gateway nem nas rotas internas)
+- [x] 8.1.4 Registrar no contrato externo a política de quebra e descontinuação decidida em 1.9 (CHK066) e a regra aditiva `/v1`
+- [x] 8.1.5 Rodar `uv run pytest` e conferir a cobertura 100% rotas × contrato (SC-010)
 
 ### 8.2 Isolamento de import e só leitura `[C]`
 
 Ref: spec.md FR-004, FR-005, FR-006, SC-003, SC-004; research D2 ("Prova" itens 1-5), D12 (lista de módulos proibidos); tests/test_api_isolation.py, tests/test_chat_isolation.py. Depende de 6.7 e 4.4
 
-- [ ] 8.2.1 Criar `tests/test_gateway_isolation.py`: `artigo2md.gateway` não importa `store`, `llm`, `asyncpg`, torch, sentence-transformers, transformers, docling nem pymupdf4llm; `convert`, `serve`, `doctor` e `worker` não importam o pacote do gateway
-- [ ] 8.2.2 Criar `tests/test_gateway_readonly.py`: 100% das conversas do gateway nascem `read_only` (SC-004), o campo `mode` é recusado, o gatilho do banco recusa conversa não `read_only`, nenhuma rota altera o modo
-- [ ] 8.2.3 Teste de SC-003 com instruções plantadas em trechos e texto do modelo afirmando que executou algo: zero propostas, zero ferramentas de proposta oferecidas, zero jobs
-- [ ] 8.2.4 Confirmar que o isolamento existente da API e da chat-engine continua verde e que a API não importa o pacote `artigo2md.gateway`
+- [x] 8.2.1 Criar `tests/test_gateway_isolation.py`: `artigo2md.gateway` não importa `store`, `llm`, `asyncpg`, torch, sentence-transformers, transformers, docling nem pymupdf4llm; `convert`, `serve`, `doctor` e `worker` não importam o pacote do gateway
+- [x] 8.2.2 Criar `tests/test_gateway_readonly.py`: 100% das conversas do gateway nascem `read_only` (SC-004), o campo `mode` é recusado, o gatilho do banco recusa conversa não `read_only`, nenhuma rota altera o modo
+- [x] 8.2.3 Teste de SC-003 com instruções plantadas em trechos e texto do modelo afirmando que executou algo: zero propostas, zero ferramentas de proposta oferecidas, zero jobs
+- [x] 8.2.4 Confirmar que o isolamento existente da API e da chat-engine continua verde e que a API não importa o pacote `artigo2md.gateway`
 
 ### 8.3 Testes de aceitação do quickstart `[A]`
 

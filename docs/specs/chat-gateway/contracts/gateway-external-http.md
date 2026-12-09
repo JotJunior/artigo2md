@@ -1,8 +1,10 @@
 # Contrato HTTP: canal externo do gateway (chat-gateway)
 
-**[PROPOSTA — a validar na implementação]** Todas as rotas, campos, eventos e códigos deste arquivo são NOVOS e são decisão
-desta feature (spec, "Regra de veracidade"); nenhum é afirmado como fato externo. Cada seção ganha a marca
-`> **Implementada**` quando o teste de cobertura a conferir (mesma convenção de `docs/specs/chat-engine/contracts/chat-http.md`).
+**[Implementado e validado por teste — chat-gateway, tarefas 6.7 e 8.1]** As cinco rotas, os campos, os eventos e os códigos deste
+arquivo são decisão desta feature (spec, "Regra de veracidade"; nenhum é afirmado como fato externo) e estão cobertos por
+`tests/test_gateway_external.py` e `tests/test_gateway_contract_coverage.py`. Cada seção de rota leva a marca
+`> **Implementada**`, conferida pelo teste de cobertura (mesma convenção de `docs/specs/chat-engine/contracts/chat-http.md`).
+Valores numéricos padrão que ainda aguardam aceite do operador continuam marcados **PROPOSTA** em `research.md` D10.
 Quem consome este contrato: clientes externos autorizados pelo dono do acervo (navegador não, por padrão — ver "Origem") e,
 depois, a `desktop-sharing` (só o que está aqui).
 
@@ -121,6 +123,18 @@ corpo da API. Mapeamento fechado:
 Os códigos `401 gateway_token_invalid`, `403 gateway_*`, `429 gateway_*`, `404 not_found`, `409`, `422` e `assistant_unavailable`
 que a API devolve com o mesmo significado deste contrato passam com o mesmo status e mensagem.
 
+### Validação estrutural no gateway, identificadores e consulta (tarefa 6.7, dec-062)
+
+O gateway monta o corpo interno só de campos já tipados e nunca repassa o corpo do cliente; por isso confere a ESTRUTURA antes de
+chamar a API: corpo vazio, que não é JSON objeto ou com campo desconhecido (inclusive `mode`) ⇒ `400 invalid_request`; tipo errado
+(`project_id` não inteiro, `title` ou `content` não texto) ⇒ `400`; `project_id` ou `content` ausente ou nulo, `project_id` fora de
+`1..2^63-1` ⇒ `422 validation_failed`. A mensagem cita só o NOME do campo e o nome de um campo desconhecido nunca é devolvido. Os
+limites de domínio de `title` (1 a 200) e de `content` (1 a 4000, sem NUL nem controle) são só da API. Desvio da ordem E4 a E7: para
+um token bem formado mas desconhecido com corpo malformado a resposta é `400` e não `401`/`429`; nada vaza, pois ela não depende de o
+token existir. `conversation_id` é inteiro positivo: não numérico ⇒ rota inexistente (`404 not_found`); `0` ou acima de `2^63-1` ⇒ `422`.
+`limit` e `offset`: valor repetido ou não inteiro ⇒ `400`; fora da faixa ⇒ `422`; parâmetro de consulta desconhecido é ignorado e
+nunca repassado. `/health/` (barra final) é `404 not_found`, nunca redirecionamento.
+
 ### Corpo malformado vs. valor inválido (tarefa 1.1; fecha api CHK050)
 
 Regra única em todas as superfícies, a de `chat-http.md` ("formato do corpo → 400"): corpo que não é JSON objeto, campo
@@ -196,13 +210,13 @@ Mesma forma de `chat-http.md` (`citations`, `numbers`, `rejected_citations`, `un
 
 ## `GET /health`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 6.7)
 
 `200 {"status": "ok", "service": "artigo2md-gateway", "version": "<versão do pacote>"}`. Sem credencial, não toca a API nem o banco. **Sem registro de acesso** e **fora do limite de recusas por origem** (decisão da tarefa 1.2, dec-038): a rota não é uma recusa, responde sem I/O (custo constante, não chama a API nem o banco) e por isso não é canal de exaustão do backend; só as guardas de forma (E1: `Host`, `Origin`, corpo) e a de rota/método (E2) se aplicam. Um `GET /health` com `Origin` fora da lista continua `403 origin_not_allowed`.
 
 ## `POST /v1/conversations`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 6.7)
 
 Cria uma conversa `read_only` sobre um projeto do escopo do token. Corpo (`extra="forbid"`):
 
@@ -222,21 +236,21 @@ Cria uma conversa `read_only` sobre um projeto do escopo do token. Corpo (`extra
 
 ## `GET /v1/conversations/{conversation_id}`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 6.7)
 
 `200` com `Conversation` da conversa criada por este token. Conversa de outro token, do app ou inexistente ⇒ `404 not_found`
 indistinguíveis (FR-011). Não aplica teto, limite sem custo calculado nem limite de gerações: ler a própria conversa nunca contata o provedor.
 
 ## `GET /v1/conversations/{conversation_id}/messages`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 6.7)
 
 Parâmetros: `limit` (1 a 500, padrão 100) e `offset` (>= 0) — valores de `conversations.py:39-41`. `200 {"messages": [Message]}` na ordem da
 conversa. Mesma regra de 404 e mesma isenção de teto/limites da rota anterior.
 
 ## `POST /v1/conversations/{conversation_id}/messages`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 6.7)
 
 Envia a pergunta e responde em streaming SSE (`Content-Type: text/event-stream`). Corpo: `{"content": "string"}` (`extra="forbid"`;
 1 a 4000 caracteres após remover espaços das pontas, sem NUL nem caractere de controle além de tabulação e quebra de linha —
