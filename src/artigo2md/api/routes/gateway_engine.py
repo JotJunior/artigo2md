@@ -16,10 +16,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any, TypeVar
+from typing import Any, TypeVar
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -55,7 +56,7 @@ _OUTCOME_OF_CODE = {
     "broker_unavailable": "unavailable",
 }
 
-ConversationId = Annotated[int, Path(gt=0, le=MAX_ID)]
+_PATH_OR_QUERY_INT = re.compile(r"[0-9]{1,19}")
 router = APIRouter(prefix="/gateway-engine", tags=["gateway-engine"])
 _Model = TypeVar("_Model", bound=BaseModel)
 
@@ -75,13 +76,41 @@ def refusal_to_error(refusal: GatewayRefusal) -> ApiError:
     return ApiError(refusal.code, refusal.message, headers=headers)
 
 
+_RANGE_ERRORS = frozenset({"greater_than", "greater_than_equal", "less_than", "less_than_equal"})
+
+
+def _body_failure(errors: list[Any]) -> ApiError:
+    """Regra única de corpo (`gateway-external-http.md`, "Corpo malformado vs. valor inválido"): 400 `invalid_request` para
+    o formato (não-JSON, não-objeto, campo desconhecido, tipo errado); 422 `validation_failed` para campo conhecido
+    obrigatório ausente (ou nulo) ou fora da faixa. Na ordem dos campos, o primeiro erro que não é de faixa decide (como
+    no gateway: ausência e tipo vêm antes da faixa); sem nenhum, é faixa (422). Nada do valor recebido entra na mensagem."""
+    if not errors or any(error["type"] == "extra_forbidden" or not error["loc"] for error in errors):
+        return ApiError("invalid_request", validation_message([{**e, "input": None} for e in errors]))
+    for error in errors:
+        if error["type"] in _RANGE_ERRORS:
+            continue
+        absent = error["type"] == "missing" or error.get("input") is None
+        decisive = {**error, "type": "missing"} if absent else error
+        return ApiError("validation_failed" if absent else "invalid_request", validation_message([{**decisive, "input": None}]))
+    return ApiError("validation_failed", validation_message([{**errors[0], "input": None}]))
+
+
 async def parse_body(request: Request, model: type[_Model]) -> _Model:
-    """Corpo JSON validado por `model` (`extra="forbid"`): 400 `invalid_request` citando só o NOME do campo."""
+    """Corpo JSON validado por `model` (`extra="forbid"`): 400 `invalid_request` (formato) ou 422 `validation_failed`
+    (ausência/faixa), citando só o NOME do campo."""
     raw = await request.body()
     try:
         return model.model_validate_json(raw if raw else b"null")
     except ValidationError as exc:
-        raise ApiError("invalid_request", validation_message(list(exc.errors(include_input=False)))) from None
+        raise _body_failure(list(exc.errors())) from None
+
+
+def _path_or_query_int(name: str, raw: str | None, low: int, high: int) -> int:
+    """Inteiro de caminho ou de paginação validado DEPOIS da autenticação do token (para a recusa gerar registro de
+    acesso). Fora do formato ou da faixa mantém o status de sempre, 400 `invalid_request` (dec-058)."""
+    if raw is None or _PATH_OR_QUERY_INT.fullmatch(raw) is None or not low <= int(raw) <= high:
+        raise ApiError("invalid_request", f"O campo {name} está fora da faixa permitida ou não é um inteiro.")
+    return int(raw)
 
 
 def _info(request: Request, call: GatewayCall, route: str) -> RequestInfo:
@@ -149,7 +178,7 @@ async def create_conversation(
 
 @router.get("/conversations/{conversation_id}")
 async def get_conversation(
-    conversation_id: ConversationId, request: Request, call: GatewayCall = Depends(require_gateway_engine),
+    conversation_id: str, request: Request, call: GatewayCall = Depends(require_gateway_engine),
     services: Services = Depends(get_services),
 ) -> dict[str, Any]:
     gateway = await _service(services)
@@ -157,7 +186,8 @@ async def get_conversation(
     token = await authenticate(gateway, call, info)
 
     async def read() -> dict[str, Any]:
-        conversation = await gateway.get_conversation(token, conversation_id, info)  # E8: 404 igual a inexistente
+        identifier = _path_or_query_int("conversation_id", conversation_id, 1, MAX_ID)
+        conversation = await gateway.get_conversation(token, identifier, info)  # E8: 404 igual a inexistente
         return await _conversation_json(services, await services.get_store(), conversation)
 
     return await accounted(gateway, info, token.id, 200, read)
@@ -165,10 +195,8 @@ async def get_conversation(
 
 @router.get("/conversations/{conversation_id}/messages")
 async def list_messages(
-    conversation_id: ConversationId,
+    conversation_id: str,
     request: Request,
-    limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = DEFAULT_PAGE,
-    offset: Annotated[int, Query(ge=0)] = 0,
     call: GatewayCall = Depends(require_gateway_engine),
     services: Services = Depends(get_services),
 ) -> dict[str, Any]:
@@ -177,8 +205,12 @@ async def list_messages(
     token = await authenticate(gateway, call, info)
 
     async def read() -> dict[str, Any]:
-        await gateway.get_conversation(token, conversation_id, info)  # 404 também com a página vazia
-        messages = await (await services.get_store()).list_messages(conversation_id, limit, offset)
+        identifier = _path_or_query_int("conversation_id", conversation_id, 1, MAX_ID)
+        query = request.query_params
+        limit = DEFAULT_PAGE if "limit" not in query else _path_or_query_int("limit", query["limit"], 1, MAX_PAGE)
+        offset = 0 if "offset" not in query else _path_or_query_int("offset", query["offset"], 0, MAX_ID)
+        await gateway.get_conversation(token, identifier, info)  # 404 também com a página vazia
+        messages = await (await services.get_store()).list_messages(identifier, limit, offset)
         return {"messages": [message_to_json(item, ()) for item in messages]}  # `proposals` sempre vazio (read_only)
 
     return await accounted(gateway, info, token.id, 200, read)
@@ -247,7 +279,7 @@ async def ask_as_gateway(
 
 @router.post("/conversations/{conversation_id}/messages")
 async def post_message(
-    conversation_id: ConversationId, request: Request, call: GatewayCall = Depends(require_gateway_engine_write),
+    conversation_id: str, request: Request, call: GatewayCall = Depends(require_gateway_engine_write),
     services: Services = Depends(get_services),
 ) -> StreamingResponse:
     gateway = await _service(services)
@@ -255,9 +287,10 @@ async def post_message(
     token = await authenticate(gateway, call, info)  # E4 a E6
 
     async def ask() -> StreamingResponse:
+        identifier = _path_or_query_int("conversation_id", conversation_id, 1, MAX_ID)
         body = await parse_body(request, MessageBody)  # E7
         content = parse_content(body.content)
-        conversation = await gateway.get_conversation(token, conversation_id, info)  # E8: 404 igual a inexistente
+        conversation = await gateway.get_conversation(token, identifier, info)  # E8: 404 igual a inexistente
         return await ask_as_gateway(services, gateway, token, conversation, content, info)  # E9 a E12
 
     return await accounted(gateway, info, token.id, 200, ask)

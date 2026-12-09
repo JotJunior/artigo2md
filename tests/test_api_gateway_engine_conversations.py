@@ -99,13 +99,9 @@ def test_the_token_is_touched_only_by_accepted_requests(world, client):
         {"project_id": 1, "mode": "full"},  # `mode` nunca é aceito, nem o valor permitido
         {"project_id": 1, "mode": "read_only"},
         {"project_id": 1, "extra": 1},
-        {},
-        {"title": "sem projeto"},
         {"project_id": "1"},
-        {"project_id": 0},
-        {"project_id": -3},
-        {"project_id": None},
         {"project_id": True},
+        {"project_id": 1, "title": 5},
         [],
         "texto",
     ],
@@ -118,6 +114,33 @@ def test_malformed_bodies_are_400_invalid_request_naming_only_the_field(world, c
     assert run(world.store.list_conversations(None, False, 100, 0)) == []
     [record] = records(world, token.id)
     assert (record.outcome, record.status) == ("invalid_request", 400)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"title": "sem projeto"}, {"project_id": 0}, {"project_id": -3}, {"project_id": 2**63}, {"project_id": None}],
+)
+def test_missing_or_out_of_range_known_fields_are_422_validation_failed_and_recorded(world, client, body):
+    """Regra única de corpo (11.3): campo obrigatório ausente/nulo ou fora de `1..2^63-1` é 422; o registro grava `validation_failed`."""
+    value, token = issue(world, [world.a])
+    response = client.post(f"{BASE}/conversations", json=body, headers=headers(value))
+    assert response.status_code == 422 and code(response) == "validation_failed"
+    assert "project_id" in response.json()["error"]["message"]
+    assert run(world.store.list_conversations(None, False, 100, 0)) == []
+    [record] = records(world, token.id)
+    assert (record.outcome, record.status) == ("validation_failed", 422)
+
+
+def test_a_missing_or_null_question_is_422_and_a_wrong_type_is_400_on_the_internal_surface(world, client):
+    value, token = issue(world, [world.a])
+    conversation = external_conversation(world, token)
+    url = f"{BASE}/conversations/{conversation.id}/messages"
+    for body, status, outcome in [({}, 422, "validation_failed"), ({"content": None}, 422, "validation_failed"),
+                                  ({"content": 5}, 400, "invalid_request"), ({"content": "x", "mode": "full"}, 400, "invalid_request")]:
+        response = client.post(url, json=body, headers=headers(value))
+        assert (response.status_code, code(response)) == (status, outcome), body
+    assert [(r.outcome, r.status) for r in records(world, token.id)][:4].count(("validation_failed", 422)) == 2
+    assert run(world.store.list_messages(conversation.id, 100, 0))[-1].role == "user"  # nada foi gerado
 
 
 def test_invalid_json_and_empty_body_are_400(world, client):
@@ -273,17 +296,30 @@ def test_messages_are_paginated_and_never_carry_proposals(world, client):
 
 
 @pytest.mark.parametrize("query", ["limit=0", "limit=501", "offset=-1", "limit=abc"])
-def test_pagination_limits_are_400(world, client, query):
+def test_pagination_limits_are_400_and_the_refusal_is_recorded(world, client, query):
     value, token = issue(world, [world.a])
     conversation = external_conversation(world, token)
     response = client.get(f"{BASE}/conversations/{conversation.id}/messages?{query}", headers=headers(value))
     assert response.status_code == 400 and code(response) == "invalid_request"
+    [record] = records(world, token.id)  # 11.4: recusa reconhecida gera registro de acesso (`source = 'api'`)
+    assert (record.outcome, record.status, record.source) == ("invalid_request", 400, "api")
 
 
-def test_conversation_id_must_be_positive_int(world, client):
-    value, _ = issue(world, [world.a])
+def test_conversation_id_must_be_positive_int_and_the_refusal_is_recorded_after_the_token(world, client):
+    value, token = issue(world, [world.a])
     for bad in ("0", "-1", "abc", str(2**63)):
         assert client.get(f"{BASE}/conversations/{bad}", headers=headers(value)).status_code == 400
+        assert client.get(f"{BASE}/conversations/{bad}/messages", headers=headers(value)).status_code == 400
+        assert client.post(f"{BASE}/conversations/{bad}/messages", json={"content": "x"}, headers=headers(value)).status_code == 400
+    stored = records(world, token.id)
+    assert len(stored) == 12 and {(r.outcome, r.status) for r in stored} == {("invalid_request", 400)}
+
+
+def test_a_bad_path_or_pagination_value_never_precedes_the_token(world, client):
+    """O token é avaliado primeiro: id/paginação inválidos com token inválido respondem 401 (e nada vai ao registro do token)."""
+    bad = headers("a2m_gw_" + "x" * 43)
+    assert client.get(f"{BASE}/conversations/abc", headers=bad).status_code == 401
+    assert client.get(f"{BASE}/conversations/1/messages?limit=0", headers=bad).status_code == 401
 
 
 def test_get_routes_accept_no_origin_outside_the_general_rule(world, client):
