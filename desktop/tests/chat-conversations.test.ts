@@ -441,3 +441,62 @@ describe("tarefa 11.1.1: a lista acompanha a conversa relida (FR-004, FR-020)", 
     expect(w.chat.view(1).conversation!.updated_at).toBe("2026-12-08T13:00:00+00:00");
   });
 });
+
+describe("tarefa 11.3.1: somente leitura recalculado a cada abertura (FR-008)", () => {
+  it("projeto desarquivado com o app aberto libera a conversa na próxima abertura", async () => {
+    const projects = [project(3, "Artigos"), project(4, "Tese", "archived")];
+    const w = world([conv(1, { project_id: 4, project_name: "Tese" })], projects);
+    w.client.listProjects.mockImplementation(async () => [...projects]);
+    await open(w);
+    item("Conversa 1").click();
+    await tick();
+    expect(w.chat.view(1).readOnly).toBe(true);
+    // o projeto é desarquivado enquanto o app continua aberto
+    projects[1] = project(4, "Tese", "active");
+    w.list.open(w.list.items[0]!);
+    await tick(5);
+    expect(w.chat.view(1).readOnly).toBe(false);
+    expect(w.list.projects.find((p) => p.id === 4)!.status).toBe("active");
+  });
+
+  it("projeto arquivado com a lista de projetos desatualizada passa a só leitura após a releitura", async () => {
+    const projects = [project(3, "Artigos"), project(4, "Tese")];
+    const w = world([conv(1, { project_id: 4, project_name: "Tese" })], projects);
+    w.client.listProjects.mockImplementation(async () => [...projects]);
+    await open(w);
+    item("Conversa 1").click();
+    await tick();
+    expect(w.chat.view(1).readOnly).toBe(false);
+    projects[1] = project(4, "Tese", "archived");
+    w.list.open(w.list.items[0]!);
+    await tick(5);
+    expect(w.chat.view(1).readOnly).toBe(true);
+  });
+
+  it("falha ao ler os projetos não altera o estado: o bloqueio por 409 continua valendo", async () => {
+    const w = world([conv(1, { project_id: 4, project_name: "Tese" })]);
+    await open(w);
+    item("Conversa 1").click();
+    await tick();
+    expect(w.chat.view(1).readOnly).toBe(true);
+    w.client.listProjects.mockRejectedValue(apiError(503, "database_unavailable"));
+    w.list.open(w.list.items[0]!);
+    await tick(5);
+    expect(w.chat.view(1).readOnly).toBe(true);
+    expect(w.list.projectsError).toBeNull();
+    // projeto desconhecido (a lista de projetos nunca carregou): o 409 do envio marcado antes permanece
+    w.list.projects = [];
+    w.chat.view(1).readOnly = true;
+    w.list.open(w.list.items[0]!);
+    await tick(5);
+    expect(w.chat.view(1).readOnly).toBe(true);
+  });
+
+  it("conversa sem projeto nunca é só leitura", async () => {
+    const w = world([conv(1, { project_id: null, project_name: null })]);
+    await open(w);
+    w.chat.view(1).readOnly = true;
+    w.list.open(w.list.items[0]!);
+    expect(w.chat.view(1).readOnly).toBe(false);
+  });
+});

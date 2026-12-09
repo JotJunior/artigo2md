@@ -747,7 +747,7 @@ Ref: FR-008 · tipo: `partial` · severidade: `LOW`
 
 `desktop/src/lib/chat-list.svelte.ts:160` só faz `readOnly = true`; não há `readOnly = false`. Com o projeto desarquivado e o app aberto, a conversa segue travada até reiniciar; se `loadProjects` falhar, `isArchived` dá falso e o bloqueio só aparece após um 409 no envio.
 
-- [ ] 11.3.1 Recalcular `readOnly` a cada seleção a partir do estado atual do projeto (liberar quando não arquivado), com teste
+- [x] 11.3.1 Recalcular `readOnly` a cada seleção a partir do estado atual do projeto (liberar quando não arquivado), com teste — `ConversationListStore.open` recalcula `readOnly` (arquiva, libera ou mantém se o projeto é desconhecido) e relê os projetos em segundo plano (`refreshProjectsQuietly`, sem tocar `projectsLoading`/`projectsError`); testes em `tests/chat-conversations.test.ts`; Gate D: `npm test` ok (sem mudança em Rust)
 
 <!-- converge-key: 48bb31fce338 -->
 

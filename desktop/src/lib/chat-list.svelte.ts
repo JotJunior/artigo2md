@@ -160,10 +160,37 @@ export class ConversationListStore {
     }
   }
 
-  /** Abre a conversa: seleciona no store e marca somente leitura se o projeto estiver arquivado. */
+  /**
+   * Abre a conversa e recalcula o somente leitura a partir do estado atual do projeto (FR-008): marca se arquivado e
+   * libera se não está mais. Projeto desconhecido (lista de projetos indisponível) deixa o estado como está. A lista de
+   * projetos é relida em segundo plano, sem mexer nos indicadores de carga da criação de conversa.
+   */
   open(conversation: Conversation): void {
     this.chat.select(conversation.id, conversation);
-    if (this.isArchived(conversation)) this.chat.view(conversation.id).readOnly = true;
+    this.syncReadOnly(conversation);
+    void this.refreshProjectsQuietly().then((ok) => {
+      if (ok) this.syncReadOnly(conversation);
+    });
+  }
+
+  private syncReadOnly(conversation: Conversation): void {
+    const view = this.chat.views.get(conversation.id);
+    if (view === undefined) return;
+    if (conversation.project_id === null) {
+      view.readOnly = false;
+      return;
+    }
+    const project = this.projects.find((candidate) => candidate.id === conversation.project_id);
+    if (project !== undefined) view.readOnly = project.status !== PROJECT_STATUS_ACTIVE;
+  }
+
+  private async refreshProjectsQuietly(): Promise<boolean> {
+    try {
+      this.projects = await this.client.listProjects(true);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Cria a conversa (sempre `mode = full`, FR-005) e a abre. O título é validado antes de chamar a API. */
