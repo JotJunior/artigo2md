@@ -11,6 +11,7 @@ use tauri::ipc::Channel;
 use tauri::State;
 
 use super::events::ChatEvent;
+use super::pdf_access::{probe_with, read_with, PdfProbe};
 use super::send::{chat_send_with, ChatSendEnd, SendLimits};
 use super::state::ChatState;
 use super::types::{CancelResult, Conversation, MessageList};
@@ -19,6 +20,7 @@ use crate::api_client::ApiClient;
 use crate::api_types::{Availability, NoticeInfo};
 use crate::assistant::commands::SETTINGS_WRITE;
 use crate::error::{AppError, AppResult, ErrorCode};
+use crate::limits::MAX_PDF_BYTES;
 use crate::stack::config::{api_port_and_token, StackContext};
 use crate::stack::secret::Secret;
 use crate::state::AppState;
@@ -304,6 +306,36 @@ pub async fn assistant_provider_set(
     }
     .await;
     state.logged(result)
+}
+
+/// Diz se o PDF do documento pode ser exibido. Recebe só o id; o caminho nunca sai do núcleo (contrato).
+#[tauri::command]
+pub async fn document_pdf_probe(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+    document_id: u64,
+) -> Result<PdfProbe, AppError> {
+    let result = async {
+        let (client, token) = access(&stack)?;
+        probe_with(&client, &token, document_id, MAX_PDF_BYTES).await
+    }
+    .await;
+    state.logged(result)
+}
+
+/// Bytes do PDF em resposta binária (sem JSON), com o mesmo confinamento do `probe`.
+#[tauri::command]
+pub async fn document_pdf_read(
+    state: State<'_, AppState>,
+    stack: State<'_, StackContext>,
+    document_id: u64,
+) -> Result<tauri::ipc::Response, AppError> {
+    let result = async {
+        let (client, token) = access(&stack)?;
+        read_with(&client, &token, document_id, MAX_PDF_BYTES).await
+    }
+    .await;
+    state.logged(result).map(tauri::ipc::Response::new)
 }
 
 #[cfg(test)]

@@ -263,6 +263,8 @@ pub fn run() {
             chat::commands::assistant_notice_get,
             chat::commands::assistant_notice_accept,
             chat::commands::assistant_provider_set,
+            chat::commands::document_pdf_probe,
+            chat::commands::document_pdf_read,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo");

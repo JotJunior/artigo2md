@@ -276,12 +276,12 @@ Ref: research Decision 1 "NAO VERIFICADO" (1) a (5); checklists/security.md CHK0
 
 Ref: research Decision 4, Decision 12 F3; contracts/tauri-commands.md "Comportamento de `document_pdf_probe`"; checklists/security.md CHK018
 
-- [ ] 5.3.1 Implementar `chat/pdf_access.rs`: obter `path` por `GET /v1/documents/{document_id}`, exigir caminho absoluto, extensão `.pdf`, arquivo regular
-- [ ] 5.3.2 Abrir com `O_NOFOLLOW` (ou canonicalizar e exigir arquivo regular), `fstat`, ler com `take(MAX_PDF_BYTES + 1)` e checar `%PDF` no mesmo descritor
-- [ ] 5.3.3 Implementar `document_pdf_probe` (`PdfReason`) e `document_pdf_read` (bytes por `tauri::ipc::Response`), recebendo só `documentId`; `path` nunca em `AppError`, `state.logged` nem retorno
-- [ ] 5.3.4 Escrever testes de unidade: link simbólico para fora, FIFO/dispositivo, arquivo que cresce depois da checagem, não-PDF, grande demais, ausente
-- [ ] 5.3.5 Escrever teste que procura o caminho em erros, logs e retornos
-- [ ] 5.3.6 Gate D
+- [x] 5.3.1 Implementar `chat/pdf_access.rs`: obter `path` por `GET /v1/documents/{document_id}`, exigir caminho absoluto, extensão `.pdf`, arquivo regular — `chat/pdf_access.rs` (`locate` usa `ApiClient::get_document_location`; 404 vira `document_unknown`); caminho absoluto, extensão `.pdf` sem diferenciar caixa, arquivo regular
+- [x] 5.3.2 Abrir com `O_NOFOLLOW` (ou canonicalizar e exigir arquivo regular), `fstat`, ler com `take(MAX_PDF_BYTES + 1)` e checar `%PDF` no mesmo descritor — `open_no_follow` (`O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC`); link simbólico só com destino canônico `.pdf`; `fstat`, `%PDF` e `take(MAX_PDF_BYTES + 1)` no mesmo descritor; `MAX_PDF_BYTES = 50_000_000` em `limits.rs`
+- [x] 5.3.3 Implementar `document_pdf_probe` (`PdfReason`) e `document_pdf_read` (bytes por `tauri::ipc::Response`), recebendo só `documentId`; `path` nunca em `AppError`, `state.logged` nem retorno — `document_pdf_probe` (`PdfProbe`/`PdfReason`) e `document_pdf_read` (`tauri::ipc::Response`) em `chat::commands`, registrados em `lib.rs`; só `document_id` entra; o erro usa texto fixo
+- [x] 5.3.4 Escrever testes de unidade: link simbólico para fora, FIFO/dispositivo, arquivo que cresce depois da checagem, não-PDF, grande demais, ausente — 13 testes em `pdf_access`: link simbólico (para `.pdf`, para não-PDF, solto, `/dev/null`), FIFO e pasta, arquivo que cresce (leitura limitada a `max + 1`), não-PDF/curto/vazio, grande demais e exatamente no limite, ausente
+- [x] 5.3.5 Escrever teste que procura o caminho em erros, logs e retornos — `probe_and_read_return_only_state_and_bytes` e `refusals_carry_a_reason_and_never_the_path` procuram o caminho (diretório com prefixo `segredo-do-usuario`) em `Debug`, JSON, `detail()` e `Display`
+- [x] 5.3.6 Gate D — `cargo test --locked` 708 ok, `npm test` 897 ok; `uv run pytest` sem arquivo Python alterado desde o 4076 ok da 5.1.7
 
 ### 5.4 Renderização e painel de PDF `[A]`
 

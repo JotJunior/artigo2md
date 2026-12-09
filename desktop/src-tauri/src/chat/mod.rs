@@ -5,6 +5,7 @@
 
 pub mod commands;
 pub mod events;
+pub mod pdf_access;
 pub mod send;
 pub mod state;
 pub mod types;

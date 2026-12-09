@@ -48,6 +48,10 @@ pub const CHAT_GENERATION_DEADLINE: std::time::Duration = std::time::Duration::f
 /// **não** é teto de custo (FR-022).
 pub const CHAT_MAX_CONCURRENT_GENERATIONS: usize = 4;
 
+/// Maior PDF que o núcleo entrega ao visualizador (research Decision 18; alinhado a `MAX_MARKDOWN_BYTES`). Acima disso a
+/// leitura recusa com `too_large`. Ponto de partida: a confirmação com PDF real do acervo é pendência do operador (Decision 1).
+pub const MAX_PDF_BYTES: u64 = 50_000_000;
+
 #[cfg(test)]
 mod chat_limits_tests {
     use super::*;
@@ -59,6 +63,7 @@ mod chat_limits_tests {
         assert_eq!(CHAT_SSE_READ_TIMEOUT, Duration::from_secs(3 * 15));
         assert_eq!(CHAT_GENERATION_DEADLINE, Duration::from_secs(900));
         assert_eq!(CHAT_MAX_CONCURRENT_GENERATIONS, 4);
+        assert_eq!(MAX_PDF_BYTES, 50_000_000);
         // O silêncio tolerado cobre pelo menos três `: keep-alive` perdidos e cabe no prazo da geração.
         assert!(CHAT_SSE_READ_TIMEOUT < CHAT_GENERATION_DEADLINE);
     }
