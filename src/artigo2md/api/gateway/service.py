@@ -184,6 +184,10 @@ class GatewayService:
         await self.record(info, outcome=outcome, status=refusal.status, token_id=token_id)
         return refusal
 
+    async def refuse(self, info: RequestInfo, outcome: str, token_id: int | None = None) -> GatewayRefusal:
+        """Recusa de `REFUSALS` já registrada, para as rotas que a decidem fora do serviço (`raise await ...refuse(...)`)."""
+        return await self._refuse(info, outcome, token_id)
+
     # -- autorização por pedido (E4 a E6, E8) --
 
     async def authenticate(self, value: str | None, info: RequestInfo) -> GatewayToken:

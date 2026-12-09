@@ -49,7 +49,7 @@ As respostas de `POST/GET .../conversations...` usam as mesmas representações 
 
 ## `POST /v1/gateway-engine/conversations`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 4.3)
 
 Corpo (`extra="forbid"`): `{"project_id": int, "title": "string"}` (`title` opcional). `project_id` obrigatório e dentro do escopo do
 token (`gateway_project_not_allowed` 403 caso contrário). Cria a conversa da chat-engine com `mode = "read_only"` fixo no
@@ -62,13 +62,13 @@ não tem `404` nesta rota.
 
 ## `GET /v1/gateway-engine/conversations/{conversation_id}`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 4.3)
 
 `200` com `Conversation` se a conversa pertence ao token; senão `404 not_found` (igual a inexistente). Sem teto nem limites de geração (E9 a E11 não se aplicam).
 
 ## `GET /v1/gateway-engine/conversations/{conversation_id}/messages`
 
-> **Proposta**
+> **Implementada** (chat-gateway, tarefa 4.3)
 
 `limit` (1 a 500, padrão 100), `offset` (>= 0). `200 {"messages": [Message]}` (`proposals` sempre vazio). Mesma regra de 404 e mesma isenção de E9 a E11.
 

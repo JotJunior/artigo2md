@@ -45,6 +45,9 @@ INDEX_IMPLEMENTED_MARK = "> **Implementada**"
 # `> **Implementada**`; as demais seguem `[PROPOSTA]` e não podem estar registradas.
 CHAT_HTTP = ROOT / "docs" / "specs" / "chat-engine" / "contracts" / "chat-http.md"
 
+# Rotas internas gateway -> API (feature chat-gateway, fase 4): mesma convenção, só as seções `> **Implementada**`.
+GATEWAY_ENGINE_HTTP = ROOT / "docs" / "specs" / "chat-gateway" / "contracts" / "gateway-engine-http.md"
+
 METHODS = ("GET", "POST", "PATCH", "PUT", "DELETE")
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
 
@@ -77,14 +80,16 @@ def documented_routes() -> set[tuple[str, str]]:
             found.update((m.group(1), m.group(2)) for m in ASSISTANT_ROUTE.finditer(line))
     found |= index_documented_routes()
     found |= chat_documented_routes()
+    found |= chat_documented_routes(source=GATEWAY_ENGINE_HTTP)
     return found
 
 
-def chat_documented_routes(*, implemented_only: bool = True) -> set[tuple[str, str]]:
-    """Rotas das seções de `chat-http.md`; por padrão só as que trazem a marca `> **Implementada**`."""
+def chat_documented_routes(*, implemented_only: bool = True, source: Path = CHAT_HTTP) -> set[tuple[str, str]]:
+    """Rotas das seções de `chat-http.md` (ou de `source`, mesmo formato); por padrão só as que trazem a marca
+    `> **Implementada**`."""
     found: set[tuple[str, str]] = set()
     current: tuple[str, str] | None = None
-    for line in CHAT_HTTP.read_text(encoding="utf-8").splitlines():
+    for line in source.read_text(encoding="utf-8").splitlines():
         heading = CHAT_HEADING.match(line)
         if heading:
             current = (heading.group(1), heading.group(2))
@@ -173,6 +178,17 @@ def test_chat_routes_registered_are_exactly_the_implemented_sections_of_the_chat
     assert chat_documented_routes(implemented_only=False) >= implemented
 
 
+def test_gateway_engine_routes_registered_are_exactly_the_implemented_sections_of_the_engine_contract():
+    """Rota de `/v1/gateway-engine` registrada sem a marca `Implementada` no contrato (ou marcada e não registrada)."""
+    app = create_app(bare_settings())
+    registered = {(m, p) for m, p in registered_routes(app) if p.startswith("/v1/gateway-engine")}
+    implemented = chat_documented_routes(source=GATEWAY_ENGINE_HTTP)
+    assert ("POST", "/v1/gateway-engine/conversations") in implemented
+    assert registered - implemented == set(), f"rota interna sem a marca: {sorted(registered - implemented)}"
+    assert implemented - registered == set(), f"marcada e não registrada: {sorted(implemented - registered)}"
+    assert chat_documented_routes(implemented_only=False, source=GATEWAY_ENGINE_HTTP) >= implemented
+
+
 def test_health_is_registered_without_prefix_and_business_routes_live_under_v1():
     app = create_app(bare_settings())
     registered = registered_routes(app)
@@ -192,7 +208,7 @@ def test_every_documented_route_is_listed_in_the_status_column_of_the_contract()
     text = (
         HTTP_API.read_text(encoding="utf-8") + LIVE_EVENTS.read_text(encoding="utf-8")
         + ASSISTANT_HTTP.read_text(encoding="utf-8") + INDEX_HTTP.read_text(encoding="utf-8")
-        + CHAT_HTTP.read_text(encoding="utf-8")
+        + CHAT_HTTP.read_text(encoding="utf-8") + GATEWAY_ENGINE_HTTP.read_text(encoding="utf-8")
     )
     for method, path in documented_routes():
         assert f"{method} {path}" in text

@@ -246,10 +246,10 @@ Ref: plan.md "Project Structure" (`conversations.py`: "sem mudar comportamento")
 
 Ref: contracts/gateway-engine-http.md (`POST /v1/gateway-engine/conversations`, `GET .../conversations/{id}`, `GET .../messages`); research D2, D4; FR-006, FR-010, FR-011, FR-016; SC-002. Depende de 1.1, 1.5, 3.5, 4.1 e 4.2
 
-- [ ] 4.3.1 Criar `api/routes/gateway_engine.py` e incluí-lo em `api/routes/__init__.py`; `extra="forbid"` na entrada; campo `mode` recusado; conversa sempre `read_only`
-- [ ] 4.3.2 Implementar `POST .../conversations` (escopo do token, projeto fora do escopo e "todos os projetos" recusados com 403 uniforme, projeto arquivado/excluído) conforme a ordem de decisão de 1.1
-- [ ] 4.3.3 Implementar `GET .../conversations/{id}` e `GET .../messages` (paginação com `DEFAULT_PAGE`/`MAX_PAGE`), devolvendo 404 igual para conversa alheia e inexistente
-- [ ] 4.3.4 Testes: 50 tentativas de projeto/conversa fora do escopo sem vazamento (SC-002), cada ferramenta de leitura confinada ao escopo (1.5), `Origin` recusado nas rotas `POST`
+- [x] 4.3.1 Criar `api/routes/gateway_engine.py` e incluí-lo em `api/routes/__init__.py`; `extra="forbid"` na entrada; campo `mode` recusado; conversa sempre `read_only`
+- [x] 4.3.2 Implementar `POST .../conversations` (escopo do token, projeto fora do escopo e "todos os projetos" recusados com 403 uniforme, projeto arquivado/excluído) conforme a ordem de decisão de 1.1
+- [x] 4.3.3 Implementar `GET .../conversations/{id}` e `GET .../messages` (paginação com `DEFAULT_PAGE`/`MAX_PAGE`), devolvendo 404 igual para conversa alheia e inexistente
+- [x] 4.3.4 Testes: 50 tentativas de projeto/conversa fora do escopo sem vazamento (SC-002), cada ferramenta de leitura confinada ao escopo (1.5), `Origin` recusado nas rotas `POST`
 
 ### 4.4 Rota interna da pergunta com SSE, teto e revogação `[C]`
 
