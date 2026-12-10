@@ -12,7 +12,9 @@ from fake_store import FakeStore
 from artigo2md.api.gateway import limits, records, service, tokens, usage
 from artigo2md.store import errors
 
-START = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+# Data fixa e distante no futuro: o fake do repositório e `gateway_token_state` comparam a validade com o relógio real
+# ("a validade precisa estar no futuro"), então uma data próxima de hoje vence sozinha e quebra o teste com o tempo.
+START = datetime(2036, 12, 8, 12, 0, tzinfo=timezone.utc)
 INFO = service.RequestInfo(
     method="POST", route="/v1/gateway-engine/conversations/{conversation_id}/messages", origin="203.0.113.7")
 

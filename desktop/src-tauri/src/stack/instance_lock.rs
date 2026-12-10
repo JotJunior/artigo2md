@@ -5,7 +5,8 @@
 //! `anotherInstance`). O lock é do sistema operacional e some com o processo.
 //!
 //! Dentro da instância: uma operação de ciclo de vida por vez (iniciar/parar a stack, iniciar/
-//! parar workers e preparar imagens, que também usa o Compose), recusada com
+//! parar workers, preparar imagens, que também usa o Compose, e ligar/desligar o túnel e cortar o
+//! acesso externo), recusada com
 //! `operationInProgress`. "Preparar modelos" tem exclusão própria: convive com uma operação de
 //! stack, mas não com outra "Preparar modelos".
 
@@ -106,6 +107,10 @@ pub enum OperationKind {
     StopWorkers,
     PrepareImages,
     PrepareModels,
+    // desktop-sharing (FR-033, research D8): no mesmo gate da stack; gestão de tokens não passa por aqui.
+    StartTunnel,
+    StopTunnel,
+    CutAccess,
 }
 
 impl OperationKind {
@@ -409,5 +414,124 @@ mod tests {
             serde_json::from_str::<OperationKind>("\"startWorkers\"").unwrap(),
             OperationKind::StartWorkers
         );
+    }
+
+    // desktop-sharing 2.2.1 (FR-033, research D8): ciclo de vida do túnel no mesmo gate da stack.
+    const TUNNEL_KINDS: [OperationKind; 3] = [
+        OperationKind::StartTunnel,
+        OperationKind::StopTunnel,
+        OperationKind::CutAccess,
+    ];
+
+    #[test]
+    fn tunnel_operations_share_the_stack_gate_in_both_directions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let gate = gate(&tmp.path().join("dados"));
+        for held in TUNNEL_KINDS {
+            let guard = gate.begin(held).unwrap();
+            assert!(gate.stack_operation_active(), "{held:?}");
+            assert!(!gate.models_operation_active(), "{held:?}");
+            for other in TUNNEL_KINDS.into_iter().chain([
+                OperationKind::StartStack,
+                OperationKind::StopStack,
+                OperationKind::StartWorkers,
+                OperationKind::StopWorkers,
+                OperationKind::PrepareImages,
+            ]) {
+                let err = gate.begin(other).unwrap_err();
+                assert_eq!(err.code, ErrorCode::OperationInProgress, "{held:?} x {other:?}");
+            }
+            drop(guard);
+            assert!(!gate.stack_operation_active(), "{held:?}");
+        }
+        // E no sentido inverso: uma operação da stack segura o gate contra as do túnel.
+        let stack = gate.begin(OperationKind::StartStack).unwrap();
+        for kind in TUNNEL_KINDS {
+            assert_eq!(
+                gate.begin(kind).unwrap_err().code,
+                ErrorCode::OperationInProgress,
+                "{kind:?}"
+            );
+        }
+        drop(stack);
+        let _ok = gate.begin(OperationKind::StartTunnel).unwrap();
+    }
+
+    #[test]
+    fn tunnel_operations_coexist_with_prepare_models() {
+        let tmp = tempfile::tempdir().unwrap();
+        let gate = gate(&tmp.path().join("dados"));
+        let _models = gate.begin(OperationKind::PrepareModels).unwrap();
+        for kind in TUNNEL_KINDS {
+            let guard = gate.begin(kind).unwrap();
+            assert_eq!(guard.kind(), kind);
+        }
+    }
+
+    #[test]
+    fn second_instance_refuses_tunnel_operations_with_another_instance() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("dados");
+        let _first = gate(&data);
+        let second = gate(&data);
+        for kind in TUNNEL_KINDS {
+            assert_eq!(second.begin(kind).unwrap_err().code, ErrorCode::AnotherInstance, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn tunnel_kinds_serialize_in_camel_case() {
+        for (kind, name) in [
+            (OperationKind::StartTunnel, "startTunnel"),
+            (OperationKind::StopTunnel, "stopTunnel"),
+            (OperationKind::CutAccess, "cutAccess"),
+        ] {
+            assert_eq!(serde_json::to_string(&kind).unwrap(), format!("\"{name}\""));
+            assert_eq!(serde_json::from_str::<OperationKind>(&format!("\"{name}\"")).unwrap(), kind);
+        }
+    }
+
+    /// 2.2.3: a gestão de tokens (emitir, listar, revogar um, registros) não é operação de ciclo de vida.
+    /// O `match` exaustivo abaixo falha a compilação se alguém acrescentar uma variante sem classificá-la
+    /// aqui; nenhuma variante é de gestão de tokens e, com o gate ocupado, nada de token fica recusado
+    /// pelo gate (ele só recusa `OperationKind`).
+    #[test]
+    fn token_management_is_not_a_lifecycle_operation() {
+        fn is_lifecycle(kind: OperationKind) -> bool {
+            match kind {
+                OperationKind::StartStack
+                | OperationKind::StopStack
+                | OperationKind::StartWorkers
+                | OperationKind::StopWorkers
+                | OperationKind::PrepareImages
+                | OperationKind::PrepareModels
+                | OperationKind::StartTunnel
+                | OperationKind::StopTunnel
+                | OperationKind::CutAccess => true,
+            }
+        }
+        for kind in TUNNEL_KINDS {
+            assert!(is_lifecycle(kind));
+        }
+        let all = [
+            "startStack",
+            "stopStack",
+            "startWorkers",
+            "stopWorkers",
+            "prepareImages",
+            "prepareModels",
+            "startTunnel",
+            "stopTunnel",
+            "cutAccess",
+        ];
+        for name in all {
+            let kind: OperationKind = serde_json::from_str(&format!("\"{name}\"")).unwrap();
+            assert!(is_lifecycle(kind));
+            assert!(!name.to_lowercase().contains("token"), "{name}");
+        }
+        // Nenhum nome fora da lista fechada vira `OperationKind` (emitir/revogar/listar token não existem aqui).
+        for name in ["issueToken", "revokeToken", "listTokens", "readAccessLog", "clearAccessLog"] {
+            assert!(serde_json::from_str::<OperationKind>(&format!("\"{name}\"")).is_err(), "{name}");
+        }
     }
 }

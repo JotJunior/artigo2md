@@ -30,6 +30,7 @@ pub mod project_model;
 pub mod project_tree;
 pub mod selection;
 pub mod settings;
+pub mod sharing;
 pub mod sse;
 pub mod stack;
 pub mod state;

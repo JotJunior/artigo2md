@@ -89,51 +89,51 @@ Ref: checklists/api.md CHK008, CHK014, CHK025; spec.md FR-033, FR-015, US6-2; pl
 
 Ref: contracts/tauri-commands.md "Error Responses"; FR-035; Constitution III
 
-- [ ] 2.1.1 Escrever o teste (vermelho) que exige os seis códigos novos em `ErrorCode::ALL` e em `ERROR_CODES` de `desktop/src/lib/types.ts` (`tunnelNotConfigured`, `tunnelTokenFileInvalid`, `gatewayUnhealthy`, `tunnelStartFailed`, `tunnelStopFailed`, `tunnelRunning`)
-- [ ] 2.1.2 Acrescentar os códigos em `desktop/src-tauri/src/error.rs` (serialização `{code, detail: null}`) e em `ERROR_CODES`
-- [ ] 2.1.3 Acrescentar a mensagem em português de cada código em `desktop/src/lib/messages.ts`, sem código técnico como mensagem principal
-- [ ] 2.1.4 Rodar `desktop/tests/contract.test.ts` e `cargo test --locked` do módulo de erros até ficarem verdes
+- [x] 2.1.1 Escrever o teste (vermelho) que exige os seis códigos novos em `ErrorCode::ALL` e em `ERROR_CODES` de `desktop/src/lib/types.ts` (`tunnelNotConfigured`, `tunnelTokenFileInvalid`, `gatewayUnhealthy`, `tunnelStartFailed`, `tunnelStopFailed`, `tunnelRunning`)
+- [x] 2.1.2 Acrescentar os códigos em `desktop/src-tauri/src/error.rs` (serialização `{code, detail: null}`) e em `ERROR_CODES`
+- [x] 2.1.3 Acrescentar a mensagem em português de cada código em `desktop/src/lib/messages.ts`, sem código técnico como mensagem principal
+- [x] 2.1.4 Rodar `desktop/tests/contract.test.ts` e `cargo test --locked` do módulo de erros até ficarem verdes
 
 ### 2.2 Operações de ciclo de vida do túnel no gate único `[A]`
 
 Ref: FR-033; research D8; desktop/src-tauri/src/stack/instance_lock.rs
 
-- [ ] 2.2.1 Escrever os testes (vermelhos) de que `StartTunnel`, `StopTunnel` e `CutAccess` ocupam o mesmo gate de `InstanceGate::begin` e que uma segunda tentativa recebe `OperationInProgress`/`AnotherInstance`
-- [ ] 2.2.2 Acrescentar os três `OperationKind` em `desktop/src-tauri/src/stack/instance_lock.rs` e tratá-los no mapeamento de operação para texto/etapa
-- [ ] 2.2.3 Garantir que a gestão de tokens (emitir, listar, revogar um, registros) não passa pelo gate, com teste
-- [ ] 2.2.4 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 2.2.1 Escrever os testes (vermelhos) de que `StartTunnel`, `StopTunnel` e `CutAccess` ocupam o mesmo gate de `InstanceGate::begin` e que uma segunda tentativa recebe `OperationInProgress`/`AnotherInstance`
+- [x] 2.2.2 Acrescentar os três `OperationKind` em `desktop/src-tauri/src/stack/instance_lock.rs` e tratá-los no mapeamento de operação para texto/etapa
+- [x] 2.2.3 Garantir que a gestão de tokens (emitir, listar, revogar um, registros) não passa pelo gate, com teste
+- [x] 2.2.4 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 2.3 Configurações do compartilhamento (`sharing-settings.json`) `[A]`
 
 Ref: FR-008, FR-013(b); research D7; data-model `SharingSettings`
 
-- [ ] 2.3.1 Escrever os testes (vermelhos) de leitura/gravação: padrão `exitPolicy = "ask"`, `publicAddress` nulo, modo `0600`, gravação atômica, `deny_unknown_fields` com `#[serde(default)]`, arquivo ilegível volta aos padrões
-- [ ] 2.3.2 Criar `desktop/src-tauri/src/sharing/settings.rs` no padrão de `stack/stack_settings.rs`
-- [ ] 2.3.3 Validar `publicAddress` (texto, 1 a 2048 caracteres sem caractere de controle, `[PROPOSTA]`) sem nenhuma verificação de rede (FR-008)
-- [ ] 2.3.4 Teste de que o arquivo guarda só `exitPolicy` e `publicAddress`, e nunca tokens
-- [ ] 2.3.5 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 2.3.1 Escrever os testes (vermelhos) de leitura/gravação: padrão `exitPolicy = "ask"`, `publicAddress` nulo, modo `0600`, gravação atômica, `deny_unknown_fields` com `#[serde(default)]`, arquivo ilegível volta aos padrões
+- [x] 2.3.2 Criar `desktop/src-tauri/src/sharing/settings.rs` no padrão de `stack/stack_settings.rs`
+- [x] 2.3.3 Validar `publicAddress` (texto, 1 a 2048 caracteres sem caractere de controle, `[PROPOSTA]`) sem nenhuma verificação de rede (FR-008)
+- [x] 2.3.4 Teste de que o arquivo guarda só `exitPolicy` e `publicAddress`, e nunca tokens
+- [x] 2.3.5 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 2.4 Arquivo do token do túnel: validação e registro no `.env` `[C]`
 
 Ref: FR-009, US6; research D6; data-model `TunnelConfig`; checklists/security.md CHK003, CHK004, CHK005
 
-- [ ] 2.4.1 Escrever os testes (vermelhos) de `status`: `notConfigured`, `ok`, `notAbsolute`, `missing`, `notRegularFile`, `empty`, `unreadable`, `insideRepo`, `unsupportedChars`, incluindo link simbólico recusado e caminho com `$`, aspas, `#`, controle e espaço nas pontas
-- [ ] 2.4.2 Criar `desktop/src-tauri/src/sharing/token_file.rs` com a validação por `symlink_metadata`, tamanho pelo `metadata` e abertura sem ler bytes do conteúdo, reutilizando `is_forbidden` de `stack/data_dir.rs` para a regra "fora do repositório"
-- [ ] 2.4.3 Estender `EnvEdits` e `edit` em `desktop/src-tauri/src/stack/env_file.rs` com `tunnel_token_file` (chave `ARTIGO2MD_TUNNEL_TOKEN_FILE`), preservando as demais linhas byte a byte e o modo `0600`
-- [ ] 2.4.4 Teste de que o conteúdo do arquivo nunca é lido, exibido nem registrado (arquivo com marcador conhecido e busca nos logs e no `.env`)
-- [ ] 2.4.5 Aviso (não recusa) para permissão de leitura por grupo/outros em `wideMode`, `[PROPOSTA]`
-- [ ] 2.4.6 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 2.4.1 Escrever os testes (vermelhos) de `status`: `notConfigured`, `ok`, `notAbsolute`, `missing`, `notRegularFile`, `empty`, `unreadable`, `insideRepo`, `unsupportedChars`, incluindo link simbólico recusado e caminho com `$`, aspas, `#`, controle e espaço nas pontas
+- [x] 2.4.2 Criar `desktop/src-tauri/src/sharing/token_file.rs` com a validação por `symlink_metadata`, tamanho pelo `metadata` e abertura sem ler bytes do conteúdo, reutilizando `is_forbidden` de `stack/data_dir.rs` para a regra "fora do repositório"
+- [x] 2.4.3 Estender `EnvEdits` e `edit` em `desktop/src-tauri/src/stack/env_file.rs` com `tunnel_token_file` (chave `ARTIGO2MD_TUNNEL_TOKEN_FILE`), preservando as demais linhas byte a byte e o modo `0600`
+- [x] 2.4.4 Teste de que o conteúdo do arquivo nunca é lido, exibido nem registrado (arquivo com marcador conhecido e busca nos logs e no `.env`)
+- [x] 2.4.5 Aviso (não recusa) para permissão de leitura por grupo/outros em `wideMode`, `[PROPOSTA]`
+- [x] 2.4.6 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 2.5 Sondagem do estado do túnel (`compose ps`) `[A]`
 
 Ref: FR-001, SC-006; research D2; contracts/external-processes.md; plan.md R1; checklists/api.md CHK020, CHK021
 
-- [ ] 2.5.1 Capturar a saída real de `compose ps --all --format json` num projeto Compose isolado (sem subir o perfil `tunnel`) e gravar `desktop/src-tauri/src/sharing/fixtures/compose-ps.jsonl` com comando, versão do Compose e data no cabeçalho do teste (R1)
-- [ ] 2.5.2 Escrever os testes (vermelhos) da tabela de estados da research D2: `off`, `on`, `problem` (incluindo sondagem falha e JSON ilegível, nunca `on`), runtime fora de `ready` como `off` com `runtimeUnavailable`
-- [ ] 2.5.3 Criar `desktop/src-tauri/src/sharing/mod.rs` com `TunnelStatus`, `TunnelConfig` e o parser tolerante a chaves a mais e a menos (`Service`, `State`, `Health`)
-- [ ] 2.5.4 Teste de que "ligado" nunca é afirmado sem o `State = running` do `cloudflared` e o `gateway` `running`+`healthy` no mesmo ciclo (SC-006)
-- [ ] 2.5.5 Se a captura real divergir do documentado, ajustar o parser e registrar a divergência em Decisão
-- [ ] 2.5.6 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 2.5.1 Capturar a saída real de `compose ps --all --format json` num projeto Compose isolado (sem subir o perfil `tunnel`) e gravar `desktop/src-tauri/src/sharing/fixtures/compose-ps.jsonl` com comando, versão do Compose e data no cabeçalho do teste (R1)
+- [x] 2.5.2 Escrever os testes (vermelhos) da tabela de estados da research D2: `off`, `on`, `problem` (incluindo sondagem falha e JSON ilegível, nunca `on`), runtime fora de `ready` como `off` com `runtimeUnavailable`
+- [x] 2.5.3 Criar `desktop/src-tauri/src/sharing/mod.rs` com `TunnelStatus`, `TunnelConfig` e o parser tolerante a chaves a mais e a menos (`Service`, `State`, `Health`)
+- [x] 2.5.4 Teste de que "ligado" nunca é afirmado sem o `State = running` do `cloudflared` e o `gateway` `running`+`healthy` no mesmo ciclo (SC-006)
+- [x] 2.5.5 Se a captura real divergir do documentado, ajustar o parser e registrar a divergência em Decisão
+- [x] 2.5.6 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ---
 

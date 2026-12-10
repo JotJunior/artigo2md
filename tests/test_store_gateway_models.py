@@ -11,7 +11,9 @@ import pytest
 
 from artigo2md.store import errors, models
 
-NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+# Data fixa e distante no futuro: o fake do repositório e `gateway_token_state` comparam a validade com o relógio real
+# ("a validade precisa estar no futuro"), então uma data próxima de hoje vence sozinha e quebra o teste com o tempo.
+NOW = datetime(2036, 12, 8, 12, 0, tzinfo=timezone.utc)
 
 
 def token(**overrides) -> models.GatewayToken:

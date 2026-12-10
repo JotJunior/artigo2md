@@ -57,11 +57,18 @@ pub enum ErrorCode {
     ConversationBusy,
     GenerationLimit,
     ValidationFailed,
+    // desktop-sharing (contracts/tauri-commands.md, "Error Responses"): túnel do compartilhamento externo.
+    TunnelNotConfigured,
+    TunnelTokenFileInvalid,
+    GatewayUnhealthy,
+    TunnelStartFailed,
+    TunnelStopFailed,
+    TunnelRunning,
 }
 
 impl ErrorCode {
     /// Todos os códigos, na ordem de `ERROR_CODES` em `desktop/src/lib/types.ts`.
-    pub const ALL: [ErrorCode; 40] = [
+    pub const ALL: [ErrorCode; 46] = [
         ErrorCode::NoFolderOpen,
         ErrorCode::FolderUnavailable,
         ErrorCode::PermissionDenied,
@@ -102,6 +109,12 @@ impl ErrorCode {
         ErrorCode::ConversationBusy,
         ErrorCode::GenerationLimit,
         ErrorCode::ValidationFailed,
+        ErrorCode::TunnelNotConfigured,
+        ErrorCode::TunnelTokenFileInvalid,
+        ErrorCode::GatewayUnhealthy,
+        ErrorCode::TunnelStartFailed,
+        ErrorCode::TunnelStopFailed,
+        ErrorCode::TunnelRunning,
     ];
 
     /// Nome camelCase do código, para o log.
@@ -147,6 +160,12 @@ impl ErrorCode {
             ErrorCode::ConversationBusy => "conversationBusy",
             ErrorCode::GenerationLimit => "generationLimit",
             ErrorCode::ValidationFailed => "validationFailed",
+            ErrorCode::TunnelNotConfigured => "tunnelNotConfigured",
+            ErrorCode::TunnelTokenFileInvalid => "tunnelTokenFileInvalid",
+            ErrorCode::GatewayUnhealthy => "gatewayUnhealthy",
+            ErrorCode::TunnelStartFailed => "tunnelStartFailed",
+            ErrorCode::TunnelStopFailed => "tunnelStopFailed",
+            ErrorCode::TunnelRunning => "tunnelRunning",
         }
     }
 }
@@ -364,5 +383,35 @@ mod tests {
             .map(|c| c.as_str().to_string())
             .collect();
         assert_eq!(rust_codes, ts_codes);
+    }
+
+    /// desktop-sharing 2.1.1 (contracts/tauri-commands.md, "Error Responses"): os seis códigos novos do túnel,
+    /// serializados como `{code, detail: null}` e presentes em `ErrorCode::ALL`.
+    #[test]
+    fn tunnel_codes_are_in_all_and_serialize_as_camel_case() {
+        let expected = [
+            "tunnelNotConfigured",
+            "tunnelTokenFileInvalid",
+            "gatewayUnhealthy",
+            "tunnelStartFailed",
+            "tunnelStopFailed",
+            "tunnelRunning",
+        ];
+        let names: Vec<&str> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
+        for name in expected {
+            assert!(names.contains(&name), "{name} ausente de ErrorCode::ALL");
+        }
+        for code in [
+            ErrorCode::TunnelNotConfigured,
+            ErrorCode::TunnelTokenFileInvalid,
+            ErrorCode::GatewayUnhealthy,
+            ErrorCode::TunnelStartFailed,
+            ErrorCode::TunnelStopFailed,
+            ErrorCode::TunnelRunning,
+        ] {
+            let json = serde_json::to_value(AppError::new(code, "/Users/x/segredo")).unwrap();
+            assert_eq!(json, serde_json::json!({"code": code.as_str(), "detail": null}));
+            assert!(expected.contains(&code.as_str()));
+        }
     }
 }

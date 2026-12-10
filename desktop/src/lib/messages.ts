@@ -229,6 +229,14 @@ export const messages = {
   infraError_workerExited: "Os workers terminaram sozinhos. Veja o motivo no painel.",
   infraError_downloadFailed: "O download falhou. Veja o motivo e tente de novo.",
   infraError_invalidStackSettings: "Algum valor das configurações da infraestrutura é inválido.",
+  // desktop-sharing (contracts/tauri-commands.md, "Error Responses"): túnel do compartilhamento externo.
+  sharingError_tunnelNotConfigured: "Configure o arquivo do token do túnel antes de ligar.",
+  sharingError_tunnelTokenFileInvalid: "O arquivo do token do túnel não pode ser usado. Escolha outro arquivo nas configurações do compartilhamento.",
+  sharingError_gatewayUnhealthy: "O túnel depende do gateway no ar. Inicie a infraestrutura.",
+  sharingError_tunnelStartFailed:
+    "Não foi possível ligar o túnel. Veja os registros com: docker compose -p artigo2md logs cloudflared",
+  sharingError_tunnelStopFailed: "Não foi possível desligar o túnel.",
+  sharingError_tunnelRunning: "Desligue o túnel antes de trocar o arquivo do token.",
 
   // --- Infraestrutura: navegação, indicador e painel (FR-025 a FR-029, FR-042) ---
   navInfra: "Infraestrutura",
@@ -842,6 +850,18 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
       return messages.infraError_downloadFailed;
     case "invalidStackSettings":
       return messages.infraError_invalidStackSettings;
+    case "tunnelNotConfigured":
+      return messages.sharingError_tunnelNotConfigured;
+    case "tunnelTokenFileInvalid":
+      return messages.sharingError_tunnelTokenFileInvalid;
+    case "gatewayUnhealthy":
+      return messages.sharingError_gatewayUnhealthy;
+    case "tunnelStartFailed":
+      return messages.sharingError_tunnelStartFailed;
+    case "tunnelStopFailed":
+      return messages.sharingError_tunnelStopFailed;
+    case "tunnelRunning":
+      return messages.sharingError_tunnelRunning;
   }
 }
 
@@ -978,6 +998,9 @@ export const operationKindLabels: Record<OperationKind, string> = {
   stopWorkers: "Parando os workers",
   prepareImages: "Preparando as imagens da infraestrutura",
   prepareModels: "Preparando os modelos de conversão",
+  startTunnel: "Ligando o túnel",
+  stopTunnel: "Desligando o túnel",
+  cutAccess: "Cortando o acesso externo",
 };
 
 export const operationStageMessages: Record<OperationStage, string> = {

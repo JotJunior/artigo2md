@@ -7,7 +7,8 @@
 //! - Criação só quando o arquivo não existe: temporário `.env.<aleatório>.tmp` (`create_new`,
 //!   `0600`, `O_NOFOLLOW`, `fsync`) publicado sem sobrescrever (`link` + `unlink`); se o destino
 //!   surgir no meio, usa-se o existente. Senhas: 32 hexadecimais de 16 bytes de `/dev/urandom`.
-//! - Edição parcial: reescreve só as linhas de `ARTIGO2MD_DATA_DIR`, das três portas editáveis e da
+//! - Edição parcial: reescreve só as linhas de `ARTIGO2MD_DATA_DIR`, das três portas editáveis, do
+//!   caminho do arquivo do token do túnel (`ARTIGO2MD_TUNNEL_TOKEN_FILE`, só o caminho) e da
 //!   porta do Ollama (`ARTIGO2MD_OLLAMA_PORT`, opcional), preservando byte a byte as demais, com modo
 //!   `0600`.
 //! - Validação antes de chamar o `up.sh`, com as mesmas regras dele.
@@ -18,6 +19,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use crate::error::{AppError, AppResult, ErrorCode};
+use crate::sharing::token_file::has_unsupported_chars;
 use crate::stack::locate::current_uid;
 use crate::stack::secret::{random_hex, Masker, Secret};
 
@@ -36,6 +38,9 @@ pub const KEY_RABBITMQ_USER: &str = "RABBITMQ_DEFAULT_USER";
 pub const KEY_RABBITMQ_PASS: &str = "RABBITMQ_DEFAULT_PASS";
 /// Token que autentica o app na API do assistente (llm-providers, FR-028); opcional para o `up.sh`.
 pub const KEY_API_APP_TOKEN: &str = "ARTIGO2MD_API_APP_TOKEN";
+/// Caminho (nunca o conteúdo) do arquivo com o token do túnel do compartilhamento externo (desktop-sharing,
+/// FR-009; `stack/.env.example`, `stack/compose.yaml`). O Compose e o terminal a leem desta mesma linha.
+pub const KEY_TUNNEL_TOKEN_FILE: &str = "ARTIGO2MD_TUNNEL_TOKEN_FILE";
 const KEY_HOST_AUTH_METHOD: &str = "POSTGRES_HOST_AUTH_METHOD";
 
 /// Credenciais obrigatórias do `.env` (validadas como senha).
@@ -487,6 +492,9 @@ pub struct EnvEdits {
     /// Porta do Ollama (só a porta; o host é fixo). Acrescentada ao fim quando a chave não existe.
     pub ollama_port: Option<u16>,
     pub data_dir: Option<String>,
+    /// Caminho do arquivo do token do túnel (`ARTIGO2MD_TUNNEL_TOKEN_FILE`); só o caminho, validado antes
+    /// pelo módulo `sharing::token_file`. Acrescentado ao fim quando a chave não existe.
+    pub tunnel_token_file: Option<String>,
 }
 
 impl EnvEdits {
@@ -516,6 +524,22 @@ impl EnvEdits {
                 return Err(invalid());
             }
             out.push((KEY_DATA_DIR, dir.clone()));
+        }
+        if let Some(path) = &self.tunnel_token_file {
+            // Defesa em profundidade: a validação completa é do `token_file`; aqui só se garante que o valor
+            // sobrevive ao parser do `up.sh` e do Compose sem mudar nem abrir uma segunda linha. A mensagem
+            // técnica nunca repete o caminho recebido.
+            if path.is_empty()
+                || !Path::new(path).is_absolute()
+                || !value_is_writable(path)
+                || has_unsupported_chars(path)
+            {
+                return Err(AppError::new(
+                    ErrorCode::TunnelTokenFileInvalid,
+                    "caminho do arquivo do token do túnel fora das regras do .env",
+                ));
+            }
+            out.push((KEY_TUNNEL_TOKEN_FILE, path.clone()));
         }
         Ok(out)
     }
@@ -1167,6 +1191,7 @@ mod tests {
                 api_port: Some(9000),
                 ollama_port: None,
                 data_dir: Some(other_dir.to_str().unwrap().to_string()),
+                tunnel_token_file: None,
             },
         )
         .unwrap();
@@ -1229,6 +1254,111 @@ mod tests {
         assert!(after.ends_with(
             "RABBITMQ_DEFAULT_PASS=mq-Segredo-Muito-Longo-456\nARTIGO2MD_API_PORT=8790\n"
         ));
+    }
+
+    // ── desktop-sharing 2.4.3: ARTIGO2MD_TUNNEL_TOKEN_FILE ───────────────────────────────
+
+    fn tunnel_edit(path: &str) -> EnvEdits {
+        EnvEdits {
+            tunnel_token_file: Some(path.to_string()),
+            ..EnvEdits::default()
+        }
+    }
+
+    #[test]
+    fn tunnel_token_file_is_appended_preserving_every_other_byte_and_0600() {
+        let e = env_fixture();
+        let original = format!(
+            "# cabeçalho\r\n{}# ARTIGO2MD_TUNNEL_TOKEN_FILE=\n",
+            valid_text(&e.data).replace(
+                "ARTIGO2MD_API_PORT=8778\n",
+                "export ARTIGO2MD_API_PORT = \"8778\"\r\n"
+            )
+        );
+        write_env(&e, &original, 0o644);
+        let out = edit(&e.env, &tunnel_edit("/Users/x/segredos/token do túnel")).unwrap();
+        assert!(out.changed && out.wide_mode_before);
+        let after = fs::read_to_string(&e.env).unwrap();
+        assert_eq!(
+            after,
+            format!("{original}ARTIGO2MD_TUNNEL_TOKEN_FILE=/Users/x/segredos/token do túnel\n")
+        );
+        assert_eq!(fs::metadata(&e.env).unwrap().mode() & 0o777, 0o600);
+        // O parser do `up.sh` devolve o mesmo caminho, inclusive com espaço interno.
+        let parsed = load(&e.env).unwrap().unwrap();
+        assert_eq!(
+            parsed.plain(KEY_TUNNEL_TOKEN_FILE),
+            Some("/Users/x/segredos/token do túnel")
+        );
+        parsed.validate().unwrap();
+        assert_eq!(fs::read_dir(&e.stack).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn tunnel_token_file_replaces_an_existing_line_in_place_and_is_idempotent() {
+        let e = env_fixture();
+        let original = format!(
+            "{}ARTIGO2MD_TUNNEL_TOKEN_FILE=/antigo/token\nARTIGO2MD_API_PORT=8778\n",
+            valid_text(&e.data).replace("ARTIGO2MD_API_PORT=8778\n", "")
+        );
+        write_env(&e, &original, 0o600);
+        assert!(edit(&e.env, &tunnel_edit("/novo/token")).unwrap().changed);
+        assert_eq!(
+            fs::read_to_string(&e.env).unwrap(),
+            original.replace("/antigo/token", "/novo/token")
+        );
+        let ino = fs::metadata(&e.env).unwrap().ino();
+        assert!(!edit(&e.env, &tunnel_edit("/novo/token")).unwrap().changed);
+        assert_eq!(fs::metadata(&e.env).unwrap().ino(), ino);
+        // Os outros campos editáveis continuam independentes.
+        let both = EnvEdits {
+            api_port: Some(9100),
+            tunnel_token_file: Some("/outro/token".into()),
+            ..EnvEdits::default()
+        };
+        edit(&e.env, &both).unwrap();
+        let after = fs::read_to_string(&e.env).unwrap();
+        assert!(after.contains("ARTIGO2MD_API_PORT=9100\n"));
+        assert!(after.contains("ARTIGO2MD_TUNNEL_TOKEN_FILE=/outro/token\n"));
+    }
+
+    #[test]
+    fn tunnel_token_file_refuses_values_the_env_format_cannot_hold() {
+        let e = env_fixture();
+        write_env(&e, &valid_text(&e.data), 0o600);
+        let original = fs::read_to_string(&e.env).unwrap();
+        for bad in [
+            "",
+            "relativo/token",
+            "/tmp/a$b",
+            "/tmp/a\"b",
+            "/tmp/a'b",
+            "/tmp/a#b",
+            "/tmp/a\nINJECAO=1",
+            "/tmp/a\rb",
+            "/tmp/a\u{1b}b",
+            " /tmp/espaco-no-inicio",
+            "/tmp/espaco-no-fim ",
+        ] {
+            let err = edit(&e.env, &tunnel_edit(bad)).unwrap_err();
+            assert_eq!(err.code, ErrorCode::TunnelTokenFileInvalid, "{bad:?}");
+            // A mensagem técnica não repete o caminho recusado.
+            assert!(!err.detail().contains("tmp"), "{bad:?}: {}", err.detail());
+            assert_eq!(fs::read_to_string(&e.env).unwrap(), original, "{bad:?}");
+        }
+    }
+
+    /// 2.4.4: o `.env` recebe só o caminho; o conteúdo do arquivo do token (marcador conhecido) nunca chega a ele.
+    #[test]
+    fn the_env_gets_the_path_never_the_token_file_content() {
+        let e = env_fixture();
+        write_env(&e, &valid_text(&e.data), 0o600);
+        let token = e.stack.parent().unwrap().join("token-do-tunel");
+        fs::write(&token, "MARCADOR-SECRETO-DO-TOKEN-0123456789").unwrap();
+        edit(&e.env, &tunnel_edit(token.to_str().unwrap())).unwrap();
+        let after = fs::read_to_string(&e.env).unwrap();
+        assert!(after.contains(&format!("ARTIGO2MD_TUNNEL_TOKEN_FILE={}", token.display())));
+        assert!(!after.contains("MARCADOR"));
     }
 
     #[test]

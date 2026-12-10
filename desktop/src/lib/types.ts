@@ -42,6 +42,12 @@ export const ERROR_CODES = [
   "conversationBusy",
   "generationLimit",
   "validationFailed",
+  "tunnelNotConfigured",
+  "tunnelTokenFileInvalid",
+  "gatewayUnhealthy",
+  "tunnelStartFailed",
+  "tunnelStopFailed",
+  "tunnelRunning",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -434,6 +440,9 @@ export const OPERATION_KINDS = [
   "stopWorkers",
   "prepareImages",
   "prepareModels",
+  "startTunnel",
+  "stopTunnel",
+  "cutAccess",
 ] as const;
 export type OperationKind = (typeof OPERATION_KINDS)[number];
 
