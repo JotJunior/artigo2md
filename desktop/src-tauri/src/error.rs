@@ -64,11 +64,13 @@ pub enum ErrorCode {
     TunnelStartFailed,
     TunnelStopFailed,
     TunnelRunning,
+    /// `COMPOSE_PROFILES` no `stack/.env` (FR-043, R7): o Compose subiria o `cloudflared` sem o aviso.
+    ComposeProfilesSet,
 }
 
 impl ErrorCode {
     /// Todos os códigos, na ordem de `ERROR_CODES` em `desktop/src/lib/types.ts`.
-    pub const ALL: [ErrorCode; 46] = [
+    pub const ALL: [ErrorCode; 47] = [
         ErrorCode::NoFolderOpen,
         ErrorCode::FolderUnavailable,
         ErrorCode::PermissionDenied,
@@ -115,6 +117,7 @@ impl ErrorCode {
         ErrorCode::TunnelStartFailed,
         ErrorCode::TunnelStopFailed,
         ErrorCode::TunnelRunning,
+        ErrorCode::ComposeProfilesSet,
     ];
 
     /// Nome camelCase do código, para o log.
@@ -166,6 +169,7 @@ impl ErrorCode {
             ErrorCode::TunnelStartFailed => "tunnelStartFailed",
             ErrorCode::TunnelStopFailed => "tunnelStopFailed",
             ErrorCode::TunnelRunning => "tunnelRunning",
+            ErrorCode::ComposeProfilesSet => "composeProfilesSet",
         }
     }
 }

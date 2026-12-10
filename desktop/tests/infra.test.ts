@@ -55,6 +55,9 @@ import {
   STEP_KINDS,
   STEP_STATES,
   SUMMARIES,
+  TOKEN_FILE_STATUSES,
+  TUNNEL_REASONS,
+  TUNNEL_STATES,
   WORKER_EXIT_REASONS,
   WORKER_POOL_STATES,
   type FirstRunStep,
@@ -583,6 +586,9 @@ describe("paridade Rust ↔ TypeScript (9.3.1 a 9.3.3)", () => {
     ["stack/instance_lock.rs", "OperationKind", OPERATION_KINDS],
     ["stack/lifecycle.rs", "OperationStage", OPERATION_STAGES],
     ["stack/mod.rs", "Summary", SUMMARIES],
+    ["sharing/mod.rs", "TunnelState", TUNNEL_STATES],
+    ["sharing/mod.rs", "TunnelReason", TUNNEL_REASONS],
+    ["sharing/token_file.rs", "TokenFileStatus", TOKEN_FILE_STATUSES],
     ["stack/stack_settings.rs", "GuideRuntime", RUNTIME_KINDS],
   ];
 
@@ -602,6 +608,8 @@ describe("paridade Rust ↔ TypeScript (9.3.1 a 9.3.3)", () => {
     ["stack/pool.rs", "WorkerPool", "WorkerPool"],
     ["stack/first_run.rs", "FirstRunStep", "FirstRunStep"],
     ["stack/mod.rs", "Operation", "Operation"],
+    ["sharing/mod.rs", "TunnelStatus", "TunnelStatus"],
+    ["sharing/mod.rs", "TunnelConfig", "TunnelConfig"],
     ["stack/mod.rs", "OperationResult", "OperationResult"],
     ["stack/stack_settings.rs", "StackSettings", "StackSettings"],
     ["stack/stack_settings.rs", "GuideProgress", "GuideProgress"],
@@ -629,6 +637,11 @@ describe("paridade Rust ↔ TypeScript (9.3.1 a 9.3.3)", () => {
     same(snap.dataDir, "DataDirCheck");
     snap.services.forEach((service) => same(service, "ServiceStatus"));
     same(snap.pool, "WorkerPool");
+    same(snap.tunnel, "TunnelStatus");
+    same(snap.tunnel.config, "TunnelConfig");
+    expect(TUNNEL_STATES).toContain(snap.tunnel.state);
+    if (snap.tunnel.reason !== null) expect(TUNNEL_REASONS).toContain(snap.tunnel.reason);
+    expect(TOKEN_FILE_STATUSES).toContain(snap.tunnel.config.status);
     snap.firstRun.forEach((entry) => same(entry, "FirstRunStep"));
     snap.operations.forEach((operation) => {
       same(operation, "Operation");

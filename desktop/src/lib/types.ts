@@ -48,6 +48,7 @@ export const ERROR_CODES = [
   "tunnelStartFailed",
   "tunnelStopFailed",
   "tunnelRunning",
+  "composeProfilesSet",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -484,6 +485,49 @@ export interface Operation {
 export const SUMMARIES = ["healthy", "partial", "stopped"] as const;
 export type Summary = (typeof SUMMARIES)[number];
 
+export const TUNNEL_STATES = ["off", "starting", "on", "problem"] as const;
+export type TunnelState = (typeof TUNNEL_STATES)[number];
+
+export const TUNNEL_REASONS = [
+  "probeFailed",
+  "gatewayUnhealthy",
+  "containerState",
+  "runtimeUnavailable",
+] as const;
+export type TunnelReason = (typeof TUNNEL_REASONS)[number];
+
+export const TOKEN_FILE_STATUSES = [
+  "notConfigured",
+  "ok",
+  "notAbsolute",
+  "missing",
+  "notRegularFile",
+  "empty",
+  "unreadable",
+  "insideRepo",
+  "unsupportedChars",
+] as const;
+export type TokenFileStatus = (typeof TOKEN_FILE_STATUSES)[number];
+
+/** Configuração do túnel: o caminho registrado, nunca o conteúdo do arquivo do token. */
+export interface TunnelConfig {
+  tokenFile: string | null;
+  status: TokenFileStatus;
+  wideMode: boolean;
+}
+
+/** Estado do túnel externo (campo `tunnel` do retrato). */
+export interface TunnelStatus {
+  state: TunnelState;
+  reason: TunnelReason | null;
+  /** `State` do `cloudflared` como o Compose devolveu. */
+  containerState: string | null;
+  /** `gateway` em execução e saudável; `null` sem sondagem. */
+  gatewayHealthy: boolean | null;
+  checkedAt: string | null;
+  config: TunnelConfig;
+}
+
 export interface InfraSnapshot {
   readOnly: boolean;
   runtime: RuntimeReport;
@@ -495,6 +539,7 @@ export interface InfraSnapshot {
   operations: Operation[];
   summary: Summary;
   consumerConnected: boolean | null;
+  tunnel: TunnelStatus;
 }
 
 export interface GuideProgress {
@@ -543,7 +588,7 @@ export const DEFAULT_STACK_PORTS: StackPorts = { postgres: 5432, rabbitmq: 5672,
  * as `struct` do Rust (lidas do código-fonte) e com a fixture serializada por ele.
  */
 export const CONTRACT_KEYS = {
-  InfraSnapshot: ["readOnly", "runtime", "repo", "dataDir", "services", "pool", "firstRun", "operations", "summary", "consumerConnected"],
+  InfraSnapshot: ["readOnly", "runtime", "repo", "dataDir", "services", "pool", "firstRun", "operations", "summary", "consumerConnected", "tunnel"],
   RuntimeReport: ["runtimes", "inUse", "overall", "dockerPath", "checkedAt"],
   RuntimeEntry: ["kind", "state", "context"],
   RepoCheck: ["status", "uvPath", "missing"],
@@ -552,6 +597,8 @@ export const CONTRACT_KEYS = {
   WorkerPool: ["state", "workers", "minFreeMemoryMb", "exitCode", "reason", "lines", "memoryWarning", "adopted"],
   FirstRunStep: ["step", "state", "downloadedBytes", "totalBytes", "itemsDone", "itemsTotal", "updatedAt", "failure", "approxSize", "location"],
   Operation: ["kind", "stage", "startedAt", "result"],
+  TunnelStatus: ["state", "reason", "containerState", "gatewayHealthy", "checkedAt", "config"],
+  TunnelConfig: ["tokenFile", "status", "wideMode"],
   OperationResult: ["ok", "code", "service", "port", "failure", "shortfallBytes", "alreadyInState"],
   StackSettings: ["schemaVersion", "repoPath", "workers", "minFreeMemoryMb", "dataDir", "guide"],
   GuideProgress: ["runtime", "step"],

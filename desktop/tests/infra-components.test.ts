@@ -121,6 +121,14 @@ function snap(over: Partial<InfraSnapshot> = {}): InfraSnapshot {
     operations: [],
     summary: "stopped",
     consumerConnected: null,
+    tunnel: {
+      state: "off",
+      reason: null,
+      containerState: null,
+      gatewayHealthy: null,
+      checkedAt: null,
+      config: { tokenFile: null, status: "notConfigured", wideMode: false },
+    },
     ...over,
   };
 }

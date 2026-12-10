@@ -184,6 +184,16 @@ pub fn start_tunnel(
 
     // O caminho validado é o mesmo que o Compose vai ler: vem da linha do próprio `.env`.
     let env_text = env_file::load(&env_file::env_path(&env.repo))?;
+    // FR-043 / R7: com `COMPOSE_PROFILES` no `.env` o `cloudflared` subiria por outro caminho, sem o aviso.
+    if env_text
+        .as_ref()
+        .is_some_and(|e| e.has(env_file::KEY_COMPOSE_PROFILES))
+    {
+        return Err(AppError::new(
+            ErrorCode::ComposeProfilesSet,
+            "stack/.env tem COMPOSE_PROFILES; o túnel não foi ligado",
+        ));
+    }
     let registered = env_text
         .as_ref()
         .and_then(|e| e.plain(KEY_TUNNEL_TOKEN_FILE))
@@ -283,7 +293,18 @@ pub fn stop_tunnel(
     let env = ctx
         .docker
         .ok_or_else(|| AppError::new(ErrorCode::DockerNotReady, "o Docker não está pronto"))?;
+    stop_cloudflared(env, timings, reporter)
+}
 
+/// Núcleo do desligar, sem gate nem pré-condições (quem chama já as cumpriu): é o que "Parar
+/// infraestrutura" executa antes do `down.sh`, dentro da própria operação (FR-006, research D10). Já
+/// desligado devolve `alreadyInState` sem `stop`; sondagem ilegível não impede a tentativa; depois do
+/// `stop`, `cloudflared` ainda em execução é `tunnelStopFailed`.
+pub fn stop_cloudflared(
+    env: &DockerEnv,
+    timings: &TunnelTimings,
+    reporter: &mut dyn Reporter,
+) -> AppResult<LifecycleOutcome> {
     let before = probe(env, timings.probe, TunnelConfig::not_configured());
     let probe_failed = before.reason == Some(TunnelReason::ProbeFailed);
     let already_off =
@@ -598,6 +619,20 @@ exit 99
         fx.write_env(None);
         assert_eq!(code(fx.start_with(false)), ErrorCode::ConfirmationRequired);
         assert!(fx.calls().is_empty());
+    }
+
+    #[test]
+    fn start_is_refused_while_the_env_has_a_compose_profiles_line_with_zero_calls() {
+        // FR-043 / R7: nenhuma chamada ao Docker; o aviso de privacidade continua sendo a única porta.
+        for line in ["COMPOSE_PROFILES=tunnel", "export COMPOSE_PROFILES=tunnel"] {
+            let fx = Fx::new();
+            let env = fx.docker.repo.join("stack/.env");
+            let mut text = fs::read_to_string(&env).unwrap();
+            text.push_str(&format!("{line}\n"));
+            fs::write(&env, text).unwrap();
+            assert_eq!(code(fx.start()), ErrorCode::ComposeProfilesSet, "{line}");
+            assert!(fx.calls().is_empty(), "{line}");
+        }
     }
 
     #[test]

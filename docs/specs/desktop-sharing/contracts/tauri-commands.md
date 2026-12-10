@@ -129,5 +129,6 @@ retomam o fechamento sem desligar. `cancel` libera o fechamento suspenso sem enc
 | `tunnelStartFailed` | `up` falhou ou contêiner não ficou em execução | "Não foi possível ligar o túnel. Veja os registros com: docker compose -p artigo2md logs cloudflared" |
 | `tunnelStopFailed` | `stop` falhou | "Não foi possível desligar o túnel." + comando manual |
 | `tunnelRunning` | trocar arquivo com túnel ligado | "Desligue o túnel antes de trocar o arquivo do token." |
+| `composeProfilesSet` | `stack/.env` tem uma linha `COMPOSE_PROFILES` (FR-043, R7) ao iniciar a infraestrutura ou ligar o túnel; nada é executado | "O arquivo stack/.env do repositório tem uma linha COMPOSE_PROFILES ... apague essa linha e tente de novo." |
 
 Os textos acima são rascunho de interface (não dado de sistema); a revisão final é da implementação.

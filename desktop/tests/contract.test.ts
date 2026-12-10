@@ -250,6 +250,7 @@ describe("contrato: guardas de formato (sem depender do cargo test)", () => {
         "tunnelStartFailed",
         "tunnelStopFailed",
         "tunnelRunning",
+        "composeProfilesSet",
       ].sort(),
     );
   });

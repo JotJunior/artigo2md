@@ -237,6 +237,8 @@ export const messages = {
     "Não foi possível ligar o túnel. Veja os registros com: docker compose -p artigo2md logs cloudflared",
   sharingError_tunnelStopFailed: "Não foi possível desligar o túnel.",
   sharingError_tunnelRunning: "Desligue o túnel antes de trocar o arquivo do token.",
+  sharingError_composeProfilesSet:
+    "O arquivo stack/.env do repositório tem uma linha COMPOSE_PROFILES, que faria o túnel subir sem o aviso de privacidade. Abra o arquivo, apague essa linha e tente de novo.",
 
   // --- Infraestrutura: navegação, indicador e painel (FR-025 a FR-029, FR-042) ---
   navInfra: "Infraestrutura",
@@ -862,6 +864,8 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
       return messages.sharingError_tunnelStopFailed;
     case "tunnelRunning":
       return messages.sharingError_tunnelRunning;
+    case "composeProfilesSet":
+      return messages.sharingError_composeProfilesSet;
   }
 }
 

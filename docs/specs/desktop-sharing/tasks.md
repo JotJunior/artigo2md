@@ -163,30 +163,30 @@ Ref: FR-013(c), US3-3; research D5; checklists/api.md CHK019
 
 Ref: FR-001, FR-037; research D2; desktop/src-tauri/src/stack/mod.rs
 
-- [ ] 3.3.1 Escrever os testes (vermelhos) de que `InfraSnapshot.tunnel` vem da sondagem a cada rodada do temporizador de 2 s quando o runtime está `ready` e o repositório está ok, e é `off` com `runtimeUnavailable` sem runtime
-- [ ] 3.3.2 Acrescentar `tunnel: TunnelStatus` ao `InfraSnapshot` e a sondagem ao tick em `stack/mod.rs`, mais o tipo espelho em `desktop/src/lib/types.ts`
-- [ ] 3.3.3 Estado `starting` vindo da operação em andamento do próprio app, não do Compose
-- [ ] 3.3.4 Teste de que nenhuma abertura do app ou início da infraestrutura leva a `starting`/`on` (FR-003)
-- [ ] 3.3.5 Rodar `cargo test --locked` em `desktop/src-tauri` e `npm test` em `desktop/`
+- [x] 3.3.1 Escrever os testes (vermelhos) de que `InfraSnapshot.tunnel` vem da sondagem a cada rodada do temporizador de 2 s quando o runtime está `ready` e o repositório está ok, e é `off` com `runtimeUnavailable` sem runtime
+- [x] 3.3.2 Acrescentar `tunnel: TunnelStatus` ao `InfraSnapshot` e a sondagem ao tick em `stack/mod.rs`, mais o tipo espelho em `desktop/src/lib/types.ts`
+- [x] 3.3.3 Estado `starting` vindo da operação em andamento do próprio app, não do Compose
+- [x] 3.3.4 Teste de que nenhuma abertura do app ou início da infraestrutura leva a `starting`/`on` (FR-003)
+- [x] 3.3.5 Rodar `cargo test --locked` em `desktop/src-tauri` e `npm test` em `desktop/`
 
 ### 3.4 "Parar infraestrutura" também desliga o túnel `[A]`
 
 Ref: FR-006, SC-005; research D10; desktop/src-tauri/src/stack/lifecycle.rs
 
-- [ ] 3.4.1 Escrever os testes (vermelhos) com `docker` falso: com `cloudflared` ligado, `stop cloudflared` roda antes do `down.sh`; falha do `stop` interrompe antes do `down.sh` com `tunnelStopFailed`
-- [ ] 3.4.2 Alterar `stop_stack` e o atalho "já estava parado" para considerar o `cloudflared`
-- [ ] 3.4.3 Teste de que, ao fim da parada, o `ps` falso não mostra `cloudflared` em execução (SC-005)
-- [ ] 3.4.4 Registrar na documentação do quickstart que o efeito do `down.sh` com contêiner parado anexado à rede `edge` (R3) é conferência manual do operador
-- [ ] 3.4.5 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 3.4.1 Escrever os testes (vermelhos) com `docker` falso: com `cloudflared` ligado, `stop cloudflared` roda antes do `down.sh`; falha do `stop` interrompe antes do `down.sh` com `tunnelStopFailed`
+- [x] 3.4.2 Alterar `stop_stack` e o atalho "já estava parado" para considerar o `cloudflared`
+- [x] 3.4.3 Teste de que, ao fim da parada, o `ps` falso não mostra `cloudflared` em execução (SC-005)
+- [x] 3.4.4 Registrar na documentação do quickstart que o efeito do `down.sh` com contêiner parado anexado à rede `edge` (R3) é conferência manual do operador
+- [x] 3.4.5 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 3.5 Guarda contra o `cloudflared` subir sem o aviso (R7) `[C]`
 
 Ref: checklists/security.md CHK012; plan.md R7, §Segurança; spec FR-003 (texto novo da tarefa 1.4.3)
 
-- [ ] 3.5.1 Verificar com `… config --services` num projeto Compose isolado e sem subir nada se uma linha `COMPOSE_PROFILES=tunnel` no `.env` faz o `cloudflared` entrar nos serviços, e registrar o resultado em Decisão com a saída observada (quickstart cenário 10, passo 5; requisito FR-043)
-- [ ] 3.5.2 Escrever os testes (vermelhos) que refletem o resultado: se entrar, o núcleo recusa iniciar a infraestrutura e ligar o túnel enquanto o `.env` tiver `COMPOSE_PROFILES`, com mensagem em português que explica como remover a linha
-- [ ] 3.5.3 Implementar a recusa conforme o resultado observado (ou registrar a dispensa com a evidência, se não entrar)
-- [ ] 3.5.4 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 3.5.1 Verificar com `… config --services` num projeto Compose isolado e sem subir nada se uma linha `COMPOSE_PROFILES=tunnel` no `.env` faz o `cloudflared` entrar nos serviços, e registrar o resultado em Decisão com a saída observada (quickstart cenário 10, passo 5; requisito FR-043)
+- [x] 3.5.2 Escrever os testes (vermelhos) que refletem o resultado: se entrar, o núcleo recusa iniciar a infraestrutura e ligar o túnel enquanto o `.env` tiver `COMPOSE_PROFILES`, com mensagem em português que explica como remover a linha
+- [x] 3.5.3 Implementar a recusa conforme o resultado observado (ou registrar a dispensa com a evidência, se não entrar)
+- [x] 3.5.4 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 3.6 Política de saída com o túnel ligado `[A]`
 

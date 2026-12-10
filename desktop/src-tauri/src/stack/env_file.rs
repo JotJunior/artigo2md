@@ -41,6 +41,9 @@ pub const KEY_API_APP_TOKEN: &str = "ARTIGO2MD_API_APP_TOKEN";
 /// Caminho (nunca o conteúdo) do arquivo com o token do túnel do compartilhamento externo (desktop-sharing,
 /// FR-009; `stack/.env.example`, `stack/compose.yaml`). O Compose e o terminal a leem desta mesma linha.
 pub const KEY_TUNNEL_TOKEN_FILE: &str = "ARTIGO2MD_TUNNEL_TOKEN_FILE";
+/// Variável do próprio Compose que liga perfis: com ela no `.env`, `up.sh` poderia subir o `cloudflared`
+/// sem o aviso de privacidade (FR-043, R7; verificado com `config --services`).
+pub const KEY_COMPOSE_PROFILES: &str = "COMPOSE_PROFILES";
 const KEY_HOST_AUTH_METHOD: &str = "POSTGRES_HOST_AUTH_METHOD";
 
 /// Credenciais obrigatórias do `.env` (validadas como senha).

@@ -93,6 +93,11 @@ Os **[manual]** são do operador, com a conta Cloudflare real; o agente não os 
    execução (SC-005).
 7. [manual] Com a conta real: ligar o túnel, "Parar infraestrutura" e conferir que o `down.sh` termina sem erro de rede `edge`
    e que `docker compose -p artigo2md ps --all` não mostra `cloudflared` em execução (research, Decision 10).
+   **Conferência manual do operador (R3)**: o efeito do `down.sh` (que não leva o perfil `tunnel`) com o contêiner
+   `cloudflared` parado ainda anexado à rede `edge` não é verificável por teste automatizado (FR-040: nenhum teste cria o
+   contêiner do perfil `tunnel`). Se o `down.sh` falhar por causa da rede `edge`, a correção (por exemplo remover o contêiner
+   parado depois do `stop`) só entra com fonte conferida; o teste automatizado cobre apenas o que o app executa (`stop`
+   antes do `down.sh`, falha interrompe, `ps` sem `cloudflared` em execução).
 
 ## Cenário 9: Guia e primeira configuração [manual]
 
