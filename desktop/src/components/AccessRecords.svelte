@@ -5,7 +5,7 @@
   // Resultado, método e canal fora do conjunto conhecido aparecem pelo valor original, nunca omitidos (SC-009). Todo texto
   // do servidor (rota, IP) é texto puro.
   import { untrack } from "svelte";
-  import { describeError } from "../lib/api-errors";
+  import { describeSharingError } from "../lib/token-errors";
   import {
     accessMethodLabel,
     accessOutcomeLabel,
@@ -52,7 +52,7 @@
     clearedNote = false;
     const outcome = await records.clear();
     if (outcome.ok) clearedNote = true;
-    else clearError = describeError(outcome.error as AppError);
+    else clearError = describeSharingError(outcome.error as AppError);
   }
 
   function pick(event: Event): void {
@@ -106,7 +106,7 @@
     {/if}
     {#if records.error !== null}
       <div class="notice notice-error" role="alert">
-        <p>{messages.recordsLoadFailed} {describeError(records.error)}</p>
+        <p>{messages.recordsLoadFailed} {describeSharingError(records.error)}</p>
         {#if !records.loaded}
           <button type="button" class="button button-small" onclick={() => void records.reload()}>{messages.recordsRetry}</button>
         {/if}

@@ -5,11 +5,11 @@
   // falhar o diálogo diz o que ficou por fazer e o próximo passo, e nada é religado nem repetido sozinho: nova tentativa
   // só por clique. Fechar sem escolher (Esc, clique fora, botão de fechar) na confirmação vale "Cancelar" e nada é cortado.
   import { onMount } from "svelte";
-  import { describeError } from "../lib/api-errors";
-  import { dialogFocus } from "../lib/dialog-focus";
-  import { cutTokensRevokedText, messages } from "../lib/messages";
+    import { dialogFocus } from "../lib/dialog-focus";
+  import { cutTokensRevokedText, messages, operationStageMessages } from "../lib/messages";
   import * as sharingApi from "../lib/sharing";
-  import type { AppError, CutResult } from "../lib/types";
+  import { describeSharingError } from "../lib/token-errors";
+  import type { AppError, CutResult, InfraSnapshot } from "../lib/types";
   import Icon from "./Icon.svelte";
 
   interface Props {
@@ -18,9 +18,11 @@
     onClose: () => void;
     /** Recebe cada resultado (o chamador relê o retrato da infraestrutura e a lista de tokens). */
     onResult?: (result: CutResult) => void;
+    /** Último retrato da infraestrutura: dá a etapa atual da parte do túnel durante o corte (FR-034). */
+    snapshot?: InfraSnapshot | null;
   }
 
-  let { cut = sharingApi.sharingCutAll, onClose, onResult }: Props = $props();
+  let { cut = sharingApi.sharingCutAll, onClose, onResult, snapshot = null }: Props = $props();
 
   type Phase = "confirm" | "running" | "result" | "error";
 
@@ -33,6 +35,11 @@
 
   onMount(() => cancelButton?.focus());
 
+  /** Etapa da operação `cutAccess` em andamento (só o que o retrato informa; nada é estimado). */
+  let tunnelStage = $derived.by(() => {
+    const operation = snapshot?.operations.find((item) => item.kind === "cutAccess" && item.result === null);
+    return operation === undefined ? messages.cutTunnelWaiting : operationStageMessages[operation.stage];
+  });
   let tunnelDone = $derived(result !== null && (result.tunnel === "stopped" || result.tunnel === "alreadyOff"));
   let tokensDone = $derived(result !== null && result.tokens === "revoked");
   /** Completo só quando as duas partes deram certo, qualquer que seja a bandeira do resultado. */
@@ -69,7 +76,7 @@
       phase = "result";
       onResult?.(outcome);
     } catch (raw) {
-      failure = describeError(sharingApi.toSharingError(raw) as AppError);
+      failure = describeSharingError(sharingApi.toSharingError(raw) as AppError);
       phase = "error";
     }
   }
@@ -125,6 +132,10 @@
       </div>
     {:else if phase === "running"}
       <p role="status">{messages.cutRunning}</p>
+      <ul class="cut-parts">
+        <li class="cut-part"><strong>{messages.cutPartTunnel}:</strong> {tunnelStage}</li>
+        <li class="cut-part"><strong>{messages.cutPartTokens}:</strong> {messages.cutTokensRevoking}</li>
+      </ul>
     {:else if phase === "error"}
       <h3 class="cut-result-title" tabindex="-1" bind:this={resultHeading}>{messages.cutFailedGeneric}</h3>
       <p class="notice notice-error" role="alert">{failure}</p>

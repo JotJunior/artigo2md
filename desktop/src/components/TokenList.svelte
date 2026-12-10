@@ -4,7 +4,7 @@
   // mostrar o valor de um token. O estado (ativo, expirado, revogado) é o que a API disse na última leitura: o app não
   // o calcula pelo relógio (6.3.4). Custo e contagens aparecem como texto exatamente como a API os devolveu (FR-023).
   // Todo texto do servidor ou do usuário (rótulo, nome de projeto) é texto puro (FR-024).
-  import { describeError } from "../lib/api-errors";
+  import { describeSharingError } from "../lib/token-errors";
   import {
     blockedReasonMessage,
     formatDateTime,
@@ -59,7 +59,7 @@
       const result = await store.revokeToken(token.id);
       resultText = tokenRevokedText(plainText(result.token.label, TEXT_LIMITS.label), result.cancelled_generations);
     } catch (raw) {
-      revokeError = describeError(raw as AppError);
+      revokeError = describeSharingError(raw as AppError);
     } finally {
       revokingId = null;
     }
@@ -88,7 +88,7 @@
 
   {#if store.error !== null}
     <div class="notice notice-error" role="alert">
-      <p>{messages.tokenListLoadFailed} {describeError(store.error)}</p>
+      <p>{messages.tokenListLoadFailed} {describeSharingError(store.error)}</p>
       {#if initialFailure}
         <button type="button" class="button button-small" onclick={() => void store.loadTokens()}>{messages.tokenListRetry}</button>
       {/if}

@@ -534,3 +534,64 @@ flowchart TD
 | EX-007 | Tratar encerramento forcado do app (kill, queda de energia, falha do processo) | Decisao do operador, FR-013(d) |
 | EX-008 | Resolver por tarefa os itens `{humano}` do checklist | Exigem decisao do dono do produto; ficam em 1.1 como bloqueio |
 | EX-009 | Instalar dependencias do ambiente de testes do worktree | Decisao do operador; nao faz parte deste backlog |
+
+## FASE 9 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009).
+
+### 9.1 Recusas `app_token_invalid` e `assistant_not_configured` sem próximo passo nas telas do compartilhamento `[C]`
+
+Ref: FR-032 · tipo: `contradicts` · severidade: `HIGH`
+
+FR-032 pede que as recusas da API (`app_token_invalid`, `assistant_not_configured`, ...) cheguem com mensagem em português e próximo passo. O núcleo (`desktop/src-tauri/src/api_client/gateway.rs`, `gateway_message`) monta essas mensagens, mas as telas do compartilhamento as formatam com `describeError` (`desktop/src/lib/api-errors.ts`), cuja lista `KNOWN_API_CODES` não tem esses dois códigos, e caem em `messages.apiGenericError` (sem próximo passo). Afeta `desktop/src/lib/token-errors.ts` (`issueRefusal`), `TokenList.svelte`, `AccessRecords.svelte` e `CutAccessDialog.svelte`.
+
+- [x] 9.1.1 Corrigir `desktop/src/lib/token-errors.ts` conforme FR-032: tradutor de erros do compartilhamento que preserva a mensagem do núcleo para `app_token_invalid` e `assistant_not_configured`, usado nas telas do compartilhamento (teste vermelho primeiro) — Resolvido: `token-errors.ts` ganhou `describeSharingError` (repete a mensagem do núcleo para `app_token_invalid` e `assistant_not_configured`; vazia cai no genérico; o resto segue `describeError`), usado por `issueRefusal`, `TokenList`, `AccessRecords` e `CutAccessDialog`; testes em `tests/sharing-convergence.test.ts`
+
+<!-- converge-key: ff6bd96d2306 -->
+
+### 9.2 Lembrete do túnel ligado sem a ação "Cortar todo acesso externo" `[C]`
+
+Ref: FR-011 · tipo: `partial` · severidade: `HIGH`
+
+FR-011 pede, com o estado "ligado", o lembrete do aviso de privacidade com a ação de desligar e a de cortar tudo. `TunnelPanel.svelte` só desenha o botão de corte quando recebe `onCut`, e `desktop/src/components/SharingView.svelte` monta `<TunnelPanel ...>` sem repassar `onCut`.
+
+- [x] 9.2.1 Implementar em `desktop/src/components/SharingView.svelte` conforme FR-011: repassar `onCut` ao `TunnelPanel` (teste vermelho primeiro, montando `SharingView`) — Resolvido: `SharingView.svelte` repassa `onCut` ao `TunnelPanel`; o lembrete do túnel ligado mostra "Cortar todo acesso externo" e pede o corte (teste montando `SharingView`; supersede dec-064, dec-083)
+
+<!-- converge-key: 4d5da6bd7146 -->
+
+### 9.3 Texto da parte "túnel" recusada no corte atribui a recusa só ao túnel `[C]`
+
+Ref: FR-033 · tipo: `contradicts` · severidade: `HIGH`
+
+FR-033 manda relatar a parte "desligar o túnel" recusada no corte como "outra operação em andamento; tente de novo". O núcleo devolve `busy` para qualquer operação de ciclo de vida em andamento ou outra instância (`desktop/src-tauri/src/sharing/cut.rs`, `OperationInProgress | AnotherInstance`), mas `cutTunnelBusy` em `desktop/src/lib/messages.ts` diz "Outra operação do túnel estava em andamento".
+
+- [x] 9.3.1 Corrigir `cutTunnelBusy` em `desktop/src/lib/messages.ts` conforme FR-033: "outra operação em andamento", sem restringir ao túnel (teste vermelho primeiro) — Resolvido: `cutTunnelBusy` agora diz "Outra operação em andamento impediu desligar o túnel, então ele não foi alterado. Tente de novo quando ela terminar." (sem atribuir a recusa só ao túnel)
+
+<!-- converge-key: bd1816402a17 -->
+
+### 9.4 Corte em andamento sem a etapa atual de cada parte `[C]`
+
+Ref: FR-034 · tipo: `partial` · severidade: `HIGH`
+
+FR-034 pede que operações longas mostrem a etapa atual, e `contracts/tauri-commands.md` diz que no corte "a interface mostra a etapa atual de cada parte". `desktop/src/components/CutAccessDialog.svelte` mostra só `messages.cutRunning` durante o corte, sem a etapa da parte do túnel (operação `cutAccess` em `InfraSnapshot.operations`) nem a da revogação dos tokens.
+
+- [x] 9.4.1 Implementar em `desktop/src/components/CutAccessDialog.svelte` conforme FR-034: durante o corte, uma linha por parte (túnel com a etapa da operação `cutAccess` do retrato da infraestrutura; tokens em revogação), recebendo o retrato pelo `App.svelte` (teste vermelho primeiro) — Resolvido: `CutAccessDialog` recebe `snapshot` (via `App.svelte`) e, durante o corte, mostra uma linha por parte: túnel com a etapa da operação `cutAccess` (ou "Aguardando o início da operação…" enquanto o retrato não a traz; nenhuma etapa inventada) e tokens "Revogando os tokens e encerrando as gerações em andamento…"
+
+<!-- converge-key: afa2b53fb3ed -->
+
+### 9.5 [Revisar] `ApiClient::list_all_gateway_tokens` sem uso em produção `[M]`
+
+Ref: task 4.1.2 · tipo: `unrequested` · severidade: `LOW`
+
+`desktop/src-tauri/src/api_client/gateway.rs` tem `list_all_gateway_tokens`, chamada só pelos testes Rust; nenhum comando nem caminho de produção a usa (o carregamento completo dos rótulos é feito em TypeScript, `sharing.svelte.ts`, `loadAllLabels`). Ela ainda tem uma regra de parada própria (`added == 0`) que FR-044 não descreve.
+
+- [x] 9.5.1 Revisar `desktop/src-tauri/src/api_client/gateway.rs` (`list_all_gateway_tokens`): decidir manter, documentar retroativamente ou remover — Resolvido: decisão: manter, documentada retroativamente no doc comment de `list_all_gateway_tokens` (sem chamador em produção; equivalente do núcleo de `SharingStore.loadAllLabels`, coberto pelos testes de FR-044; a guarda "página cheia sem item novo" é defensiva e fica registrada); nenhum helper é removido (`is_last_page`/`append_unique` são o mecanismo único de FR-044)
+
+<!-- converge-key: 3cc6182b8068 -->

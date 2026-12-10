@@ -16,6 +16,20 @@ export interface IssueRefusal {
 
 const FIELD_REFUSAL_CODES = new Set(["validation_failed", "invalid_request"]);
 
+/** Códigos de credencial interna cuja mensagem em português (com o próximo passo) o núcleo monta (FR-032). */
+const CORE_MESSAGE_CODES = new Set(["app_token_invalid", "assistant_not_configured"]);
+
+/**
+ * Texto de um erro nas telas do compartilhamento: para as recusas de credencial (`app_token_invalid`,
+ * `assistant_not_configured`) repete a mensagem do núcleo, que traz o próximo passo; o resto segue o `describeError`.
+ */
+export function describeSharingError(error: AppError): string {
+  if (error.code === "apiError" && error.api !== undefined && CORE_MESSAGE_CODES.has(error.api.code) && error.api.message.trim() !== "") {
+    return error.api.message;
+  }
+  return describeError(error);
+}
+
 export function issueRefusal(error: AppError): IssueRefusal {
   if (error.code === "apiUnavailable") return { field: null, text: messages.tokenIssueUnknown };
   if (error.code === "invalidParams") return { field: null, text: messages.tokenRefusedGeneric };
@@ -24,5 +38,5 @@ export function issueRefusal(error: AppError): IssueRefusal {
     if (field === null) return { field: null, text: messages.tokenRefusedGeneric };
     return { field, text: tokenRefusedField(tokenFieldNames[field]) };
   }
-  return { field: null, text: describeError(error) };
+  return { field: null, text: describeSharingError(error) };
 }

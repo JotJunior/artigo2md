@@ -117,7 +117,7 @@
     {#each TABS as item (item.id)}
       <div class="sharing-panel" role="tabpanel" id={`sharing-panel-${item.id}`} aria-labelledby={`sharing-tab-${item.id}`} hidden={tab !== item.id}>
         {#if item.id === "tunnel"}
-          <TunnelPanel {store} {snapshot} {actions} {tokenActions} {gate} {onRefresh} {onOpenInfra} {onOpenAssistantSettings} />
+          <TunnelPanel {store} {snapshot} {actions} {tokenActions} {gate} {onRefresh} {onOpenInfra} {onOpenAssistantSettings} {onCut} />
         {:else if item.id === "tokens"}
           <TokensPanel {store} {snapshot} {onOpenProjects} {onOpenInfra} active={tab === "tokens"} onShowRecords={showRecords} />
         {:else if apiHealthy(snapshot)}

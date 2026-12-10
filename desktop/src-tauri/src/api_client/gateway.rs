@@ -315,6 +315,12 @@ impl ApiClient {
     /// Todas as páginas de `GET /v1/gateway/tokens` pela regra de fim de FR-044: páginas de `PAGE_SIZE`
     /// até uma página curta ou vazia; uma página cheia que não traz nenhum item novo também encerra (sem
     /// progresso), sem inventar um teto de páginas.
+    ///
+    /// Sem chamador em produção (revisão da fase 9, dec-085): o carregamento completo dos rótulos roda na interface
+    /// (`SharingStore.loadAllLabels`, páginas de `GET /v1/gateway/tokens`). Fica como equivalente do núcleo, coberto
+    /// pelos testes de FR-044 (`is_last_page` e `append_unique` são o mecanismo único). A parada por "página cheia sem
+    /// item novo" é uma guarda defensiva contra servidor que repete a página; FR-044 não a descreve e ela não muda a
+    /// regra de fim (página curta ou vazia). Ligar a função a um comando exige tarefa e contrato próprios.
     pub async fn list_all_gateway_tokens(&self, token: &Secret) -> AppResult<Vec<GatewayToken>> {
         let mut all = Vec::new();
         let mut offset: u32 = 0;

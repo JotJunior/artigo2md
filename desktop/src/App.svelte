@@ -194,7 +194,7 @@
     <StatusBar {context} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} onCut={() => (cutOpen = true)} />
   </div>
   {#if cutOpen}
-    <CutAccessDialog onClose={() => (cutOpen = false)} onResult={afterCut} />
+    <CutAccessDialog snapshot={infra.snapshot} onClose={() => (cutOpen = false)} onResult={afterCut} />
   {/if}
   {#if infra.closing}
     <div class="closing-overlay" role="status" aria-live="polite">{messages.poolClosing}</div>
