@@ -12,6 +12,7 @@ import type {
   DataDirStatus,
   DownloadFailure,
   ErrorCode,
+  ExitPolicy,
   FirstRunStep,
   FontSize,
   ImageStatus,
@@ -723,6 +724,38 @@ export const messages = {
   chatCreating: "Criando…",
   chatFilterLabel: "Filtrar por projeto",
   chatFilterAll: "Todos os projetos",
+  // desktop-sharing, origem da conversa (FR-028 a FR-030, FR-041(c)).
+  // desktop-sharing, saída do app com o túnel ligado (FR-013, FR-042; textos do diálogo nativo de `sharing/exit.rs`).
+  exitAskTitle: "Túnel externo ligado",
+  exitAskText: "O túnel de acesso externo está ligado. Deseja desligá-lo antes de sair?",
+  exitKeepsOnNote: "Saindo sem desligar, o acesso externo continua ligado, mesmo com o app fechado.",
+  exitStopAndExit: "Desligar e sair",
+  exitWithoutStopping: "Sair sem desligar",
+  exitStopping: "Desligando o túnel…",
+  exitFailedTitle: "Não foi possível desligar o túnel",
+  exitFailedText: "O acesso externo continua ligado. Para desligar à mão, rode no terminal:",
+  exitFailedNoCommand: "O acesso externo continua ligado. Tente desligar o serviço cloudflared pelo Docker.",
+  exitRetry: "Tentar de novo",
+  exitAnyway: "Sair assim mesmo",
+  exitDecideFailed: "Não foi possível enviar a escolha. Tente de novo.",
+  // desktop-sharing, preferência de saída (FR-013(b)): Configurações e área "Compartilhamento".
+  exitPolicyTitle: "Ao sair do app com o túnel ligado",
+  exitPolicyHint:
+    "Vale ao fechar a janela e ao encerrar o app pelos caminhos normais. Se o app for encerrado à força (queda de energia, processo morto), o túnel pode continuar ligado.",
+  exitPolicyLoadFailed: "Não foi possível ler a preferência de saída.",
+  exitPolicyCurrentLabel: "Ao sair do app com o túnel ligado:",
+  exitPolicyWhere: "Mude em Configurações.",
+  chatOriginFilterLabel: "Filtrar por origem",
+  chatOriginAll: "Todas as origens",
+  chatOriginApp: "Só do app",
+  chatOriginExternal: "Só externas",
+  chatOriginByToken: "Por token",
+  chatOriginUnknownToken: "Token sem rótulo conhecido",
+  chatOriginMark: "externa",
+  chatOriginMarkAria: "Conversa externa",
+  chatOriginLoadingAll: "Carregando todas as conversas para filtrar…",
+  chatOriginPartial: "Resultado parcial: nem todas as conversas foram carregadas. Use \"Atualizar\" para tentar de novo.",
+  chatNoAppConversations: "Nenhuma conversa do app.",
   chatLoadMoreConversations: "Carregar mais conversas",
   chatLoadEarlier: "Carregar anteriores",
   chatLoadingEarlier: "Carregando…",
@@ -1587,3 +1620,10 @@ export function cutTokensRevokedText(revoked: number | null, cancelled: number |
         : `${cancelled} gerações em andamento encerradas`;
   return `${tokens}; ${generations}.`;
 }
+
+/** Rótulos da preferência de saída (FR-013(b)); padrão "perguntar a cada vez". */
+export const exitPolicyLabels: Record<ExitPolicy, string> = {
+  ask: "Perguntar a cada vez",
+  stopAndExit: "Sempre desligar e sair",
+  exitWithoutStopping: "Sempre sair sem desligar",
+};

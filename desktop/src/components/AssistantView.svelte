@@ -4,7 +4,7 @@
   // de conversas (3.5) fica à esquerda; as mensagens e o campo de pergunta (3.6) entram na região da conversa.
   import { gate as defaultGate, type AssistantGateStore } from "../lib/assistant-gate.svelte";
   import { chat as defaultChat, type ChatStore } from "../lib/chat.svelte";
-  import { conversations as defaultList, type ConversationListStore } from "../lib/chat-list.svelte";
+  import { conversations as defaultList, isExternalConversation, type ConversationListStore } from "../lib/chat-list.svelte";
   import { conversationDisplayTitle } from "../lib/chat-format";
   import {
     clampPdfPanelWidth,
@@ -16,6 +16,7 @@
   import { messages } from "../lib/messages";
   import { TEXT_LIMITS } from "../lib/plain-text";
   import { projectsState } from "../lib/projects.svelte";
+  import type { SharingStore } from "../lib/sharing.svelte";
   import { provider as defaultProvider, type ProviderStore } from "../lib/provider.svelte";
   import AssistantNotice from "./AssistantNotice.svelte";
   import AvailabilityNotice from "./AvailabilityNotice.svelte";
@@ -43,6 +44,8 @@
     gateStore?: AssistantGateStore;
     /** Provedor global (padrão: o store do app); os testes passam um com cliente falso. */
     providerStore?: ProviderStore;
+    /** Cache de rótulos dos tokens para as conversas externas (padrão: o store do app); os testes passam um com cliente falso. */
+    sharingStore?: SharingStore;
   }
 
   let {
@@ -54,6 +57,7 @@
     onOpenInfra,
     gateStore = defaultGate,
     providerStore,
+    sharingStore,
   }: Props = $props();
 
   let selected = $derived(store.selected);
@@ -196,7 +200,7 @@
       >
         <Icon name="panelLeft" />
       </button>
-      <ConversationList store={list} chat={store} {onOpenProjects} disabled={gateStore.blockReason === "infra"} />
+      <ConversationList store={list} chat={store} {onOpenProjects} disabled={gateStore.blockReason === "infra"} sharing={sharingStore} />
     </div>
   </aside>
   <div class="assistant-conversation" role="region" aria-label={messages.chatMessagesLabel}>
@@ -272,7 +276,7 @@
 {#if confirming}
   <ConfirmDialog
     title={messages.chatDeleteTitle}
-    message={messages.chatDeleteBody}
+    message={conversation !== null && isExternalConversation(conversation) ? `${messages.chatDeleteBody} ${messages.tokenBudgetReturnNote}` : messages.chatDeleteBody}
     confirmLabel={messages.chatDeleteConfirm}
     onConfirm={() => void confirmDelete()}
     onCancel={() => (confirming = false)}

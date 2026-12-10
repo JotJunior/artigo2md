@@ -203,6 +203,9 @@ h1, h2, h3 { line-height: 1.25; }
 .conversation-item.active { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
 .conversation-item-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .conversation-item-meta { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; color: var(--fg-muted); font-size: 12px; }
+.conversation-item-origin { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; color: var(--fg-muted); font-size: 12px; }
+.conversation-item-origin-mark { padding: 0 6px; border: 1px solid var(--border); border-radius: 8px; color: var(--fg); font-weight: 600; }
+.conversation-origin-partial { margin: 0; padding: 0 8px 8px; }
 .conversation-item-generating { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; }
 .conversation-more { margin: 8px; align-self: flex-start; }
 
@@ -343,6 +346,7 @@ button:disabled { opacity: .5; cursor: default; }
 .setting-group { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 16px; padding: 8px 16px 12px; background: var(--panel); }
 .setting-group legend { padding: 0 6px; font-weight: 600; }
 .radio { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+.exit-policy-option { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
 .stack-settings h2 { margin: 24px 0 12px; font-size: 15px; }
 
 /* Campos */

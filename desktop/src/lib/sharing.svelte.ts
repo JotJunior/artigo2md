@@ -87,6 +87,11 @@ export class SharingStore {
     return this.labels.get(tokenId) ?? null;
   }
 
+  /** Tokens conhecidos pelo cache, do mais recente ao mais antigo (opções do filtro por token, FR-029). */
+  get knownLabels(): Array<{ id: number; label: string }> {
+    return [...this.labels.entries()].map(([id, label]) => ({ id, label })).sort((a, b) => b.id - a.id);
+  }
+
   /** Lê a primeira página (de novo): também serve a "Atualizar". */
   async loadTokens(): Promise<void> {
     const serial = ++this.serial;

@@ -3,14 +3,18 @@
   import type { SettingsStore } from "../lib/settings.svelte";
   import AssistantKeySettings from "./AssistantKeySettings.svelte";
   import AssistantSettings from "./AssistantSettings.svelte";
+  import ExitPolicySetting from "./ExitPolicySetting.svelte";
   import StackSettings from "./StackSettings.svelte";
+  import type { SharingStore } from "../lib/sharing.svelte";
   import { APPEARANCES, FONT_SIZES, type Appearance, type FontSize } from "../lib/types";
 
   interface Props {
     store: SettingsStore;
+    /** Configurações do túnel (padrão: o store do app); os testes passam um com cliente falso. */
+    sharingStore?: SharingStore;
   }
 
-  let { store }: Props = $props();
+  let { store, sharingStore }: Props = $props();
 </script>
 
 <header class="view-toolbar">
@@ -60,6 +64,8 @@
   </button>
 
   <StackSettings />
+
+  <ExitPolicySetting store={sharingStore} />
 
   <AssistantKeySettings />
 

@@ -370,29 +370,29 @@ Ref: FR-007, FR-014 a FR-017; US3; resultados das tarefas 1.4.2 e 1.5.1 a 1.5.2
 
 Ref: FR-028 a FR-030; US5; research D11; resultados das tarefas 1.2.1, 1.5.5 e 4.4
 
-- [ ] 7.1.1 Escrever os testes (vermelhos) com três conversas (`null`, id de token conhecido, id sem token): marca textual "externa" só nas duas últimas, rótulo só na conhecida, sem rótulo inventado
-- [ ] 7.1.2 Alterar `ConversationList.svelte` com a marca, o rótulo (cache da listagem de tokens) e o filtro todas / só do app / só externas / por token, com o alcance definido em 1.5.5
-- [ ] 7.1.3 Aviso de devolução de orçamento na confirmação de apagar em `AssistantView.svelte` (`ConfirmDialog` existente)
-- [ ] 7.1.4 Estado vazio de "nenhuma conversa externa" conforme 1.2.1
-- [ ] 7.1.5 Rodar `npm test` em `desktop/`
+- [x] 7.1.1 Escrever os testes (vermelhos) com três conversas (`null`, id de token conhecido, id sem token): marca textual "externa" só nas duas últimas, rótulo só na conhecida, sem rótulo inventado — Resolvido: `desktop/tests/chat-external.test.ts` (vermelho visto, 13 de 17 falhavam): `null`, id conhecido e id sem token; marca "externa" só nas duas últimas, rótulo só na conhecida, sem rótulo nem id inventado
+- [x] 7.1.2 Alterar `ConversationList.svelte` com a marca, o rótulo (cache da listagem de tokens) e o filtro todas / só do app / só externas / por token, com o alcance definido em 1.5.5 — Resolvido: `ConversationList.svelte`: marca textual `externa` + rótulo (cache de `SharingStore.loadAllLabels`, lido só com conversa externa na lista, sem laço em falha), filtro todas / só do app / só externas / por token (`ConversationListStore.originFilter`); com filtro ativo carrega as páginas restantes com andamento (`role=status`) e só então mostra o resultado; falha deixa aviso de resultado parcial
+- [x] 7.1.3 Aviso de devolução de orçamento na confirmação de apagar em `AssistantView.svelte` (`ConfirmDialog` existente) — Resolvido: `AssistantView.svelte`: a confirmação de apagar conversa externa soma `tokenBudgetReturnNote` (FR-030); conversa do app não traz o aviso
+- [x] 7.1.4 Estado vazio de "nenhuma conversa externa" conforme 1.2.1 — Resolvido: estado vazio "Nenhuma conversa externa." com "Mostrar todas" (textos de FR-041(c)); para "só do app" sem correspondência, "Nenhuma conversa do app."
+- [x] 7.1.5 Rodar `npm test` em `desktop/` — Resolvido: `npm test` verde
 
 ### 7.2 Diálogo de saída com o túnel ligado `[A]`
 
 Ref: FR-013; US2-8, US2-9; research D9; resultado da tarefa 1.2.3
 
-- [ ] 7.2.1 Escrever os testes (vermelhos): "Desligar e sair" com foco inicial, "Sair sem desligar", "Cancelar", texto de que saindo sem desligar o acesso externo continua ligado, falha com comando manual e "Tentar de novo"/"Sair assim mesmo"
-- [ ] 7.2.2 Criar `ExitTunnelDialog.svelte` e montá-lo sempre em `App.svelte`, registrando `sharing_exit_watch` ao montar
-- [ ] 7.2.3 Comportamento de Esc, clique fora e botão de fechar conforme 1.2.3
-- [ ] 7.2.4 Rodar `npm test` em `desktop/`
+- [x] 7.2.1 Escrever os testes (vermelhos): "Desligar e sair" com foco inicial, "Sair sem desligar", "Cancelar", texto de que saindo sem desligar o acesso externo continua ligado, falha com comando manual e "Tentar de novo"/"Sair assim mesmo" — Resolvido: `desktop/tests/sharing-exit.test.ts` (vermelho visto: módulo inexistente): foco inicial, três opções, texto de que o acesso continua ligado, falha com comando manual, "Tentar de novo"/"Sair assim mesmo"
+- [x] 7.2.2 Criar `ExitTunnelDialog.svelte` e montá-lo sempre em `App.svelte`, registrando `sharing_exit_watch` ao montar — Resolvido: `ExitTunnelDialog.svelte`, montado sempre em `App.svelte` (fora de `{#if ready}`), registra `sharing_exit_watch` ao montar (falha ao registrar não quebra; o núcleo usa o diálogo nativo); andamento "Desligando o túnel…" até a próxima pergunta
+- [x] 7.2.3 Comportamento de Esc, clique fora e botão de fechar conforme 1.2.3 — Resolvido: Esc, clique fora e botão de fechar enviam `cancel` nos dois tipos de pergunta; durante o desligamento não enviam nada; falha ao enviar mantém a pergunta aberta
+- [x] 7.2.4 Rodar `npm test` em `desktop/` — Resolvido: `npm test` verde
 
 ### 7.3 Preferência de saída em Configurações `[M]`
 
 Ref: FR-013(b); data-model `SharingSettings`
 
-- [ ] 7.3.1 Escrever os testes (vermelhos): padrão "perguntar a cada vez", guardar "sempre desligar e sair" ou "sair sem desligar", voltar a "perguntar", e a preferência vigente visível também na área "Compartilhamento"
-- [ ] 7.3.2 Acrescentar o controle em `SettingsView.svelte` usando `sharing_settings_get`/`sharing_settings_save`
-- [ ] 7.3.3 Teste de que só o valor da preferência é persistido
-- [ ] 7.3.4 Rodar `npm test` em `desktop/`
+- [x] 7.3.1 Escrever os testes (vermelhos): padrão "perguntar a cada vez", guardar "sempre desligar e sair" ou "sair sem desligar", voltar a "perguntar", e a preferência vigente visível também na área "Compartilhamento" — Resolvido: `desktop/tests/sharing-exit-policy.test.ts` (vermelho visto): padrão "Perguntar a cada vez", guardar "Sempre desligar e sair" / "Sempre sair sem desligar", voltar a perguntar, e a linha da preferência vigente no painel do túnel (área "Compartilhamento")
+- [x] 7.3.2 Acrescentar o controle em `SettingsView.svelte` usando `sharing_settings_get`/`sharing_settings_save` — Resolvido: `ExitPolicySetting.svelte` em `SettingsView.svelte` usando `sharing_settings_get`/`sharing_settings_save` via `SharingStore`; falha ao gravar mantém a preferência anterior
+- [x] 7.3.3 Teste de que só o valor da preferência é persistido — Resolvido: o objeto enviado tem só `schemaVersion`, `exitPolicy` e `publicAddress` (o endereço público é devolvido como veio)
+- [x] 7.3.4 Rodar `npm test` em `desktop/` — Resolvido: `npm test` verde
 
 ---
 

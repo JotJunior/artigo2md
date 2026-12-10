@@ -8,6 +8,7 @@
   import { TONE_ICONS } from "../lib/infra-tones";
   import {
     errorMessage,
+    exitPolicyLabels,
     formatTime,
     messages,
     operationKindLabels,
@@ -300,6 +301,12 @@
     <p class="infra-muted">{messages.sharingPublicAddressNote}</p>
     {#if addressError}<p class="public-address-error" role="alert">{addressError}</p>{/if}
   </section>
+
+  {#if store.settings}
+    <p class="infra-muted exit-policy-current">
+      {messages.exitPolicyCurrentLabel} <strong>{exitPolicyLabels[store.settings.exitPolicy ?? "ask"]}</strong>. {messages.exitPolicyWhere}
+    </p>
+  {/if}
 </div>
 
 {#if showPrivacy}

@@ -14,6 +14,7 @@
   import ProjectsView from "./components/ProjectsView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
   import CutAccessDialog from "./components/CutAccessDialog.svelte";
+  import ExitTunnelDialog from "./components/ExitTunnelDialog.svelte";
   import SharingView from "./components/SharingView.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import StatusBar from "./components/StatusBar.svelte";
@@ -119,6 +120,8 @@
   });
 </script>
 
+<!-- Sempre montado, também antes de o app ficar pronto: um pedido de saída com o túnel ligado nunca fica sem o canal (FR-013). -->
+<ExitTunnelDialog />
 {#if ready}
   <div class="app">
     <div class="app-body">
