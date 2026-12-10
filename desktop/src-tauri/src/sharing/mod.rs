@@ -9,6 +9,7 @@
 
 pub mod settings;
 pub mod token_file;
+pub mod tunnel;
 
 use std::path::Path;
 

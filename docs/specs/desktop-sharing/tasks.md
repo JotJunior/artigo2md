@@ -143,21 +143,21 @@ Ref: FR-001, SC-006; research D2; contracts/external-processes.md; plan.md R1; c
 
 Ref: FR-002 a FR-005, SC-002; research D4; contracts/tauri-commands.md `tunnel_start`/`tunnel_stop`; contracts/external-processes.md
 
-- [ ] 3.1.1 Escrever os testes (vermelhos) com `docker` falso em script: `privacyNoticeConfirmed != true` retorna `confirmationRequired` com zero chamadas; ordem das pré-condições (gate, runtime, repositório, arquivo do token revalidado, gateway saudável) sem executar nada em falha
-- [ ] 3.1.2 Criar `desktop/src-tauri/src/sharing/tunnel.rs` com `--profile tunnel up --detach cloudflared` e espera de até 15 s por `running` (`[PROPOSTA]`), sem `--wait` nem `--no-deps`
-- [ ] 3.1.3 Implementar o desligar (`--profile tunnel stop cloudflared`) que funciona sem a API no ar, com tempo-limite de 30 s (`[PROPOSTA]`)
-- [ ] 3.1.4 Idempotência: já ligado/desligado devolve `alreadyInState` sem executar o Docker
-- [ ] 3.1.5 Teste de que nenhum argumento nem variável de ambiente carrega o token do túnel (FR-009) e de que o app nunca liga o túnel sozinho (FR-003)
-- [ ] 3.1.6 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 3.1.1 Escrever os testes (vermelhos) com `docker` falso em script: `privacyNoticeConfirmed != true` retorna `confirmationRequired` com zero chamadas; ordem das pré-condições (gate, runtime, repositório, arquivo do token revalidado, gateway saudável) sem executar nada em falha
+- [x] 3.1.2 Criar `desktop/src-tauri/src/sharing/tunnel.rs` com `--profile tunnel up --detach cloudflared` e espera de até 15 s por `running` (`[PROPOSTA]`), sem `--wait` nem `--no-deps`
+- [x] 3.1.3 Implementar o desligar (`--profile tunnel stop cloudflared`) que funciona sem a API no ar, com tempo-limite de 30 s (`[PROPOSTA]`)
+- [x] 3.1.4 Idempotência: já ligado/desligado devolve `alreadyInState` sem executar o Docker
+- [x] 3.1.5 Teste de que nenhum argumento nem variável de ambiente carrega o token do túnel (FR-009) e de que o app nunca liga o túnel sozinho (FR-003)
+- [x] 3.1.6 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 3.2 Comando manual de desligar `[A]`
 
 Ref: FR-013(c), US3-3; research D5; checklists/api.md CHK019
 
-- [ ] 3.2.1 Escrever os testes (vermelhos) do texto do comando: caminhos absolutos entre aspas simples POSIX com `'` interno como `'\''` e omissão de `--context` sem contexto conhecido
-- [ ] 3.2.2 Implementar a geração do texto a partir de `StackSettings.repo_path` e `DockerEnv.context`, sem executar nada
-- [ ] 3.2.3 Teste com repositório de caminho com espaço e com aspa simples
-- [ ] 3.2.4 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 3.2.1 Escrever os testes (vermelhos) do texto do comando: caminhos absolutos entre aspas simples POSIX com `'` interno como `'\''` e omissão de `--context` sem contexto conhecido
+- [x] 3.2.2 Implementar a geração do texto a partir de `StackSettings.repo_path` e `DockerEnv.context`, sem executar nada
+- [x] 3.2.3 Teste com repositório de caminho com espaço e com aspa simples
+- [x] 3.2.4 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 3.3 Estado do túnel no `InfraSnapshot` e no temporizador `[A]`
 
