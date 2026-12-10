@@ -321,6 +321,7 @@ O README diz com clareza o que sai da máquina em cada modo do assistente. O ope
 
 - **FR-048**: O texto final do aviso MUST ser aprovado pelo operador antes do fechamento da feature (CHK028); a aprovação é pendência humana registrada em "Pendências humanas", e MUST NOT ser presumida. Se o texto mudar, MUST subir `NOTICE_VERSION` (em `src/artigo2md/llm/notice.py`), sem mudar o mecanismo de aceite.
 - **FR-049**: A feature MUST entregar o protocolo do teste de usabilidade (seção "Protocolo do teste de usabilidade") e o modelo do registro de resultados; a execução com 5 pessoas reais é do operador e MUST NOT ser simulada nem estimada pelo agente (SC-007 da `llm-providers`, CHK012, CHK078).
+- **FR-050**: A lista de conversas MUST marcar em texto ("externa") as conversas que trazem `gateway_token_id` (acesso externo pelo gateway), com o rótulo do token quando ele puder ser resolvido pela listagem de tokens e sem inventar rótulo quando não puder; MUST oferecer o filtro por origem (todas as origens, só do app, só externas, por token) e, ao ativar um filtro diferente de "todas", carregar as páginas restantes da lista, mostrando em texto o andamento e, se a carga falhar, que o resultado é parcial (fonte: `docs/specs/desktop-sharing/spec.md`, FR-028 e FR-029). [reconciled:added 2026-12-10 evidence=desktop/src/components/ConversationList.svelte:86]
 
 ### Key Entities
 

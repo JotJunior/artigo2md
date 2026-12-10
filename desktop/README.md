@@ -3,7 +3,7 @@
 App desktop macOS (Apple Silicon) do artigo2md, o caminho recomendado de uso do projeto (a interface web `artigo2md serve` é legado): janela com faixa de ícones à esquerda (as áreas do app), painel
 lateral com a árvore, barra de status com o estado dos serviços, área "Arquivos" (árvore somente leitura de
 uma pasta escolhida e visualizador de Markdown com tabelas GFM, fórmulas LaTeX e imagens locais), tela
-"Infraestrutura", área "Projetos" e configurações. Feita com Tauri 2 (núcleo Rust) e Svelte 5 + TypeScript. Specs,
+"Infraestrutura", áreas "Projetos" e "Compartilhamento" e configurações. Feita com Tauri 2 (núcleo Rust) e Svelte 5 + TypeScript. Specs,
 planos e decisões: `docs/specs/desktop-shell/` (o app em si), `docs/specs/desktop-stack-control/` (a tela
 "Infraestrutura") e `docs/specs/desktop-projects/` (área "Projetos").
 
@@ -75,6 +75,34 @@ Comandos Tauri do assistente (código em `src-tauri/src/assistant/`, saídas em 
 `assistant_local_model_set`, `assistant_ollama_port_get` e `assistant_ollama_port_set`. Nenhuma saída devolve a chave da Anthropic, que fica no Keychain do macOS; a tela de
 chave e o aviso são da feature `desktop-chat`. O teste do Keychain real é opt-in e pede acesso ao Keychain:
 `ARTIGO2MD_KEYCHAIN=1 cargo test` em `src-tauri`.
+
+## Área "Compartilhamento" (spec `docs/specs/desktop-sharing/`)
+
+Controla o acesso externo ao chat pelo gateway da stack, sem terminal, com as abas **Túnel**, **Tokens** e **Registros**
+(código em `src-tauri/src/sharing/` e nos componentes de `src/components/`). O acesso externo é opcional e fica desligado
+por padrão: o app nunca liga o túnel ao abrir, ao iniciar a infraestrutura nem ao reabrir.
+
+- **Túnel**: mostra o estado (desligado, ligando, ligado, com problema) e liga ou desliga o serviço `cloudflared` do perfil
+  `tunnel` do Compose. Ligar exige antes o aviso de privacidade (o operador do túnel, a Cloudflare, enxerga o conteúdo
+  trafegado). O arquivo do token do túnel, da sua conta Cloudflare, fica fora do repositório: o app só guarda o caminho em
+  `ARTIGO2MD_TUNNEL_TOKEN_FILE` (`stack/.env`) e nunca lê, exibe nem registra o conteúdo. A tela traz um guia estático de
+  configuração da Cloudflare (endereços como texto, sem abrir o navegador) e o campo do endereço público, só texto.
+- **Tokens**: emite (rótulo, projetos, validade e teto de custo), lista e revoga tokens do gateway. O valor do token aparece
+  uma única vez, na janela de emissão, e nada o grava.
+- **Registros**: acessos de cada token (inclui o IP de origem de quem acessou; o aviso fica visível), com opção de apagar.
+- **Cortar todo acesso externo**: desliga o túnel e revoga todos os tokens de uma vez, depois de confirmação; o resultado
+  de cada parte é mostrado, e uma parte que falha nunca é dada como feita.
+- **Saída do app com o túnel ligado**: o app pergunta se deve desligar o túnel (preferência em **Configurações**: perguntar
+  a cada vez, sempre desligar e sair, sempre sair sem desligar). "Parar infraestrutura" na tela "Infraestrutura" também
+  desliga o túnel antes de derrubar a stack.
+- **Assistente**: a lista de conversas marca as conversas externas, com o rótulo do token, e filtra por origem.
+
+**Rede**: o app só abre conexão em `127.0.0.1` (API local e comandos do Docker); quem fala com a Cloudflare é o contêiner
+`cloudflared`. Nenhum comando devolve o token do app, o conteúdo do arquivo do túnel nem a credencial interna do gateway.
+O roundtrip contra a API real é opt-in, em projeto Compose isolado e sem o perfil `tunnel`:
+`ARTIGO2MD_STACK=1 ARTIGO2MD_DB_TESTS=1 uv run pytest tests/test_sharing_desktop_roundtrip.py` (que roda
+`src-tauri/tests/sharing_roundtrip.rs`). O túnel real, com a sua conta Cloudflare, é conferência manual
+(`docs/specs/desktop-sharing/quickstart.md`).
 
 ## Comandos (em `desktop/`)
 

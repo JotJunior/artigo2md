@@ -116,5 +116,17 @@
     }
   ],
   "summary": "partial",
-  "consumerConnected": false
+  "consumerConnected": false,
+  "tunnel": {
+    "state": "problem",
+    "reason": "gatewayUnhealthy",
+    "containerState": "running",
+    "gatewayHealthy": false,
+    "checkedAt": "2026-11-26T12:00:03Z",
+    "config": {
+      "tokenFile": "/Users/x/segredos/tunnel-token",
+      "status": "ok",
+      "wideMode": false
+    }
+  }
 }

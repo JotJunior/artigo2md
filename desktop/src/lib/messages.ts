@@ -3,11 +3,16 @@
 // docs/specs/desktop-shell/data-model.md (§Catálogo de mensagens).
 
 import type {
+  AccessMethod,
+  AccessOutcome,
+  AccessSource,
   Appearance,
+  BlockedReason,
   DataDirCheck,
   DataDirStatus,
   DownloadFailure,
   ErrorCode,
+  ExitPolicy,
   FirstRunStep,
   FontSize,
   ImageStatus,
@@ -24,6 +29,10 @@ import type {
   StepKind,
   StepState,
   Summary,
+  TokenFileStatus,
+  TokenState,
+  TunnelReason,
+  TunnelState,
   Warning,
   WorkerExitReason,
   WorkerPool,
@@ -229,6 +238,234 @@ export const messages = {
   infraError_workerExited: "Os workers terminaram sozinhos. Veja o motivo no painel.",
   infraError_downloadFailed: "O download falhou. Veja o motivo e tente de novo.",
   infraError_invalidStackSettings: "Algum valor das configurações da infraestrutura é inválido.",
+  // desktop-sharing (contracts/tauri-commands.md, "Error Responses"): túnel do compartilhamento externo.
+  sharingError_tunnelNotConfigured: "Configure o arquivo do token do túnel antes de ligar.",
+  sharingError_tunnelTokenFileInvalid: "O arquivo do token do túnel não pode ser usado. Escolha outro arquivo nas configurações do compartilhamento.",
+  sharingError_gatewayUnhealthy: "O túnel depende do gateway no ar. Inicie a infraestrutura.",
+  sharingError_tunnelStartFailed:
+    "Não foi possível ligar o túnel. Veja os registros com: docker compose -p artigo2md logs cloudflared",
+  sharingError_tunnelStopFailed: "Não foi possível desligar o túnel.",
+  sharingError_tunnelRunning: "Desligue o túnel antes de trocar o arquivo do token.",
+  sharingError_composeProfilesSet:
+    "O arquivo stack/.env do repositório tem uma linha COMPOSE_PROFILES, que faria o túnel subir sem o aviso de privacidade. Abra o arquivo, apague essa linha e tente de novo.",
+  // desktop-sharing, estados vazios (spec FR-041; texto de interface, revisão final na implementação).
+  sharingEmptyTokens: "Nenhum token emitido ainda. Emita um token para liberar projetos do seu acervo a um acesso externo.",
+  sharingEmptyTokensAction: "Novo token",
+  sharingEmptyRecords: "Este token ainda não teve acessos registrados.",
+  sharingEmptyExternalConversations: "Nenhuma conversa externa.",
+  sharingEmptyExternalAction: "Mostrar todas",
+  sharingEmptyNoActiveProject: "Nenhum projeto ativo para liberar. Crie um projeto antes de emitir um token.",
+  sharingEmptyNoActiveProjectAction: "Abrir Projetos",
+  // desktop-sharing, área "Compartilhamento": navegação, abas e motivo com a infraestrutura parada (FR-036, FR-037, FR-004).
+  navSharing: "Compartilhamento",
+  sharingTitle: "Compartilhamento",
+  sharingTabsLabel: "Seções do compartilhamento",
+  sharingTabTunnel: "Túnel",
+  sharingTabTokens: "Tokens",
+  sharingTabRecords: "Registros",
+  sharingTunnelStateLabel: "Túnel",
+  sharingInfraChecking: "Verificando a infraestrutura…",
+  sharingInfraStopped: "A infraestrutura está parada. Inicie-a para ligar o túnel e emitir tokens.",
+  sharingInfraPartial: "A infraestrutura está só parcialmente no ar. Confira o painel de infraestrutura antes de ligar o túnel ou emitir tokens.",
+  sharingOpenInfra: "Abrir a infraestrutura",
+  // Painel do túnel (FR-001, FR-002, FR-004, FR-008, FR-011, FR-012).
+  sharingStartTunnel: "Ligar túnel",
+  sharingStopTunnel: "Desligar túnel",
+  sharingCutAll: "Cortar todo acesso externo",
+  sharingLastCheck: "Última verificação",
+  sharingTunnelOnNote: "O app só confere se o contêiner do túnel está em execução; não testa se clientes de fora conseguem chegar.",
+  sharingBlockersTitle: "Para ligar o túnel falta:",
+  sharingNeedGateway: "O túnel depende do gateway saudável. Inicie a infraestrutura e espere o gateway ficar saudável.",
+  sharingBlockerConfigure: "Configure o arquivo do token do túnel (veja “Configurar o túnel” mais abaixo nesta tela).",
+  sharingAlreadyOn: "O túnel já estava ligado.",
+  sharingAlreadyOff: "O túnel já estava desligado.",
+  sharingStarted: "Pedido de ligar o túnel concluído. O estado acima vem da verificação do app.",
+  sharingStopped: "Pedido de desligar o túnel concluído. O estado acima vem da verificação do app.",
+  sharingManualCommandLabel: "Para desligar pelo terminal, copie e execute este comando:",
+  sharingCopy: "Copiar",
+  sharingReminderTitle: "Lembrete de privacidade",
+  sharingReminderText:
+    "Com o túnel ligado, a Cloudflare enxerga o conteúdo trafegado (perguntas, respostas e trechos citados) e o trecho interno até o gateway usa HTTP. Desligue o túnel ou corte o acesso quando não precisar dele.",
+  // Aviso de privacidade antes de cada ligação (FR-002; fonte: docs/roadmap.md, "Avisos obrigatórios", itens (a) e (d)).
+  sharingPrivacyTitle: "Antes de ligar o túnel",
+  sharingPrivacyIntro: "Ligar o túnel permite que clientes externos com um token usem o assistente do seu acervo. Leia os pontos abaixo.",
+  sharingPrivacyPointOperator:
+    "O operador do túnel (Cloudflare) enxerga o conteúdo trafegado, isto é, perguntas, respostas e trechos citados.",
+  sharingPrivacyPointTransit:
+    "A confidencialidade em trânsito depende da borda da Cloudflare, e o trecho entre o cloudflared e o gateway usa HTTP na rede interna do compose.",
+  sharingPrivacyPointTokenFile:
+    "O arquivo com o token do túnel fica fora do repositório e é montado somente para leitura.",
+  sharingPrivacyConfirm: "Ligar túnel",
+  // Endereço público informado pelo usuário (FR-008).
+  sharingPublicAddressLabel: "Endereço público (informado por você)",
+  sharingPublicAddressNote:
+    "Este endereço é só uma anotação sua para consulta e cópia: o app não o verifica, não o abre e não garante que ele responda.",
+  sharingPublicAddressInvalid: "O endereço deve ter de 1 a 2048 caracteres e não pode conter caracteres de controle.",
+  sharingPublicAddressSave: "Salvar endereço",
+  sharingPublicAddressCopy: "Copiar endereço",
+  sharingPublicAddressSaveFailed: "Não foi possível salvar o endereço.",
+  // Assistente indisponível (FR-012).
+  sharingAssistantUnavailable: "O assistente está indisponível, então clientes externos serão recusados enquanto isso durar.",
+  sharingOpenAssistantSettings: "Abrir configurações do assistente",
+  // Configuração do túnel e guia estático (FR-009, FR-010, US6).
+  sharingSetupTitle: "Configurar o túnel",
+  sharingSetupIntro:
+    "O app registra só o caminho do arquivo que contém o token do túnel. Ele nunca abre, mostra nem copia o conteúdo desse arquivo.",
+  sharingSetupAgain: "Escolha o arquivo do token do túnel de novo para continuar.",
+  sharingTokenFilePath: "Arquivo do token do túnel",
+  sharingChooseFile: "Escolher arquivo…",
+  sharingChangeFile: "Trocar arquivo…",
+  sharingUseFile: "Usar este arquivo",
+  sharingFileRegistered: "Arquivo registrado.",
+  sharingTokenFileWide: "Este arquivo pode ser lido por outros usuários deste Mac. Considere deixá-lo legível só para você.",
+  sharingGuideTitle: "Como configurar o túnel na Cloudflare",
+  sharingGuideIntro: "Este guia funciona sem internet: os endereços aparecem como texto para você copiar, e o app não abre o navegador.",
+  sharingGuideSource: "Fonte",
+  sharingGuidePageUpdated: "página atualizada em",
+  sharingGuideChecked: "conferido em",
+
+  // desktop-sharing, formulário de emissão de token (tarefa 6.1; FR-018, FR-019, FR-041). Nenhum limite superior de
+  // validade ou de teto aparece aqui: quem o define é a API (FR-019).
+  tokenNew: "Novo token",
+  tokenFormTitle: "Novo token",
+  tokenFormIntro: "Informe todos os campos. A validade e o teto não têm valor sugerido: a escolha é sua.",
+  tokenFormErrorsTitle: "Corrija os campos abaixo para emitir o token:",
+  tokenLabelLabel: "Rótulo",
+  tokenLabelHint: "De 1 a 200 caracteres, para você reconhecer o token depois.",
+  tokenProjectsLegend: "Projetos liberados",
+  tokenProjectsHint: "Marque ao menos um projeto ativo. O token só alcança os projetos marcados.",
+  tokenProjectsLoading: "Carregando os projetos ativos…",
+  tokenProjectsLoadFailed: "Não foi possível carregar os projetos. Tente de novo.",
+  tokenProjectsRetry: "Tentar de novo",
+  tokenExpiresLabel: "Validade (data e hora)",
+  tokenExpiresHint: "A API recusa uma validade acima do máximo configurado pelo operador; se isso acontecer, o campo é indicado.",
+  tokenExpiresZone: "Fuso horário usado",
+  tokenCostCapLabel: "Teto de custo (US$)",
+  tokenCostCapHint:
+    "Use vírgula ou ponto como separador decimal, de 1 a 6 casas, sem separador de milhar (exemplos: 5 ou 5,25). A API recusa um teto acima do máximo configurado; se isso acontecer, o campo é indicado.",
+  tokenIssue: "Emitir token",
+  tokenIssuing: "Emitindo…",
+  tokenErrLabelEmpty: "Rótulo: informe de 1 a 200 caracteres.",
+  tokenErrLabelLength: "Rótulo: use no máximo 200 caracteres.",
+  tokenErrLabelControl: "Rótulo: não use caracteres de controle.",
+  tokenErrProjects: "Projetos liberados: marque ao menos um projeto.",
+  tokenErrExpiresEmpty: "Validade: informe a data e a hora.",
+  tokenErrExpiresInvalid: "Validade: a data e a hora informadas não existem.",
+  tokenErrExpiresPast: "Validade: informe um momento no futuro.",
+  tokenErrCostEmpty: "Teto de custo: informe um valor em dólares.",
+  tokenErrCostFormat: "Teto de custo: use só dígitos, com vírgula ou ponto e de 1 a 6 casas decimais (por exemplo 5 ou 5,25).",
+  tokenErrCostThousands: "Teto de custo: não use separador de milhar; escreva só um separador decimal.",
+  tokenErrCostZero: "Teto de custo: o valor precisa ser maior que zero.",
+  tokenRefusedGeneric: "A API recusou o pedido. Confira os campos e envie de novo; o formulário foi mantido.",
+  tokenIssueUnknown:
+    "Não foi possível confirmar se o token foi emitido. Confira a lista de tokens antes de emitir de novo, para não criar dois.",
+  // desktop-sharing, janela do valor do token (tarefa 6.2; FR-020, SC-004). O app não promete limpar a área de
+  // transferência (risco residual aceito pelo dono do produto, block-002 item 3), então nenhum texto fala disso.
+  tokenRevealTitle: "Valor do token emitido",
+  tokenRevealWarning:
+    "Este valor aparece uma única vez. Depois de fechar esta janela não será possível vê-lo de novo; para ter outro acesso será preciso emitir outro token.",
+  tokenRevealValueLabel: "Valor do token",
+  tokenRevealCopy: "Copiar valor",
+  tokenRevealCopied: "Valor copiado.",
+  tokenRevealCopyFailed: "Não foi possível copiar. Selecione o valor acima e copie com o teclado.",
+  tokenRevealClose: "Fechar",
+  tokenRevealUncopiedTitle: "Fechar sem copiar o valor?",
+  tokenRevealUncopiedText: "Você ainda não copiou o valor. Se fechar agora, ele não poderá ser visto de novo.",
+  tokenRevealBack: "Voltar e copiar",
+  tokenRevealCloseAnyway: "Fechar sem copiar",
+  tokensNeedApi: "A gestão de tokens precisa da API no ar. Inicie a infraestrutura para emitir e listar tokens.",
+  // desktop-sharing, lista de tokens, custo e revogação (tarefa 6.3; FR-021 a FR-024, FR-030, FR-041a, FR-044).
+  tokenListLabel: "Tokens emitidos",
+  tokenListLoading: "Carregando os tokens…",
+  tokenListLoadFailed: "Não foi possível carregar os tokens.",
+  tokenListRetry: "Tentar de novo",
+  tokenListRefresh: "Atualizar lista",
+  tokenLoadMore: "Carregar mais",
+  tokenLoadingMore: "Carregando…",
+  tokenColLabel: "Rótulo",
+  tokenColState: "Estado",
+  tokenColProjects: "Projetos",
+  tokenColExpires: "Validade",
+  tokenColLastUsed: "Último uso",
+  tokenColCost: "Custo",
+  tokenColActions: "Ações",
+  tokenCreatedAt: "criado em",
+  tokenRevokedAt: "revogado em",
+  tokenNeverUsed: "nunca usado",
+  tokenProjectUnavailable: "Projeto indisponível",
+  tokenNoProjects: "nenhum projeto",
+  tokenCostNote:
+    "O custo calculado não soma as respostas sem custo calculado: elas são contadas à parte, contra o limite em vigor.",
+  tokenBudgetReturnNote:
+    "Apagar uma conversa externa de um token devolve orçamento a ele: reduz o custo calculado e a contagem de respostas sem custo calculado.",
+  tokenRevoke: "Revogar",
+  tokenRevoking: "Revogando…",
+  tokenRevokeConfirm: "Revogar token",
+  tokenRevokeTitle: "Revogar este token?",
+  tokenRevokeText: "O token deixa de valer na hora e as gerações em andamento dele são encerradas. Revogar não se desfaz: para ter acesso de novo é preciso emitir outro token.",
+  tokenShowRecords: "Ver registros",
+  // desktop-sharing, registro de acessos (tarefa 6.4; FR-025 a FR-027, FR-041b, SC-009).
+  recordsTitle: "Registro de acessos",
+  recordsTokenLabel: "Token",
+  recordsPickToken: "Escolha um token para ver os acessos.",
+  recordsNoTokens: "Nenhum token emitido ainda. O registro de acessos aparece depois que você emitir um token.",
+  recordsIpNotice:
+    "Este registro guarda o IP de quem acessa, que é dado pessoal de terceiros. Trate-o com cuidado.",
+  recordsUnrecognizedNote:
+    "Acessos com token não reconhecido não aparecem aqui e não são apagados por esta ação: o registro mostra só os acessos de tokens que o app conhece.",
+  recordsLoading: "Carregando o registro de acessos…",
+  recordsLoadFailed: "Não foi possível carregar o registro de acessos.",
+  recordsRetry: "Tentar de novo",
+  recordsRefresh: "Atualizar registro",
+  recordsLoadMore: "Carregar mais",
+  recordsLoadingMore: "Carregando…",
+  recordsColWhen: "Data e hora",
+  recordsColMethod: "Método",
+  recordsColRoute: "Rota",
+  recordsColStatus: "Status",
+  recordsColOutcome: "Resultado",
+  recordsColOrigin: "Origem (IP)",
+  recordsColRepeats: "Repetições",
+  recordsColSource: "Canal",
+  recordsNoOrigin: "não informada",
+  recordsClear: "Apagar registro",
+  recordsClearing: "Apagando…",
+  recordsClearTitle: "Apagar o registro de acessos deste token?",
+  recordsClearIpWarning:
+    "O registro guarda o IP de quem acessou (dado pessoal de terceiros). Ao apagar, esses IPs deixam de existir no app.",
+  recordsClearPermanent: "Apagar é definitivo: os registros não podem ser recuperados.",
+  recordsClearUnaffected: "O token e o custo dele não mudam: só o registro de acessos é apagado.",
+  recordsClearConfirm: "Apagar registro",
+  recordsCleared: "O registro de acessos deste token foi apagado. O token e o custo dele não foram alterados.",
+  // desktop-sharing, corte de todo acesso externo (tarefa 6.5; FR-007, FR-014 a FR-017, FR-042, US3).
+  cutIndicator: "Acesso externo ligado",
+  cutIndicatorAria: "Acesso externo ligado. Acione para cortar todo acesso externo.",
+  cutTitle: "Cortar todo acesso externo?",
+  cutConfirmText: "O túnel será desligado e todos os tokens ativos serão revogados, com as gerações em andamento encerradas.",
+  cutIrreversible: "A revogação dos tokens não se desfaz: para ter acesso de novo será preciso emitir novos tokens e ligar o túnel.",
+  cutConfirm: "Cortar acesso",
+  cutRunning: "Cortando o acesso externo…",
+  cutResultTitle: "Resultado do corte",
+  cutCompleteTitle: "Corte completo: sem acesso externo.",
+  cutNothingToCut: "Já não havia acesso externo: o túnel estava desligado e nenhum token estava ativo.",
+  cutIncompleteTitle: "Corte incompleto: ainda pode haver acesso externo.",
+  cutPartTunnel: "Túnel",
+  cutPartTokens: "Tokens",
+  cutTunnelStopped: "Túnel desligado.",
+  cutTunnelAlreadyOff: "O túnel já estava desligado.",
+  cutTunnelFailed: "Não foi possível desligar o túnel. Para desligar pelo terminal, copie e execute este comando:",
+  cutTunnelFailedNote: "Sem o gateway alcançável pelo túnel, nenhum token vale.",
+  cutTunnelBusy: "Outra operação em andamento impediu desligar o túnel, então ele não foi alterado. Tente de novo quando ela terminar.",
+  cutTunnelWaiting: "Aguardando o início da operação…",
+  cutTokensRevoking: "Revogando os tokens e encerrando as gerações em andamento…",
+  cutTokensFailed: "Não foi possível revogar os tokens agora. Tente de novo quando a API estiver no ar.",
+  cutTokensNone: "Nenhum token estava ativo.",
+  cutRetry: "Tentar de novo",
+  cutClose: "Fechar",
+  cutNotRelit: "Nenhuma parte é religada sozinha: o túnel só volta a ligar por uma ação sua, e os tokens revogados não voltam.",
+  cutCloudflareNote:
+    "O corte não invalida o token do túnel da Cloudflare, que pertence à sua conta. Se suspeitar de vazamento, troque-o na Cloudflare (Rotate token) e atualize o arquivo indicado no app.",
+  cutFailedGeneric: "Não foi possível cortar o acesso agora.",
 
   // --- Infraestrutura: navegação, indicador e painel (FR-025 a FR-029, FR-042) ---
   navInfra: "Infraestrutura",
@@ -489,6 +726,41 @@ export const messages = {
   chatCreating: "Criando…",
   chatFilterLabel: "Filtrar por projeto",
   chatFilterAll: "Todos os projetos",
+  // desktop-sharing, origem da conversa (FR-028 a FR-030, FR-041(c)).
+  // desktop-sharing, saída do app com o túnel ligado (FR-013, FR-042; textos do diálogo nativo de `sharing/exit.rs`).
+  exitAskTitle: "Túnel externo ligado",
+  exitAskText: "O túnel de acesso externo está ligado. Deseja desligá-lo antes de sair?",
+  exitUnconfirmedTitle: "Túnel externo possivelmente ligado",
+  exitUnconfirmedText:
+    "Não foi possível confirmar se o túnel de acesso externo está ligado: o estado dele não pôde ser lido agora. Ele pode estar ligado. Deseja tentar desligá-lo antes de sair?",
+  exitKeepsOnNote: "Saindo sem desligar, o acesso externo continua ligado, mesmo com o app fechado.",
+  exitStopAndExit: "Desligar e sair",
+  exitWithoutStopping: "Sair sem desligar",
+  exitStopping: "Desligando o túnel…",
+  exitFailedTitle: "Não foi possível desligar o túnel",
+  exitFailedText: "O acesso externo continua ligado. Para desligar à mão, rode no terminal:",
+  exitFailedNoCommand: "O acesso externo continua ligado. Tente desligar o serviço cloudflared pelo Docker.",
+  exitRetry: "Tentar de novo",
+  exitAnyway: "Sair assim mesmo",
+  exitDecideFailed: "Não foi possível enviar a escolha. Tente de novo.",
+  // desktop-sharing, preferência de saída (FR-013(b)): Configurações e área "Compartilhamento".
+  exitPolicyTitle: "Ao sair do app com o túnel ligado",
+  exitPolicyHint:
+    "Vale ao fechar a janela e ao encerrar o app pelos caminhos normais. Se o app for encerrado à força (queda de energia, processo morto), o túnel pode continuar ligado.",
+  exitPolicyLoadFailed: "Não foi possível ler a preferência de saída.",
+  exitPolicyCurrentLabel: "Ao sair do app com o túnel ligado:",
+  exitPolicyWhere: "Mude em Configurações.",
+  chatOriginFilterLabel: "Filtrar por origem",
+  chatOriginAll: "Todas as origens",
+  chatOriginApp: "Só do app",
+  chatOriginExternal: "Só externas",
+  chatOriginByToken: "Por token",
+  chatOriginUnknownToken: "Token sem rótulo conhecido",
+  chatOriginMark: "externa",
+  chatOriginMarkAria: "Conversa externa",
+  chatOriginLoadingAll: "Carregando todas as conversas para filtrar…",
+  chatOriginPartial: "Resultado parcial: nem todas as conversas foram carregadas. Use \"Atualizar\" para tentar de novo.",
+  chatNoAppConversations: "Nenhuma conversa do app.",
   chatLoadMoreConversations: "Carregar mais conversas",
   chatLoadEarlier: "Carregar anteriores",
   chatLoadingEarlier: "Carregando…",
@@ -842,6 +1114,20 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
       return messages.infraError_downloadFailed;
     case "invalidStackSettings":
       return messages.infraError_invalidStackSettings;
+    case "tunnelNotConfigured":
+      return messages.sharingError_tunnelNotConfigured;
+    case "tunnelTokenFileInvalid":
+      return messages.sharingError_tunnelTokenFileInvalid;
+    case "gatewayUnhealthy":
+      return messages.sharingError_gatewayUnhealthy;
+    case "tunnelStartFailed":
+      return messages.sharingError_tunnelStartFailed;
+    case "tunnelStopFailed":
+      return messages.sharingError_tunnelStopFailed;
+    case "tunnelRunning":
+      return messages.sharingError_tunnelRunning;
+    case "composeProfilesSet":
+      return messages.sharingError_composeProfilesSet;
   }
 }
 
@@ -978,6 +1264,9 @@ export const operationKindLabels: Record<OperationKind, string> = {
   stopWorkers: "Parando os workers",
   prepareImages: "Preparando as imagens da infraestrutura",
   prepareModels: "Preparando os modelos de conversão",
+  startTunnel: "Ligando o túnel",
+  stopTunnel: "Desligando o túnel",
+  cutAccess: "Cortando o acesso externo",
 };
 
 export const operationStageMessages: Record<OperationStage, string> = {
@@ -1155,3 +1444,191 @@ export function poolAriaLabel(pool: WorkerPool): string {
 export function notProcessedText(count: number): string {
   return count === 1 ? "1 documento não processado" : `${count} documentos não processados`;
 }
+
+
+// ---- desktop-sharing: estados do túnel e do token, motivos e resultados do registro de acessos ----
+
+/** Estado do túnel em texto (FR-001); nunca só cor. */
+export const tunnelStateLabels: Record<TunnelState, string> = {
+  off: "desligado",
+  starting: "ligando",
+  on: "ligado",
+  problem: "com problema",
+};
+
+/** Por que o túnel está "com problema" (ou desligado por falta de Docker); texto de `messages`, nunca dado do sistema. */
+export const tunnelReasonMessages: Record<TunnelReason, string> = {
+  probeFailed: "Não foi possível verificar o túnel agora. A próxima verificação tenta de novo.",
+  gatewayUnhealthy: "O gateway deixou de estar saudável, e o túnel depende dele.",
+  containerState: "O contêiner do túnel não está em execução normal.",
+  runtimeUnavailable: "O Docker não está disponível, então o túnel não pode ser verificado nem ligado.",
+};
+
+/** Resultado da validação do arquivo do token do túnel, um texto próprio por motivo (FR-009, US6). */
+export const tokenFileStatusMessages: Record<TokenFileStatus, string> = {
+  notConfigured: "Nenhum arquivo do token do túnel foi indicado ainda. Escolha o arquivo para poder ligar o túnel.",
+  ok: "Arquivo do token do túnel válido.",
+  notAbsolute: "O caminho indicado não é absoluto. Escolha o arquivo pelo seletor.",
+  missing: "O arquivo indicado não existe mais. Escolha o arquivo de novo.",
+  notRegularFile: "O caminho indicado não é um arquivo comum. Pastas e links simbólicos não são aceitos.",
+  empty: "O arquivo indicado está vazio.",
+  unreadable: "Este app não tem permissão para ler o arquivo indicado.",
+  insideRepo: "O arquivo está dentro da pasta do repositório. Guarde o token do túnel fora dela para que não seja versionado por engano.",
+  unsupportedChars:
+    "O caminho do arquivo tem caracteres que não podem ser gravados com segurança na configuração: caracteres de controle, $, aspas, # ou espaço no começo ou no fim.",
+};
+
+export const tokenStateLabels: Record<TokenState, string> = {
+  active: "ativo",
+  expired: "expirado",
+  revoked: "revogado",
+};
+
+/** Motivo de bloqueio de token ativo, com o que fazer para reabilitar (FR-023). */
+export const blockedReasonMessages: Record<BlockedReason, string> = {
+  cost_cap_reached:
+    "Teto de custo atingido: o token está bloqueado. Para reabilitar o acesso, emitir outro token ou apagar conversas externas dele, o que devolve orçamento.",
+  unpriced_limit_reached:
+    "Limite de respostas sem custo calculado atingido: o token está bloqueado. Para reabilitar o acesso, emitir outro token ou apagar conversas externas dele, o que devolve orçamento.",
+};
+
+/**
+ * Tradução da lista fechada de `outcome` (22 valores de `docs/specs/chat-gateway/data-model.md`, AccessRecord). Cada
+ * texto descreve a situação que a tabela do documento associa ao valor; nada além dela.
+ */
+export const accessOutcomeLabels: Record<AccessOutcome, string> = {
+  accepted: "Pedido atendido",
+  token_invalid: "Token ausente, fora do formato ou desconhecido",
+  token_expired: "Token expirado",
+  token_revoked: "Token revogado",
+  project_not_allowed: "Projeto fora do escopo do token, inexistente ou excluído",
+  not_found: "Conversa de outro token ou inexistente",
+  route_not_found: "Rota ou método que o gateway não tem",
+  rate_limited: "Limite de requisições do token atingido",
+  origin_blocked: "Origem bloqueada por excesso de recusas",
+  cost_cap_reached: "Teto de custo do token atingido",
+  unpriced_limit_reached: "Limite de respostas sem custo calculado atingido",
+  generation_limit: "Limite de gerações simultâneas atingido",
+  origin_not_allowed: "Origem do navegador fora da lista permitida",
+  invalid_request: "Pedido malformado",
+  validation_failed: "Valor fora da faixa ou campo obrigatório ausente",
+  payload_too_large: "Corpo do pedido grande demais",
+  unsupported_media_type: "Tipo de conteúdo não aceito",
+  conversation_busy: "A conversa já estava gerando uma resposta",
+  project_archived: "Projeto arquivado",
+  assistant_unavailable: "Assistente ou índice indisponível",
+  unavailable: "API ou banco inalcançável",
+  internal_error: "Falha interna",
+};
+
+export const accessMethodLabels: Record<AccessMethod, string> = {
+  GET: "GET",
+  POST: "POST",
+  PUT: "PUT",
+  PATCH: "PATCH",
+  DELETE: "DELETE",
+  HEAD: "HEAD",
+  OPTIONS: "OPTIONS",
+  OTHER: "Outro",
+};
+
+export const accessSourceLabels: Record<AccessSource, string> = {
+  api: "API",
+  gateway: "gateway",
+};
+
+/** Só chave própria da tabela conta: nomes herdados do protótipo (`constructor`, `toString`) são valor desconhecido. */
+function knownLabel(table: Readonly<Record<string, string>>, value: string): string {
+  return Object.hasOwn(table, value) ? (table[value] as string) : value;
+}
+
+/** Estado do token pelo texto em português; estado novo da API aparece pelo valor original (SC-009). */
+export function tokenStateLabel(state: string): string {
+  return knownLabel(tokenStateLabels, state);
+}
+
+export function blockedReasonMessage(reason: string): string {
+  return knownLabel(blockedReasonMessages, reason);
+}
+
+/** `outcome` pela tradução; valor fora da lista fechada aparece pelo original, nunca omitido (FR-025, SC-009). */
+export function accessOutcomeLabel(outcome: string): string {
+  return knownLabel(accessOutcomeLabels, outcome);
+}
+
+export function accessMethodLabel(method: string): string {
+  return knownLabel(accessMethodLabels, method);
+}
+
+export function accessSourceLabel(source: string): string {
+  return knownLabel(accessSourceLabels, source);
+}
+
+// ---- desktop-sharing: formulário de emissão de token (tarefa 6.1) ----
+
+/** Nome em português do campo do formulário, usado ao citar a recusa da API (cita só o nome, nunca o valor; FR-018). */
+export const tokenFieldNames: Record<"label" | "projectIds" | "expiresAt" | "costCapUsd", string> = {
+  label: "Rótulo",
+  projectIds: "Projetos liberados",
+  expiresAt: "Validade",
+  costCapUsd: "Teto de custo",
+};
+
+export function tokenRefusedField(field: string): string {
+  return `A API recusou o campo “${field}”. Corrija esse campo e envie de novo; o restante do formulário foi mantido.`;
+}
+
+/** Custo calculado contra o teto, com os decimais exatamente como a API os devolveu (texto, sem converter; FR-023). */
+export function tokenCostText(computed: string, cap: string): string {
+  return `US$ ${computed} de US$ ${cap}`;
+}
+
+export function tokenUnpricedText(count: number, limit: number): string {
+  return `${count} de ${limit} respostas sem custo calculado`;
+}
+
+export function tokenLocalZeroText(count: number): string {
+  return count === 1 ? "1 resposta de custo zero em modelo local" : `${count} respostas de custo zero em modelo local`;
+}
+
+export function tokenProjectUnavailableText(id: number): string {
+  return `${messages.tokenProjectUnavailable} (id ${id})`;
+}
+
+/** Resultado de uma revogação: só o que a API devolveu (quantas gerações em andamento foram encerradas). */
+export function tokenRevokedText(label: string, cancelled: number): string {
+  const generations =
+    cancelled === 0
+      ? "nenhuma geração em andamento foi encerrada"
+      : cancelled === 1
+        ? "1 geração em andamento foi encerrada"
+        : `${cancelled} gerações em andamento foram encerradas`;
+  return `Token “${label}” revogado: ${generations}.`;
+}
+
+/** Data e hora locais (pt-BR) de um instante ISO 8601; valor que não é data aparece pelo original. */
+export function formatDateTime(iso: string | null, withSeconds = false): string {
+  if (iso === null || iso === "") return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: withSeconds ? "medium" : "short" });
+}
+
+/** Tokens revogados e gerações encerradas no corte: só os números que a API devolveu, nunca estimados (FR-015). */
+export function cutTokensRevokedText(revoked: number | null, cancelled: number | null): string {
+  const tokens = revoked === null ? "quantidade de tokens revogados não informada" : revoked === 1 ? "1 token revogado" : `${revoked} tokens revogados`;
+  const generations =
+    cancelled === null
+      ? "quantidade de gerações encerradas não informada"
+      : cancelled === 1
+        ? "1 geração em andamento encerrada"
+        : `${cancelled} gerações em andamento encerradas`;
+  return `${tokens}; ${generations}.`;
+}
+
+/** Rótulos da preferência de saída (FR-013(b)); padrão "perguntar a cada vez". */
+export const exitPolicyLabels: Record<ExitPolicy, string> = {
+  ask: "Perguntar a cada vez",
+  stopAndExit: "Sempre desligar e sair",
+  exitWithoutStopping: "Sempre sair sem desligar",
+};

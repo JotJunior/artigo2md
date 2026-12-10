@@ -14,6 +14,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::error::{AppError, AppResult, ErrorCode};
+use crate::sharing::tunnel::{self, TunnelTimings};
 use crate::stack::data_dir::DataDirCheck;
 use crate::stack::env_file::{
     self, EnvFile, EnvIssue, KEY_API_PORT, KEY_POSTGRES_PORT, KEY_RABBITMQ_PORT,
@@ -257,6 +258,13 @@ pub fn start_stack(
     env_text
         .validate()
         .map_err(|issue: EnvIssue| issue.into_error())?;
+    // FR-043 / R7: `COMPOSE_PROFILES` no `.env` faria o Compose subir o `cloudflared` sem o aviso.
+    if env_text.has(env_file::KEY_COMPOSE_PROFILES) {
+        return Err(LifecycleError::new(
+            ErrorCode::ComposeProfilesSet,
+            "stack/.env tem COMPOSE_PROFILES; o up.sh não foi chamado",
+        ));
+    }
     let mut masker = Masker::new();
     env_text.register_secrets(&mut masker);
 
@@ -315,7 +323,7 @@ fn translate_up(
     }
 }
 
-/// `stop_stack`: confere se a stack já está parada e, se não, chama o `down.sh`. O `down.sh` não
+/// `stop_stack`: desliga o túnel se estiver ligado, confere se a stack já está parada e, se não, chama o `down.sh`. O `down.sh` não
 /// exige um `.env` completo, então uma consulta que falha (por exemplo, `.env` quebrado) não
 /// impede a tentativa de derrubar.
 pub fn stop_stack(
@@ -329,12 +337,16 @@ pub fn stop_stack(
     }
 
     reporter.stage(OperationStage::CheckingImages);
-    if let Ok(running) = running_services(env) {
-        if running.is_empty() {
-            return Ok(LifecycleOutcome {
-                already_in_state: true,
-            });
-        }
+    let stack_stopped = matches!(running_services(env), Ok(running) if running.is_empty());
+
+    // O `down.sh` não leva o perfil `tunnel` e deixaria o `cloudflared` órfão: o túnel é desligado
+    // ANTES, sob esta mesma operação (FR-006, research D10). Falha interrompe a parada aqui.
+    let tunnel = tunnel::stop_cloudflared(env, &TunnelTimings::default(), reporter)?;
+    if stack_stopped {
+        // "Já estava parado" só vale com o túnel também desligado.
+        return Ok(LifecycleOutcome {
+            already_in_state: tunnel.already_in_state,
+        });
     }
 
     reporter.stage(OperationStage::RunningDown);
@@ -375,6 +387,10 @@ d=$(dirname "$0")
 echo "$@" >> "$d/calls.log"
 for a in "$@"; do last=$a; done
 case " $* " in
+  *" --profile tunnel ps --all --format json "*) cat "$d/tunnel-ps.out" 2>/dev/null; exit 0;;
+  *" --profile tunnel stop cloudflared "*)
+    [ -e "$d/tunnel-stop.noop" ] || cp "$d/tunnel-ps.after" "$d/tunnel-ps.out" 2>/dev/null
+    exit "$(cat "$d/tunnel-stop.code" 2>/dev/null || echo 0)";;
   *" ps --status running --services "*) cat "$d/running.txt" 2>/dev/null; exit 0;;
   *" ps --all --format "*) cat "$d/psall.txt" 2>/dev/null; exit 0;;
   *" config --images "*) cat "$d/images.txt" 2>/dev/null; exit 0;;
@@ -395,6 +411,7 @@ exit "$code"
     const FAKE_DOWN: &str = r#"#!/bin/sh
 d=$(dirname "$0")
 { echo "args=$#"; pwd; } > "$d/down.marker"
+echo "down.sh" >> "$d/../../bin/calls.log"
 echo "linha do down"
 code=$(cat "$d/down.code" 2>/dev/null || echo 0)
 exit "$code"
@@ -604,6 +621,41 @@ exit "$code"
     }
 
     #[test]
+    fn start_is_refused_while_the_env_has_a_compose_profiles_line_and_runs_nothing() {
+        // FR-043 / R7: com `COMPOSE_PROFILES` no `.env` o Compose faria o `cloudflared` entrar nos serviços
+        // e o `up.sh` o subiria sem o aviso de privacidade (verificado em `config --services`, Decisão da 3.5.1).
+        // (A chave vem da constante: só `sharing/tunnel.rs` pode ter o texto da linha, ver o teste de guarda.)
+        let key = env_file::KEY_COMPOSE_PROFILES;
+        for line in [
+            format!("{key}=tunnel"),
+            format!("export {key}=\"tunnel\""),
+            format!("{key}="),
+        ] {
+            let fx = Fx::new();
+            fx.write_env();
+            let env = fx.stack_file(".env");
+            let mut text = fs::read_to_string(&env).unwrap();
+            text.push_str(&format!("{line}\n"));
+            fs::write(&env, text).unwrap();
+            let err = start(&fx, &mut Rec::default()).unwrap_err();
+            assert_eq!(err.error.code, ErrorCode::ComposeProfilesSet, "{line}");
+            assert!(fx.marker("up.marker").is_none(), "{line}");
+            assert_eq!(fx.calls(), "", "{line}");
+        }
+    }
+
+    #[test]
+    fn a_commented_compose_profiles_line_does_not_block_the_start() {
+        let fx = Fx::new();
+        fx.write_env();
+        let env = fx.stack_file(".env");
+        let mut text = fs::read_to_string(&env).unwrap();
+        text.push_str(&format!("# {}=tunnel\n", env_file::KEY_COMPOSE_PROFILES));
+        fs::write(&env, text).unwrap();
+        assert!(start(&fx, &mut Rec::default()).is_ok());
+    }
+
+    #[test]
     fn start_runs_up_sh_without_options_in_the_repo_dir() {
         let fx = Fx::new();
         fx.write_env();
@@ -783,6 +835,113 @@ exit "$code"
         assert!(marker.contains(fx.repo.to_str().unwrap()));
         assert!(rec.stages.contains(&OperationStage::RunningDown));
         assert!(rec.lines.iter().any(|l| l == "linha do down"));
+    }
+
+    const TUNNEL_RUNNING: &str = include_str!("../sharing/fixtures/compose-ps.jsonl");
+    const TUNNEL_EXITED: &str = include_str!("../sharing/fixtures/compose-ps-cloudflared-exited.jsonl");
+
+    fn calls(fx: &Fx) -> Vec<String> {
+        fs::read_to_string(fx.bin.join("calls.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn position(calls: &[String], needle: &str) -> Option<usize> {
+        calls.iter().position(|c| c.contains(needle))
+    }
+
+    /// Túnel ligado: o `ps` do perfil mostra o `cloudflared` em execução e, depois do `stop`, parado.
+    fn with_tunnel_on(fx: &Fx) {
+        fx.set("tunnel-ps.out", TUNNEL_RUNNING);
+        fx.set("tunnel-ps.after", TUNNEL_EXITED);
+    }
+
+    #[test]
+    fn stop_with_the_tunnel_on_stops_cloudflared_before_down_sh() {
+        let fx = Fx::new();
+        fx.write_env();
+        fx.set("running.txt", "postgres\nrabbitmq\napi\n");
+        with_tunnel_on(&fx);
+        let out = stop_stack(&fx.env, &mut Rec::default()).unwrap();
+        assert!(!out.already_in_state);
+        let calls = calls(&fx);
+        let stop = position(&calls, "--profile tunnel stop cloudflared").expect("stop do túnel");
+        let down = position(&calls, "down.sh").expect("down.sh");
+        assert!(stop < down, "{calls:?}");
+        // SC-005: ao fim da parada o `ps` não mostra `cloudflared` em execução.
+        let after = crate::sharing::tunnel::probe(
+            &fx.env,
+            Duration::from_secs(3),
+            crate::sharing::TunnelConfig::not_configured(),
+        );
+        assert_ne!(after.container_state.as_deref(), Some("running"));
+    }
+
+    #[test]
+    fn a_failing_tunnel_stop_interrupts_the_stop_before_down_sh() {
+        let fx = Fx::new();
+        fx.write_env();
+        fx.set("running.txt", "postgres\nrabbitmq\napi\n");
+        with_tunnel_on(&fx);
+        fx.set("tunnel-stop.code", "1");
+        let err = stop_stack(&fx.env, &mut Rec::default()).unwrap_err();
+        assert_eq!(err.error.code, ErrorCode::TunnelStopFailed);
+        assert!(fx.marker("down.marker").is_none());
+        assert!(position(&calls(&fx), "down.sh").is_none());
+    }
+
+    #[test]
+    fn a_cloudflared_still_running_after_the_stop_is_a_failure_not_a_success() {
+        let fx = Fx::new();
+        fx.write_env();
+        fx.set("running.txt", "postgres\n");
+        with_tunnel_on(&fx);
+        fx.set("tunnel-stop.noop", "");
+        let err = stop_stack(&fx.env, &mut Rec::default()).unwrap_err();
+        assert_eq!(err.error.code, ErrorCode::TunnelStopFailed);
+        assert!(fx.marker("down.marker").is_none());
+    }
+
+    #[test]
+    fn the_already_stopped_shortcut_also_considers_cloudflared() {
+        let fx = Fx::new();
+        fx.write_env();
+        // Nenhum serviço da stack em execução, mas o túnel ligado: não é "já estava parado".
+        with_tunnel_on(&fx);
+        let out = stop_stack(&fx.env, &mut Rec::default()).unwrap();
+        assert!(!out.already_in_state);
+        assert!(position(&calls(&fx), "--profile tunnel stop cloudflared").is_some());
+        assert!(fx.marker("down.marker").is_none());
+    }
+
+    #[test]
+    fn with_the_tunnel_off_no_tunnel_stop_runs_and_the_old_behaviour_holds() {
+        let fx = Fx::new();
+        fx.write_env();
+        fx.set("tunnel-ps.out", TUNNEL_EXITED);
+        let out = stop_stack(&fx.env, &mut Rec::default()).unwrap();
+        assert!(out.already_in_state);
+        assert!(position(&calls(&fx), " stop ").is_none());
+
+        fx.set("running.txt", "postgres\n");
+        let out = stop_stack(&fx.env, &mut Rec::default()).unwrap();
+        assert!(!out.already_in_state);
+        assert!(position(&calls(&fx), " stop ").is_none());
+        assert!(fx.marker("down.marker").is_some());
+    }
+
+    #[test]
+    fn an_unreadable_tunnel_probe_still_tries_to_stop_cloudflared() {
+        let fx = Fx::new();
+        fx.write_env();
+        fx.set("running.txt", "postgres\n");
+        fx.set("tunnel-ps.out", "isto não é JSON\n");
+        let out = stop_stack(&fx.env, &mut Rec::default()).unwrap();
+        assert!(!out.already_in_state);
+        assert!(position(&calls(&fx), "--profile tunnel stop cloudflared").is_some());
+        assert!(fx.marker("down.marker").is_some());
     }
 
     #[test]

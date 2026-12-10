@@ -109,6 +109,16 @@ pub fn is_forbidden(path: &Path, home: &Path, repo: Option<&Path>) -> bool {
     false
 }
 
+/// `path` é a própria pasta `dir` ou está dentro dela? Compara as formas léxica e canônica de ambos
+/// (um link simbólico para dentro de `dir` também conta). Usado pelo arquivo do token do túnel, que
+/// precisa ficar fora da pasta do repositório (desktop-sharing, FR-009).
+pub fn is_within(path: &Path, dir: &Path) -> bool {
+    let dirs = forms(dir);
+    forms(path)
+        .iter()
+        .any(|p| dirs.iter().any(|d| p.starts_with(d)))
+}
+
 /// Verifica (e, com `create`, cria com modo `0700`) a pasta de dados. A ordem evita criar
 /// qualquer coisa num caminho proibido.
 pub fn check(path: &Path, home: &Path, repo: Option<&Path>, create: bool) -> DataDirCheck {
@@ -173,6 +183,31 @@ fn is_writable(dir: &Path) -> bool {
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+
+    #[test]
+    fn is_within_matches_the_dir_itself_its_descendants_and_symlinks_into_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let dir = root.join("repo");
+        let outside = root.join("fora");
+        fs::create_dir_all(dir.join("stack")).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::write(dir.join("stack/arquivo"), "x").unwrap();
+        fs::write(outside.join("arquivo"), "x").unwrap();
+        assert!(is_within(&dir, &dir));
+        assert!(is_within(&dir.join("stack/arquivo"), &dir));
+        assert!(is_within(&dir.join("stack/../stack/arquivo"), &dir));
+        assert!(is_within(&dir.join("inexistente/x"), &dir));
+        assert!(!is_within(&outside.join("arquivo"), &dir));
+        assert!(!is_within(&root, &dir));
+        // Prefixo de nome igual não conta como dentro (`repo2` não está em `repo`).
+        let sibling = root.join("repo2");
+        fs::create_dir(&sibling).unwrap();
+        assert!(!is_within(&sibling, &dir));
+        // Um caminho que passa por um link para dentro da pasta conta como dentro.
+        symlink(&dir, root.join("atalho")).unwrap();
+        assert!(is_within(&root.join("atalho/stack/arquivo"), &dir));
+    }
 
     struct Fixture {
         _tmp: tempfile::TempDir,

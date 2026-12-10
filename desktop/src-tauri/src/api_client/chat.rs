@@ -500,6 +500,38 @@ mod tests {
     }
 
     #[test]
+    fn conversation_list_and_get_pass_gateway_token_id_through_unchanged() {
+        let server = TestServer::start(|req| {
+            let mut external = conversation_json();
+            external["id"] = json!(2);
+            external["gateway_token_id"] = json!(5);
+            let mut app = conversation_json();
+            app["gateway_token_id"] = Value::Null;
+            let legacy = conversation_json();
+            match req.target.as_str() {
+                "/v1/conversations/2" => ok_json(200, external),
+                "/v1/conversations/1" => ok_json(200, app),
+                _ => ok_json(200, json!({"conversations": [external, app, legacy]})),
+            }
+        });
+        let c = server.client();
+        let t = token();
+        run(async {
+            let list = c.list_conversations(&t, None, None, None).await.unwrap();
+            let ids: Vec<Option<i64>> = list.iter().map(|x| x.gateway_token_id).collect();
+            assert_eq!(ids, vec![Some(5), None, None]);
+            assert_eq!(
+                c.get_conversation(&t, 2).await.unwrap().gateway_token_id,
+                Some(5)
+            );
+            assert_eq!(
+                c.get_conversation(&t, 1).await.unwrap().gateway_token_id,
+                None
+            );
+        });
+    }
+
+    #[test]
     fn id_zero_is_not_found_without_calling_the_api() {
         let server = TestServer::start(router);
         let err = run(server.client().get_conversation(&token(), 0)).unwrap_err();

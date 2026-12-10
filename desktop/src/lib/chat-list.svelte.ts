@@ -27,6 +27,28 @@ const defaultClient: ConversationListClient = {
   listProjects: (includeArchived) => api.listProjects(includeArchived),
 };
 
+/** Filtro por origem da conversa (FR-029): feito na interface, porque a API só filtra por projeto. */
+export type OriginFilter = { kind: "all" } | { kind: "app" } | { kind: "external" } | { kind: "token"; tokenId: number };
+
+export const ORIGIN_ALL: OriginFilter = { kind: "all" };
+
+/** Valor textual do filtro (`all`, `app`, `external`, `token:<id>`), usado pelo seletor. */
+export function originFilterValue(filter: OriginFilter): string {
+  return filter.kind === "token" ? `token:${filter.tokenId}` : filter.kind;
+}
+
+/** Inverso de `originFilterValue`; valor desconhecido volta a "todas". */
+export function parseOriginFilter(value: string): OriginFilter {
+  if (value === "app" || value === "external") return { kind: value };
+  const match = /^token:(\d+)$/.exec(value);
+  return match === null ? ORIGIN_ALL : { kind: "token", tokenId: Number(match[1]) };
+}
+
+/** A conversa vem do gateway externo (traz identificador de token). */
+export function isExternalConversation(conversation: Conversation): boolean {
+  return conversation.gateway_token_id !== null && conversation.gateway_token_id !== undefined;
+}
+
 export type DeleteOutcome = { ok: true } | { ok: false; detail: string; busy: boolean };
 export type CreateOutcome = { ok: true; conversation: Conversation } | { ok: false; detail: string };
 
@@ -53,6 +75,10 @@ export class ConversationListStore {
   projects = $state.raw<ProjectSummary[]>([]);
   projectsLoading = $state(false);
   projectsError = $state<string | null>(null);
+  /** Filtro por origem (FR-029); `all` mostra tudo. */
+  originFilter = $state.raw<OriginFilter>(ORIGIN_ALL);
+  /** Carregando as páginas restantes para que o filtro por origem considere todas as conversas (FR-029). */
+  loadingAll = $state(false);
   /** Aviso depois de apagar (US6.3) ou de a conversa sumir; dispensável. */
   notice = $state<string | null>(null);
 
@@ -75,6 +101,29 @@ export class ConversationListStore {
       previousRefreshed?.(conversation);
       this.refreshItem(conversation);
     };
+  }
+
+  /** Conversas que passam no filtro por origem (as já lidas; com filtro ativo, `loadingAll` esconde o resultado). */
+  get visibleItems(): Conversation[] {
+    const filter = this.originFilter;
+    if (filter.kind === "all") return this.items;
+    return this.items.filter((item) => {
+      if (filter.kind === "app") return !isExternalConversation(item);
+      if (filter.kind === "external") return isExternalConversation(item);
+      return item.gateway_token_id === filter.tokenId;
+    });
+  }
+
+  /** Identificadores de token das conversas lidas, sem repetição, do maior para o menor. */
+  get externalTokenIds(): number[] {
+    const ids = new Set<number>();
+    for (const item of this.items) if (isExternalConversation(item)) ids.add(item.gateway_token_id as number);
+    return [...ids].sort((a, b) => b - a);
+  }
+
+  /** Filtro por origem ativo e a lista não está completa (falha ao carregar o restante): o resultado é parcial. */
+  get partialResult(): boolean {
+    return this.originFilter.kind !== "all" && this.loaded && !this.loading && !this.loadingAll && this.hasMore;
   }
 
   /** Projetos ativos: só neles se cria conversa (FR-005). */
@@ -106,6 +155,7 @@ export class ConversationListStore {
   async load(): Promise<void> {
     const serial = ++this.serial;
     this.loading = true;
+    this.loadingAll = false;
     this.error = null;
     this.offset = 0;
     try {
@@ -121,13 +171,28 @@ export class ConversationListStore {
     } finally {
       if (serial === this.serial) this.loading = false;
     }
+    if (serial === this.serial && this.originFilter.kind !== "all") await this.loadRemaining(serial);
   }
 
-  /** Próxima página; deduplica por `id` (a ordem muda quando `updated_at` muda, Decision 13). */
-  async loadMore(): Promise<void> {
-    if (this.loadingMore || this.loading || !this.hasMore) return;
-    const serial = this.serial;
-    this.loadingMore = true;
+  /**
+   * Lê as páginas restantes (100 em 100, até página curta ou vazia) para o filtro por origem (FR-029). Para na primeira
+   * falha (o erro fica em `error` e o resultado é marcado como parcial) e não repete sozinho.
+   */
+  private async loadRemaining(serial: number): Promise<void> {
+    if (this.loadingAll || !this.hasMore) return;
+    this.loadingAll = true;
+    try {
+      while (serial === this.serial && this.hasMore) {
+        const before = this.offset;
+        await this.fetchNextPage(serial);
+        if (this.offset === before) break;
+      }
+    } finally {
+      if (serial === this.serial) this.loadingAll = false;
+    }
+  }
+
+  private async fetchNextPage(serial: number): Promise<void> {
     try {
       const result = await this.client.conversationList(this.page());
       if (serial !== this.serial) return;
@@ -138,9 +203,25 @@ export class ConversationListStore {
       this.hasMore = result.conversations.length >= CHAT_PAGE_SIZE;
     } catch (raw) {
       if (serial === this.serial) this.error = chatErrorMessage(asAppError(raw));
+    }
+  }
+
+  /** Próxima página; deduplica por `id` (a ordem muda quando `updated_at` muda, Decision 13). */
+  async loadMore(): Promise<void> {
+    if (this.loadingMore || this.loading || this.loadingAll || !this.hasMore) return;
+    const serial = this.serial;
+    this.loadingMore = true;
+    try {
+      await this.fetchNextPage(serial);
     } finally {
       this.loadingMore = false;
     }
+  }
+
+  /** Troca o filtro por origem; com filtro diferente de "todas" carrega o restante da lista antes do resultado (FR-029). */
+  async setOriginFilter(filter: OriginFilter): Promise<void> {
+    this.originFilter = filter;
+    if (filter.kind !== "all" && !this.loading) await this.loadRemaining(this.serial);
   }
 
   async setFilter(projectId: number | null): Promise<void> {
@@ -256,6 +337,8 @@ export class ConversationListStore {
     this.error = null;
     this.hasMore = false;
     this.filterProjectId = null;
+    this.originFilter = ORIGIN_ALL;
+    this.loadingAll = false;
     this.notice = null;
     this.offset = 0;
   }

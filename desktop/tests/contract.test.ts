@@ -244,8 +244,29 @@ describe("contrato: guardas de formato (sem depender do cargo test)", () => {
         "workerExited",
         "downloadFailed",
         "invalidStackSettings",
+        "tunnelNotConfigured",
+        "tunnelTokenFileInvalid",
+        "gatewayUnhealthy",
+        "tunnelStartFailed",
+        "tunnelStopFailed",
+        "tunnelRunning",
+        "composeProfilesSet",
       ].sort(),
     );
+  });
+
+  // desktop-sharing 2.1.1 (contracts/tauri-commands.md, "Error Responses"): os seis códigos novos do túnel.
+  it("os seis códigos de erro do túnel estão em ERROR_CODES", () => {
+    for (const code of [
+      "tunnelNotConfigured",
+      "tunnelTokenFileInvalid",
+      "gatewayUnhealthy",
+      "tunnelStartFailed",
+      "tunnelStopFailed",
+      "tunnelRunning",
+    ]) {
+      expect(ERROR_CODES as readonly string[], code).toContain(code);
+    }
   });
 });
 

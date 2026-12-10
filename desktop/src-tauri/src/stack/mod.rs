@@ -38,6 +38,7 @@ use serde::Serialize;
 use tauri::Manager;
 
 use crate::error::ErrorCode;
+use crate::sharing::{self, ProbeOutcome, TunnelConfig, TunnelReason, TunnelState, TunnelStatus};
 use crate::stack::config::{Ports, StackContext};
 use crate::stack::data_dir::DataDirCheck;
 use crate::stack::env_file::{
@@ -162,6 +163,8 @@ pub struct InfraSnapshot {
     pub operations: Vec<Operation>,
     pub summary: Summary,
     pub consumer_connected: Option<bool>,
+    /// Estado do túnel externo (feature `desktop-sharing`, FR-001; data-model `TunnelStatus`).
+    pub tunnel: TunnelStatus,
 }
 
 /// Quais verificações uma rodada faz.
@@ -384,6 +387,44 @@ fn ports_of(repo: Option<&Path>) -> Ports {
     }
 }
 
+/// Configuração do túnel lida do `.env` do repositório no mesmo ciclo (o caminho registrado, nunca o
+/// conteúdo do arquivo do token). Sem repositório válido, `notConfigured`.
+fn tunnel_config_of(repo: Option<&Path>, repo_ok: bool, home: &Path) -> TunnelConfig {
+    let Some(repo) = repo.filter(|_| repo_ok) else {
+        return TunnelConfig::not_configured();
+    };
+    let registered = match env_file::load(&env_file::env_path(repo)) {
+        Ok(Some(env)) => env.plain(env_file::KEY_TUNNEL_TOKEN_FILE).map(str::to_string),
+        _ => None,
+    };
+    TunnelConfig::from_registered(registered.as_deref(), home, Some(repo))
+}
+
+/// `InfraSnapshot.tunnel`: sondagem fresca a cada rodada com o runtime `ready` e o repositório ok;
+/// fora disso `off` com `runtimeUnavailable`, sem executar nada. `starting` vem da operação "Ligar
+/// túnel" do próprio app em andamento (nunca do Compose) e só substitui um estado ainda não `on`:
+/// nenhuma outra operação nem a abertura do app leva a `starting`/`on` (FR-003).
+fn tunnel_snapshot(
+    runtime: &RuntimeReport,
+    docker: Option<&DockerEnv>,
+    config: TunnelConfig,
+    start_in_progress: bool,
+) -> TunnelStatus {
+    let ready = runtime.overall == RuntimeOverall::Ready;
+    let mut status = match docker.filter(|_| ready) {
+        Some(env) => sharing::tunnel::probe(env, sharing::tunnel::PROBE_TIMEOUT, config),
+        None => sharing::evaluate(false, ProbeOutcome::Failed, config, None),
+    };
+    if start_in_progress
+        && status.reason != Some(TunnelReason::RuntimeUnavailable)
+        && matches!(status.state, TunnelState::Off | TunnelState::Problem)
+    {
+        status.state = TunnelState::Starting;
+        status.reason = None;
+    }
+    status
+}
+
 fn images_step(
     docker: Option<&DockerEnv>,
     repo_ok: bool,
@@ -536,11 +577,37 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
     let start_in_progress = operations
         .iter()
         .any(|o| o.kind == OperationKind::StartStack && o.result.is_none());
-    let probe = health::probe_services(
-        docker_env.as_ref(),
-        ports_of(repo_path.as_deref()),
-        start_in_progress,
-    );
+    // A sondagem do túnel roda ao lado da dos serviços: o pior caso da rodada continua o de uma só
+    // (3 s), não a soma (Decision 10, SC-003).
+    let tunnel_config = tunnel_config_of(repo_path.as_deref(), repo_check.is_ok(), &ctx.home);
+    let tunnel_start_in_progress = operations
+        .iter()
+        .any(|o| o.kind == OperationKind::StartTunnel && o.result.is_none());
+    let (probe, tunnel) = thread::scope(|scope| {
+        let tunnel_job = scope.spawn(|| {
+            tunnel_snapshot(
+                &runtime,
+                docker_env.as_ref(),
+                tunnel_config,
+                tunnel_start_in_progress,
+            )
+        });
+        let probe = health::probe_services(
+            docker_env.as_ref(),
+            ports_of(repo_path.as_deref()),
+            start_in_progress,
+        );
+        (probe, tunnel_job.join())
+    });
+    let tunnel = tunnel.unwrap_or_else(|_| {
+        // Pânico na sondagem do túnel: nunca "ligado".
+        sharing::evaluate(
+            true,
+            ProbeOutcome::Failed,
+            TunnelConfig::not_configured(),
+            Some(clock::now_iso8601()),
+        )
+    });
     let summary = compute_summary(&runtime, &probe.services, &pool);
 
     InfraSnapshot {
@@ -554,6 +621,7 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
         operations,
         summary,
         consumer_connected: probe.consumer_connected,
+        tunnel,
     }
 }
 
@@ -605,6 +673,12 @@ pub fn initial_snapshot(ctx: &StackContext) -> InfraSnapshot {
         operations: Vec::new(),
         summary,
         consumer_connected: None,
+        tunnel: sharing::evaluate(
+            false,
+            ProbeOutcome::Failed,
+            TunnelConfig::not_configured(),
+            None,
+        ),
     }
 }
 
@@ -645,6 +719,7 @@ pub fn spawn_timer(app: tauri::AppHandle) {
 #[cfg(test)]
 mod infra_tests {
     use super::*;
+    use crate::sharing::token_file::TokenFileStatus;
     use crate::stack::data_dir::DataDirStatus;
     use crate::stack::health::ServiceName;
     use crate::stack::instance_lock::{self, InstanceGate, LockOutcome};
@@ -664,6 +739,10 @@ case "$1" in
     case " $* " in
       *" info "*) [ -e "$d/running-$c" ] && { echo '{}'; exit 0; }; exit 1;;
       *" compose version "*) exit 0;;
+      *" --profile tunnel ps --all --format json "*)
+        echo "$*" >> "$d/tunnel-calls"
+        [ -e "$d/tunnel.hang" ] && sleep 10
+        cat "$d/tunnel-ps.out" 2>/dev/null; exit 0;;
       *" ps --status running --services "*)
         [ -e "$d/ps.hang" ] && sleep 10
         cat "$d/running.txt" 2>/dev/null; exit 0;;
@@ -999,6 +1078,376 @@ exit 99
         let _cache = fx.infra.cache.lock().unwrap();
         // Com os três `Mutex` presos, `snapshot()` ainda responde (só usa o `RwLock`).
         assert!(fx.infra.snapshot().is_some());
+    }
+
+    const TUNNEL_BOTH_RUNNING: &str = include_str!("../sharing/fixtures/compose-ps.jsonl");
+    const TUNNEL_GATEWAY_ONLY: &str = include_str!("../sharing/fixtures/compose-ps-gateway-only.jsonl");
+
+    fn tunnel_calls(fx: &Fx) -> Vec<String> {
+        fs::read_to_string(fx.bin.join("tunnel-calls"))
+            .map(|t| t.lines().map(str::to_string).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn tunnel_state_comes_from_a_fresh_probe_on_every_tick_with_a_ready_runtime() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        let first = tick(&fx.ctx, &fx.infra).unwrap();
+        assert_eq!(first.tunnel.state, TunnelState::On);
+        assert_eq!(first.tunnel.gateway_healthy, Some(true));
+        assert!(first.tunnel.checked_at.is_some());
+        // A rodada seguinte sonda de novo (sem cache), sem precisar de "Verificar novamente".
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let second = tick(&fx.ctx, &fx.infra).unwrap();
+        assert_eq!(second.tunnel.state, TunnelState::Off);
+        assert_eq!(second.tunnel.reason, None);
+        assert_eq!(tunnel_calls(&fx).len(), 2);
+    }
+
+    #[test]
+    fn tunnel_probe_failure_with_a_ready_runtime_is_a_problem_never_on() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", "isto não é JSON\n");
+        let snap = tick(&fx.ctx, &fx.infra).unwrap();
+        assert_eq!(snap.tunnel.state, TunnelState::Problem);
+        assert_eq!(snap.tunnel.reason, Some(TunnelReason::ProbeFailed));
+    }
+
+    #[test]
+    fn tunnel_is_off_with_runtime_unavailable_and_probes_nothing_without_a_runtime() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        fs::remove_file(fx.bin.join("running-desktop-linux")).unwrap();
+        let snap = refresh_infra(&fx.ctx, &fx.infra);
+        assert_ne!(snap.runtime.overall, RuntimeOverall::Ready);
+        assert_eq!(snap.tunnel.state, TunnelState::Off);
+        assert_eq!(snap.tunnel.reason, Some(TunnelReason::RuntimeUnavailable));
+        assert_eq!(snap.tunnel.checked_at, None);
+        assert!(tunnel_calls(&fx).is_empty());
+    }
+
+    #[test]
+    fn tunnel_is_off_with_runtime_unavailable_while_the_repository_is_not_ok() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        fx.ctx.settings.set_repo_path(None).unwrap();
+        let snap = refresh_infra(&fx.ctx, &fx.infra);
+        assert_eq!(snap.tunnel.state, TunnelState::Off);
+        assert_eq!(snap.tunnel.reason, Some(TunnelReason::RuntimeUnavailable));
+        assert!(tunnel_calls(&fx).is_empty());
+        assert_eq!(initial_snapshot(&fx.ctx).tunnel.state, TunnelState::Off);
+    }
+
+    #[test]
+    fn starting_comes_from_the_apps_own_operation_not_from_compose() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        assert_eq!(
+            tick(&fx.ctx, &fx.infra).unwrap().tunnel.state,
+            TunnelState::Off
+        );
+        fx.infra
+            .begin_operation(OperationKind::StartTunnel, OperationStage::RunningUp);
+        let during = tick(&fx.ctx, &fx.infra).unwrap();
+        assert_eq!(during.tunnel.state, TunnelState::Starting);
+        // Os campos da sondagem continuam os da sondagem (só o estado vem da operação).
+        assert_eq!(during.tunnel.gateway_healthy, Some(true));
+        fx.infra
+            .finish_operation(OperationKind::StartTunnel, OperationResult::ok(false));
+        assert_eq!(
+            tick(&fx.ctx, &fx.infra).unwrap().tunnel.state,
+            TunnelState::Off
+        );
+    }
+
+    #[test]
+    fn a_running_tunnel_stays_on_while_the_start_operation_is_still_open() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        fx.infra
+            .begin_operation(OperationKind::StartTunnel, OperationStage::RunningUp);
+        assert_eq!(
+            tick(&fx.ctx, &fx.infra).unwrap().tunnel.state,
+            TunnelState::On
+        );
+    }
+
+    #[test]
+    fn opening_the_app_or_starting_the_infrastructure_never_leads_to_starting_or_on() {
+        // FR-003: o `cloudflared` não está em execução; nenhuma operação da stack muda isso.
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        assert_eq!(initial_snapshot(&fx.ctx).tunnel.state, TunnelState::Off);
+        for kind in [
+            OperationKind::StartStack,
+            OperationKind::StartWorkers,
+            OperationKind::PrepareImages,
+        ] {
+            fx.infra.begin_operation(kind, OperationStage::RunningUp);
+            let snap = tick(&fx.ctx, &fx.infra).unwrap();
+            assert_eq!(snap.tunnel.state, TunnelState::Off, "{kind:?}");
+        }
+        // A sondagem só lê (`ps`): nenhum `up` do perfil do túnel parte do temporizador.
+        assert!(tunnel_calls(&fx).iter().all(|c| c.contains(" ps ") && !c.contains(" up ")));
+    }
+
+    #[test]
+    fn the_exit_step_probes_fresh_and_only_a_running_cloudflared_counts() {
+        use crate::sharing::tunnel::TunnelPresence::{Absent, Running};
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), Running);
+        // Sem cache: o estado de agora, não o da rodada anterior.
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), Absent);
+        // `cloudflared` em execução com o gateway fora ainda é túnel ligado para a saída.
+        fx.set("tunnel-ps.out", include_str!("../sharing/fixtures/compose-ps-gateway-exited.jsonl"));
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), Running);
+        // Parado, pausado ou sem nenhum contêiner: nada ligado a perguntar.
+        for text in [
+            include_str!("../sharing/fixtures/compose-ps-cloudflared-exited.jsonl"),
+            include_str!("../sharing/fixtures/compose-ps-cloudflared-paused.jsonl"),
+            "",
+        ] {
+            fx.set("tunnel-ps.out", text);
+            assert_eq!(ops::tunnel_presence_now(&fx.ctx), Absent, "{text:?}");
+        }
+        assert_eq!(tunnel_calls(&fx).len(), 6);
+        assert!(tunnel_calls(&fx).iter().all(|c| c.contains(" ps ") && !c.contains(" up ")));
+    }
+
+    #[test]
+    fn an_unreadable_exit_probe_is_unconfirmed_never_absent() {
+        use crate::sharing::tunnel::TunnelPresence::{Running, Unconfirmed};
+        let fx = Fx::new();
+        // Saída ilegível com o runtime pronto: o app não sabe se o túnel está ligado (dec-054, dec-077).
+        for text in ["isto não é JSON\n", "{\"Service\":\n"] {
+            fx.set("tunnel-ps.out", text);
+            assert_eq!(ops::tunnel_presence_now(&fx.ctx), Unconfirmed, "{text:?}");
+        }
+        // Uma linha legível com `cloudflared` em execução continua valendo `Running`.
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), Running);
+        assert!(tunnel_calls(&fx).iter().all(|c| c.contains(" ps ") && !c.contains(" up ")));
+    }
+
+    #[test]
+    fn the_exit_step_does_not_probe_without_a_ready_runtime_or_in_a_second_instance() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        fs::remove_file(fx.bin.join("running-desktop-linux")).unwrap();
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), crate::sharing::tunnel::TunnelPresence::Absent);
+        let second = Fx::with_lock(true);
+        second.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        assert_eq!(ops::tunnel_presence_now(&second.ctx), crate::sharing::tunnel::TunnelPresence::Absent);
+        assert!(tunnel_calls(&fx).is_empty());
+        assert!(tunnel_calls(&second).is_empty());
+    }
+
+    #[test]
+    fn the_manual_command_comes_from_the_repository_and_the_docker_context() {
+        let fx = Fx::new();
+        let command = ops::tunnel_manual_stop_command(&fx.ctx).unwrap();
+        assert!(command.starts_with("docker --context 'desktop-linux' compose "), "{command}");
+        assert!(command.ends_with("--profile tunnel stop cloudflared"), "{command}");
+        assert!(command.contains(&format!("'{}/stack'", fx.repo.display())), "{command}");
+        // Sem repositório conhecido não há comando para mostrar.
+        fx.ctx.settings.set_repo_path(None).unwrap();
+        assert_eq!(ops::tunnel_manual_stop_command(&fx.ctx), None);
+    }
+
+    // ---- tarefa 3.7: ligar o túnel e registrar o arquivo do token ----
+
+    const TOKEN_MARKER: &str = "MARCADOR-SECRETO-DO-ARQUIVO-DO-TOKEN-0123456789";
+
+    fn token_file(fx: &Fx, name: &str) -> PathBuf {
+        let path = fx.ctx.home.join(name);
+        fs::write(&path, TOKEN_MARKER).unwrap();
+        path
+    }
+
+    fn env_text(fx: &Fx) -> String {
+        fs::read_to_string(fx.repo.join("stack/.env")).unwrap()
+    }
+
+    #[test]
+    fn starting_the_tunnel_needs_the_notice_confirmed_with_exactly_true_and_runs_nothing_otherwise() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        for value in [
+            None,
+            Some(serde_json::json!(false)),
+            Some(serde_json::json!("true")),
+            Some(serde_json::json!(1)),
+            Some(serde_json::Value::Null),
+        ] {
+            let err = ops::start_tunnel(&fx.ctx, &fx.infra, value.as_ref()).unwrap_err();
+            assert_eq!(err.code, ErrorCode::ConfirmationRequired, "{value:?}");
+        }
+        assert!(tunnel_calls(&fx).is_empty());
+        assert!(!fx.infra.operation_active(OperationKind::StartTunnel));
+    }
+
+    #[test]
+    fn starting_the_tunnel_stops_at_the_first_failed_precondition_and_never_runs_up() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let yes = serde_json::json!(true);
+        // Sem arquivo do token registrado: `tunnelNotConfigured`, sem `up`, operação encerrada.
+        let err = ops::start_tunnel(&fx.ctx, &fx.infra, Some(&yes)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::TunnelNotConfigured);
+        assert!(tunnel_calls(&fx).iter().all(|c| !c.contains(" up ")));
+        assert!(!fx.infra.operation_active(OperationKind::StartTunnel));
+        // Outra operação de ciclo de vida em andamento: recusa com aviso (FR-033), nada executado.
+        let held = fx.ctx.gate.begin(OperationKind::StopStack).unwrap();
+        let err = ops::start_tunnel(&fx.ctx, &fx.infra, Some(&yes)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::OperationInProgress);
+        drop(held);
+        let second = Fx::with_lock(true);
+        let err = ops::start_tunnel(&second.ctx, &second.infra, Some(&yes)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::AnotherInstance);
+        // `COMPOSE_PROFILES` no `.env` (FR-043): recusa antes de qualquer `up`.
+        let mut text = env_text(&fx);
+        text.push_str(&format!("{}=tunnel\n", env_file::KEY_COMPOSE_PROFILES));
+        fs::write(fx.repo.join("stack/.env"), text).unwrap();
+        let err = ops::start_tunnel(&fx.ctx, &fx.infra, Some(&yes)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::ComposeProfilesSet);
+    }
+
+    #[test]
+    fn saving_the_token_file_registers_only_the_path_and_never_returns_the_content() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let token = token_file(&fx, "token do túnel");
+        let before = env_text(&fx);
+        assert_eq!(ops::tunnel_config_now(&fx.ctx).status, TokenFileStatus::NotConfigured);
+        let cfg = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, token.to_str().unwrap()).unwrap();
+        assert_eq!(cfg.status, TokenFileStatus::Ok);
+        assert_eq!(cfg.token_file.as_deref(), token.to_str());
+        let after = env_text(&fx);
+        assert!(after.starts_with(&before));
+        assert!(after.contains(&format!("ARTIGO2MD_TUNNEL_TOKEN_FILE={}", token.display())));
+        assert!(!after.contains(TOKEN_MARKER));
+        assert!(!serde_json::to_string(&cfg).unwrap().contains(TOKEN_MARKER));
+        // O que o retrato passa a mostrar é o mesmo.
+        assert_eq!(ops::tunnel_config_now(&fx.ctx), cfg);
+        assert_eq!(tick(&fx.ctx, &fx.infra).unwrap().tunnel.config, cfg);
+    }
+
+    #[test]
+    fn saving_the_token_file_is_refused_while_the_tunnel_is_on_or_starting() {
+        let fx = Fx::new();
+        let token = token_file(&fx, "token");
+        let path = token.to_str().unwrap();
+        let before = env_text(&fx);
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        let err = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err();
+        assert_eq!(err.code, ErrorCode::TunnelRunning);
+        // `cloudflared` em execução com o gateway fora ainda é túnel ligado.
+        fx.set("tunnel-ps.out", include_str!("../sharing/fixtures/compose-ps-gateway-exited.jsonl"));
+        let err = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err();
+        assert_eq!(err.code, ErrorCode::TunnelRunning);
+        // Ligando agora (operação do próprio app), mesmo sem contêiner ainda.
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        fx.infra
+            .begin_operation(OperationKind::StartTunnel, OperationStage::RunningUp);
+        let err = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err();
+        assert_eq!(err.code, ErrorCode::TunnelRunning);
+        assert_eq!(env_text(&fx), before, "nada gravado nas recusas");
+        fx.infra
+            .finish_operation(OperationKind::StartTunnel, OperationResult::ok(false));
+        assert!(ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).is_ok());
+    }
+
+    #[test]
+    fn saving_the_token_file_obeys_the_gate_and_the_repository() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let token = token_file(&fx, "token");
+        let path = token.to_str().unwrap();
+        let held = fx.ctx.gate.begin(OperationKind::StartStack).unwrap();
+        assert_eq!(
+            ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err().code,
+            ErrorCode::OperationInProgress
+        );
+        drop(held);
+        let second = Fx::with_lock(true);
+        let second_token = token_file(&second, "token");
+        assert_eq!(
+            ops::save_tunnel_token_file(&second.ctx, &second.infra, second_token.to_str().unwrap())
+                .unwrap_err()
+                .code,
+            ErrorCode::AnotherInstance
+        );
+        fx.ctx.settings.set_repo_path(None).unwrap();
+        assert_eq!(
+            ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err().code,
+            ErrorCode::RepoInvalid
+        );
+    }
+
+    #[test]
+    fn saving_a_token_file_that_fails_validation_writes_nothing() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let before = env_text(&fx);
+        let empty = fx.ctx.home.join("vazio");
+        fs::write(&empty, "").unwrap();
+        let inside = fx.repo.join("token");
+        fs::write(&inside, TOKEN_MARKER).unwrap();
+        let dollar = fx.ctx.home.join("tok$en");
+        fs::write(&dollar, TOKEN_MARKER).unwrap();
+        for path in [
+            "relativo/token",
+            "",
+            fx.ctx.home.join("inexistente").to_str().unwrap(),
+            fx.ctx.home.to_str().unwrap(),
+            empty.to_str().unwrap(),
+            inside.to_str().unwrap(),
+            dollar.to_str().unwrap(),
+        ] {
+            let err = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err();
+            assert_eq!(err.code, ErrorCode::TunnelTokenFileInvalid, "{path:?}");
+        }
+        assert_eq!(env_text(&fx), before);
+    }
+
+    #[test]
+    fn saving_the_token_file_works_with_the_runtime_down_because_no_container_can_be_running() {
+        let fx = Fx::new();
+        fs::remove_file(fx.bin.join("running-desktop-linux")).unwrap();
+        let token = token_file(&fx, "token");
+        let cfg = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, token.to_str().unwrap()).unwrap();
+        assert_eq!(cfg.status, TokenFileStatus::Ok);
+    }
+
+    #[test]
+    fn checking_a_candidate_path_validates_it_without_writing() {
+        let fx = Fx::new();
+        let token = token_file(&fx, "token");
+        let before = env_text(&fx);
+        let cfg = ops::tunnel_config_for_path(&fx.ctx, token.to_str().unwrap());
+        assert_eq!(cfg.status, TokenFileStatus::Ok);
+        assert_eq!(cfg.token_file.as_deref(), token.to_str());
+        assert_eq!(
+            ops::tunnel_config_for_path(&fx.ctx, "relativo").status,
+            TokenFileStatus::NotAbsolute
+        );
+        assert_eq!(env_text(&fx), before);
+        assert_eq!(ops::tunnel_config_now(&fx.ctx).status, TokenFileStatus::NotConfigured);
+    }
+
+    #[test]
+    fn a_hanging_tunnel_probe_runs_beside_the_services_probe_not_after_it() {
+        let fx = Fx::new();
+        fx.set("ps.hang", "");
+        fx.set("tunnel.hang", "");
+        let started = Instant::now();
+        let snap = tick(&fx.ctx, &fx.infra).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        assert_eq!(snap.tunnel.state, TunnelState::Problem);
+        assert_eq!(snap.tunnel.reason, Some(TunnelReason::ProbeFailed));
     }
 
     #[test]
@@ -1406,6 +1855,18 @@ exit 99
             ],
             summary: Summary::Partial,
             consumer_connected: Some(false),
+            tunnel: TunnelStatus {
+                state: TunnelState::Problem,
+                reason: Some(TunnelReason::GatewayUnhealthy),
+                container_state: Some("running".to_string()),
+                gateway_healthy: Some(false),
+                checked_at: Some("2026-11-26T12:00:03Z".to_string()),
+                config: TunnelConfig {
+                    token_file: Some("/Users/x/segredos/tunnel-token".to_string()),
+                    status: TokenFileStatus::Ok,
+                    wide_mode: false,
+                },
+            },
         }
     }
 
@@ -1439,6 +1900,7 @@ exit 99
             "operations",
             "summary",
             "consumerConnected",
+            "tunnel",
         ] {
             assert!(value.get(key).is_some(), "{key}");
         }

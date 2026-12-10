@@ -5,6 +5,7 @@
   import { errorMessage, messages, warningMessage } from "./lib/messages";
   import { projectsState } from "./lib/projects.svelte";
   import { settings } from "./lib/settings.svelte";
+  import { sharing } from "./lib/sharing.svelte";
   import type { AppError, GuideProgress, OpenFolderInfo, RuntimeKind, View, Warning } from "./lib/types";
   import AssistantView from "./components/AssistantView.svelte";
   import FilesView from "./components/FilesView.svelte";
@@ -12,6 +13,9 @@
   import InstallGuide from "./components/InstallGuide.svelte";
   import ProjectsView from "./components/ProjectsView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
+  import CutAccessDialog from "./components/CutAccessDialog.svelte";
+  import ExitTunnelDialog from "./components/ExitTunnelDialog.svelte";
+  import SharingView from "./components/SharingView.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import StatusBar from "./components/StatusBar.svelte";
 
@@ -23,6 +27,14 @@
 
   let ready = $state(false);
   let view = $state<View>("files");
+  /** Confirmação de cortar todo acesso externo aberta (indicador da barra de status ou cabeçalho da área, FR-014). */
+  let cutOpen = $state(false);
+
+  /** Depois do corte: o retrato da infraestrutura e a lista de tokens (revogados) são relidos. */
+  function afterCut(): void {
+    void infra.recheck();
+    if (sharing.loaded) void sharing.loadTokens();
+  }
   let initialFolder = $state<OpenFolderInfo | null>(null);
   let folderNotice = $state<string | null>(null);
   let banner = $state<string | null>(null);
@@ -100,12 +112,16 @@
         return messages.navAssistant;
       case "infra":
         return messages.navInfra;
+      case "sharing":
+        return messages.navSharing;
       case "settings":
         return messages.navSettings;
     }
   });
 </script>
 
+<!-- Sempre montado, também antes de o app ficar pronto: um pedido de saída com o túnel ligado nunca fica sem o canal (FR-013). -->
+<ExitTunnelDialog />
 {#if ready}
   <div class="app">
     <div class="app-body">
@@ -163,6 +179,11 @@
             {/if}
           </div>
         {/if}
+        {#if view === "sharing"}
+          <div class="view">
+            <SharingView store={sharing} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} onOpenAssistantSettings={() => (view = "settings")} onOpenProjects={() => (view = "projects")} onCut={() => (cutOpen = true)} onRefresh={() => void infra.recheck()} />
+          </div>
+        {/if}
         {#if view === "settings"}
           <div class="view">
             <SettingsView store={settings} />
@@ -170,8 +191,11 @@
         {/if}
       </main>
     </div>
-    <StatusBar {context} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} />
+    <StatusBar {context} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} onCut={() => (cutOpen = true)} />
   </div>
+  {#if cutOpen}
+    <CutAccessDialog snapshot={infra.snapshot} onClose={() => (cutOpen = false)} onResult={afterCut} />
+  {/if}
   {#if infra.closing}
     <div class="closing-overlay" role="status" aria-live="polite">{messages.poolClosing}</div>
   {/if}

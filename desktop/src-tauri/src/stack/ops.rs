@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::error::{AppError, AppResult, ErrorCode};
+use crate::sharing::tunnel::{self, TunnelPresence, TunnelTimings};
+use crate::sharing::token_file::TokenFileStatus;
+use crate::sharing::TunnelConfig;
 use crate::stack::config::{self, StackContext};
 use crate::stack::data_dir::{self, DataDirCheck};
 use crate::stack::env_file::{self, KEY_RABBITMQ_PASS, KEY_RABBITMQ_PORT, KEY_RABBITMQ_USER};
@@ -215,6 +218,166 @@ pub fn stop_stack(ctx: &StackContext, infra: &InfraState) -> AppResult<Lifecycle
             Ok((outcome, outcome.already_in_state))
         },
     )
+}
+
+/// `tunnel_start` (contracts/tauri-commands.md): `privacy_notice_confirmed` precisa ser exatamente
+/// `true` (qualquer outro valor é `confirmationRequired` e nada é executado; o aviso é da interface).
+/// Operação de ciclo de vida (FR-033): aparece como `starting` no retrato enquanto roda.
+pub fn start_tunnel(
+    ctx: &StackContext,
+    infra: &InfraState,
+    privacy_notice_confirmed: Option<&Value>,
+) -> AppResult<LifecycleOutcome> {
+    require_confirmed(privacy_notice_confirmed)?;
+    run_op(
+        ctx,
+        infra,
+        OperationKind::StartTunnel,
+        OperationStage::CheckingRepo,
+        |reporter| {
+            let f = fresh(ctx);
+            let tunnel_ctx = tunnel::TunnelContext {
+                runtime: &f.runtime,
+                repo: &f.repo_check,
+                docker: f.docker.as_ref(),
+                home: &ctx.home,
+            };
+            let outcome = tunnel::start_checked(&tunnel_ctx, &TunnelTimings::default(), reporter)?;
+            Ok((outcome, outcome.already_in_state))
+        },
+    )
+}
+
+/// Repositório conhecido (pasta guardada nas configurações) e se ele passa na conferência.
+fn known_repo(ctx: &StackContext) -> (Option<std::path::PathBuf>, bool) {
+    let settings = ctx.settings.load().settings;
+    let Some(path) = settings.repo_path else {
+        return (None, false);
+    };
+    let path = std::path::PathBuf::from(path);
+    let ok = repo::check(Some(&path), &ctx.located()).is_ok();
+    (Some(path), ok)
+}
+
+/// `TunnelConfig` atual: o caminho registrado no `.env` do repositório, validado agora. Só lê.
+pub fn tunnel_config_now(ctx: &StackContext) -> TunnelConfig {
+    let (repo, ok) = known_repo(ctx);
+    super::tunnel_config_of(repo.as_deref(), ok, &ctx.home)
+}
+
+/// Validação de um caminho candidato (`tunnel_token_file_pick`): não grava nada.
+pub fn tunnel_config_for_path(ctx: &StackContext, path: &str) -> TunnelConfig {
+    let (repo, _) = known_repo(ctx);
+    TunnelConfig::from_registered(Some(path), &ctx.home, repo.as_deref())
+}
+
+/// `tunnel_token_file_save` (research D6): revalida o caminho e o registra em `ARTIGO2MD_TUNNEL_TOKEN_FILE`
+/// de `<repo>/stack/.env`. Exige o portão livre (`operationInProgress` / `anotherInstance`) e o túnel
+/// desligado: com o `cloudflared` em execução, ou ligando, recusa com `tunnelRunning` (trocar o arquivo não
+/// tem efeito até religar). Devolve a configuração relida do `.env`; nunca o conteúdo do arquivo.
+pub fn save_tunnel_token_file(
+    ctx: &StackContext,
+    infra: &InfraState,
+    path: &str,
+) -> AppResult<TunnelConfig> {
+    ctx.gate.ensure_idle()?;
+    let f = fresh(ctx);
+    let repo_path = match (f.settings.repo_path.as_deref(), f.repo_check.is_ok()) {
+        (Some(repo), true) => Path::new(repo),
+        _ => {
+            return Err(AppError::new(
+                ErrorCode::RepoInvalid,
+                "a pasta do repositório não está pronta",
+            ))
+        }
+    };
+    let candidate = TunnelConfig::from_registered(Some(path), &ctx.home, Some(repo_path));
+    if candidate.status != TokenFileStatus::Ok {
+        return Err(AppError::new(
+            ErrorCode::TunnelTokenFileInvalid,
+            "o arquivo do token do túnel não passou na validação",
+        ));
+    }
+    // Trocar o arquivo com o túnel ligado (ou ligando) não tem efeito até religar: recusa. Sem runtime
+    // pronto nenhum contêiner roda, então não há o que sondar.
+    let running = infra.operation_active(OperationKind::StartTunnel)
+        || f.docker.as_ref().is_some_and(|env| {
+            let status = tunnel::probe(env, tunnel::PROBE_TIMEOUT, TunnelConfig::not_configured());
+            tunnel::is_container_running(&status)
+        });
+    if running {
+        return Err(AppError::new(
+            ErrorCode::TunnelRunning,
+            "o túnel está ligado ou ligando; o arquivo do token não foi trocado",
+        ));
+    }
+    env_file::edit(
+        &env_file::env_path(repo_path),
+        &env_file::EnvEdits {
+            tunnel_token_file: Some(path.to_string()),
+            ..env_file::EnvEdits::default()
+        },
+    )?;
+    Ok(tunnel_config_now(ctx))
+}
+
+/// `stop_tunnel` (operação de ciclo de vida, FR-033): desliga só o `cloudflared`. Usada pela saída do app
+/// (FR-013); recusa com `operationInProgress` se outra operação de ciclo de vida estiver em andamento e com
+/// `anotherInstance` na segunda instância. Nunca devolve sucesso com o `cloudflared` ainda em execução.
+pub fn stop_tunnel(ctx: &StackContext, infra: &InfraState) -> AppResult<LifecycleOutcome> {
+    stop_tunnel_as(ctx, infra, OperationKind::StopTunnel)
+}
+
+/// Parte "desligar o túnel" do corte de todo acesso externo (FR-014): o mesmo efeito de `stop_tunnel`, sob a
+/// operação `CutAccess` no mesmo gate (FR-033). Nada é religado depois.
+pub fn cut_tunnel(ctx: &StackContext, infra: &InfraState) -> AppResult<LifecycleOutcome> {
+    stop_tunnel_as(ctx, infra, OperationKind::CutAccess)
+}
+
+fn stop_tunnel_as(
+    ctx: &StackContext,
+    infra: &InfraState,
+    kind: OperationKind,
+) -> AppResult<LifecycleOutcome> {
+    run_op(
+        ctx,
+        infra,
+        kind,
+        OperationStage::CheckingRepo,
+        |reporter| {
+            let f = fresh(ctx);
+            lifecycle::check_stop_preconditions(&f.runtime, &f.repo_check)?;
+            let env = f.docker.as_ref().ok_or_else(docker_not_ready)?;
+            let outcome = tunnel::stop_cloudflared(env, &TunnelTimings::default(), reporter)?;
+            Ok((outcome, outcome.already_in_state))
+        },
+    )
+}
+
+/// O que se sabe do `cloudflared` AGORA (sondagem fresca, sem cache), para a saída do app (FR-013). Sem runtime
+/// pronto, sem repositório válido ou na segunda instância (somente leitura) a resposta é `Absent` e a saída segue
+/// o comportamento existente. Com o runtime pronto e a sondagem falha ou ilegível a resposta é `Unconfirmed`: o
+/// app não pode afirmar que o túnel está desligado, então a saída pergunta (dec-054, dec-077).
+pub fn tunnel_presence_now(ctx: &StackContext) -> TunnelPresence {
+    if ctx.gate.read_only() {
+        return TunnelPresence::Absent;
+    }
+    let f = fresh(ctx);
+    match f.docker.as_ref() {
+        Some(env) => tunnel::presence(&tunnel::probe(
+            env,
+            tunnel::PROBE_TIMEOUT,
+            TunnelConfig::not_configured(),
+        )),
+        None => TunnelPresence::Absent,
+    }
+}
+
+/// Comando manual de desligar (research D5) a partir do repositório e do contexto atuais; só texto.
+pub fn tunnel_manual_stop_command(ctx: &StackContext) -> Option<String> {
+    let f = fresh(ctx);
+    let context = f.docker.as_ref().map(|env| env.context.as_str());
+    tunnel::manual_stop_command(f.settings.repo_path.as_deref(), context)
 }
 
 /// `prepare_images`: o diálogo nativo (`confirmer`) é o controle real; `confirmed` já foi conferido
@@ -876,6 +1039,80 @@ mod tests {
         assert_eq!(
             start_stack(&fx.ctx, &fx.infra).unwrap_err().code,
             ErrorCode::DockerNotReady
+        );
+    }
+
+    #[test]
+    fn stopping_the_tunnel_obeys_the_lifecycle_exclusion_and_never_runs_in_a_second_instance() {
+        // FR-033 aplicado à saída do app (FR-013e): outra operação de ciclo de vida em andamento recusa.
+        let fx = Fx::new();
+        for kind in [
+            OperationKind::StartStack,
+            OperationKind::StopStack,
+            OperationKind::StartTunnel,
+            OperationKind::StopTunnel,
+        ] {
+            let held = fx.ctx.gate.begin(kind).unwrap();
+            assert_eq!(
+                stop_tunnel(&fx.ctx, &fx.infra).unwrap_err().code,
+                ErrorCode::OperationInProgress,
+                "{kind:?}"
+            );
+            drop(held);
+        }
+        // Livre, chega às conferências (sem Docker no teste: dockerNotReady), nunca a um sucesso.
+        assert_eq!(
+            stop_tunnel(&fx.ctx, &fx.infra).unwrap_err().code,
+            ErrorCode::DockerNotReady
+        );
+        assert!(!fx.infra.operation_active(OperationKind::StopTunnel));
+        let second = Fx::with_lock(true);
+        assert_eq!(
+            stop_tunnel(&second.ctx, &second.infra).unwrap_err().code,
+            ErrorCode::AnotherInstance
+        );
+    }
+
+    #[test]
+    fn cutting_the_tunnel_takes_the_cut_access_slot_of_the_same_gate() {
+        // FR-033: o corte é operação de ciclo de vida e usa `CutAccess` no mesmo gate das demais.
+        let fx = Fx::new();
+        for kind in [
+            OperationKind::StartStack,
+            OperationKind::StopStack,
+            OperationKind::StartTunnel,
+            OperationKind::StopTunnel,
+            OperationKind::CutAccess,
+        ] {
+            let held = fx.ctx.gate.begin(kind).unwrap();
+            assert_eq!(
+                cut_tunnel(&fx.ctx, &fx.infra).unwrap_err().code,
+                ErrorCode::OperationInProgress,
+                "{kind:?}"
+            );
+            drop(held);
+        }
+        // Livre, chega às conferências (sem Docker no teste: dockerNotReady), nunca a um sucesso.
+        assert_eq!(
+            cut_tunnel(&fx.ctx, &fx.infra).unwrap_err().code,
+            ErrorCode::DockerNotReady
+        );
+        assert!(!fx.infra.operation_active(OperationKind::CutAccess));
+        let second = Fx::with_lock(true);
+        assert_eq!(
+            cut_tunnel(&second.ctx, &second.infra).unwrap_err().code,
+            ErrorCode::AnotherInstance
+        );
+    }
+
+    #[test]
+    fn without_a_docker_or_a_repository_the_tunnel_is_not_running_and_there_is_no_manual_command() {
+        let fx = Fx::new();
+        assert_eq!(tunnel_presence_now(&fx.ctx), TunnelPresence::Absent);
+        assert_eq!(tunnel_manual_stop_command(&fx.ctx), None);
+        assert_eq!(
+            tunnel_presence_now(&Fx::with_lock(true).ctx),
+            TunnelPresence::Absent
         );
     }
 

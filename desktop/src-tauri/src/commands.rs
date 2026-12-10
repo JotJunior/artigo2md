@@ -93,7 +93,7 @@ pub fn open_folder_path(state: &AppState, picked: &Path) -> AppResult<OpenFolder
     Ok(OpenFolderResponse { folder: Some(info) })
 }
 
-async fn run_blocking<T, F>(f: F) -> AppResult<T>
+pub(crate) async fn run_blocking<T, F>(f: F) -> AppResult<T>
 where
     T: Send + 'static,
     F: FnOnce() -> AppResult<T> + Send + 'static,
