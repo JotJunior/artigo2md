@@ -67,6 +67,10 @@ export const ICONS = {
   api: "M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4M9 3 7 13",
   cpu: "M5 4h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM6.5 1.75V4M9.5 1.75V4M6.5 12v2.25M9.5 12v2.25M1.75 6.5H4M1.75 9.5H4M12 6.5h2.25M12 9.5h2.25",
   terminal: `${WINDOW}M4.5 6l2.25 2L4.5 10M8.5 10.25h3`,
+
+  // Compartilhamento externo: três nós ligados
+  share:
+    "M12.25 5.25a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5zM3.75 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5zM12.25 14.25a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5zM5.3 6.9l5.4-2.8M5.3 9.1l5.4 2.8",
 } as const;
 
 export type IconName = keyof typeof ICONS;

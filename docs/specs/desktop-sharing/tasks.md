@@ -263,50 +263,50 @@ Ref: FR-028; research D11; docs/specs/chat-engine/contracts/chat-http.md (campo 
 
 Ref: plan.md §Source Code; data-model.md; research D1
 
-- [ ] 5.1.1 Escrever os testes (vermelhos) do store: tokens paginados, cache de rótulos, estado do túnel vindo do snapshot, e ausência de qualquer persistência do valor do token (`localStorage` e afins)
-- [ ] 5.1.2 Acrescentar `View "sharing"`, `TunnelStatus`, `TunnelConfig`, `SharingSettings`, `CutResult`, `ExitPrompt`, `GatewayToken`, `AccessRecord` em `desktop/src/lib/types.ts`
-- [ ] 5.1.3 Criar `desktop/src/lib/sharing.ts` (`call<T>` dos comandos) e `desktop/src/lib/sharing.svelte.ts` (store)
-- [ ] 5.1.4 Rodar `npm test` em `desktop/`
+- [x] 5.1.1 Escrever os testes (vermelhos) do store: tokens paginados, cache de rótulos, estado do túnel vindo do snapshot, e ausência de qualquer persistência do valor do token (`localStorage` e afins)
+- [x] 5.1.2 Acrescentar `View "sharing"`, `TunnelStatus`, `TunnelConfig`, `SharingSettings`, `CutResult`, `ExitPrompt`, `GatewayToken`, `AccessRecord` em `desktop/src/lib/types.ts`
+- [x] 5.1.3 Criar `desktop/src/lib/sharing.ts` (`call<T>` dos comandos) e `desktop/src/lib/sharing.svelte.ts` (store)
+- [x] 5.1.4 Rodar `npm test` em `desktop/`
 
 ### 5.2 Catálogo de mensagens em português `[A]`
 
 Ref: FR-035, SC-007, SC-009; docs/specs/chat-gateway/data-model.md (lista fechada de `outcome`)
 
-- [ ] 5.2.1 Escrever os testes (vermelhos) de que todo texto da feature está em português e de que `outcome`, `method` e `source` desconhecidos aparecem pelo valor original
-- [ ] 5.2.2 Extrair da lista fechada de `data-model.md` da `chat-gateway` os valores de `outcome` e escrever a tradução de cada um em `messages.ts`, sem inventar valor fora da lista
-- [ ] 5.2.3 Escrever os textos de estados do túnel, dos estados de token, dos motivos de bloqueio e dos estados vazios definidos em 1.2.1
-- [ ] 5.2.4 Rodar `npm test` em `desktop/`
+- [x] 5.2.1 Escrever os testes (vermelhos) de que todo texto da feature está em português e de que `outcome`, `method` e `source` desconhecidos aparecem pelo valor original
+- [x] 5.2.2 Extrair da lista fechada de `data-model.md` da `chat-gateway` os valores de `outcome` e escrever a tradução de cada um em `messages.ts`, sem inventar valor fora da lista
+- [x] 5.2.3 Escrever os textos de estados do túnel, dos estados de token, dos motivos de bloqueio e dos estados vazios definidos em 1.2.1
+- [x] 5.2.4 Rodar `npm test` em `desktop/`
 
 ### 5.3 Entrada "Compartilhamento" e container com abas `[A]`
 
 Ref: FR-036, FR-037; plan.md `SharingView.svelte`; memória do projeto "Disposição estilo JetBrains"
 
-- [ ] 5.3.1 Escrever os testes (vermelhos) de que a entrada aparece na faixa de ícones e de que a área abre com a infraestrutura parada mostrando o motivo em português e o atalho ao painel de infraestrutura
-- [ ] 5.3.2 Acrescentar a entrada em `Sidebar.svelte` e o ícone em `desktop/src/lib/icons.ts`
-- [ ] 5.3.3 Criar `SharingView.svelte` com as abas Túnel / Tokens / Registros e o bloco da view em `App.svelte`
-- [ ] 5.3.4 Teste de que "Arquivos", "Projetos", "Configurações" e o painel de infraestrutura seguem utilizáveis com a infraestrutura parada (FR-037)
-- [ ] 5.3.5 Rodar `npm test` em `desktop/`
+- [x] 5.3.1 Escrever os testes (vermelhos) de que a entrada aparece na faixa de ícones e de que a área abre com a infraestrutura parada mostrando o motivo em português e o atalho ao painel de infraestrutura
+- [x] 5.3.2 Acrescentar a entrada em `Sidebar.svelte` e o ícone em `desktop/src/lib/icons.ts`
+- [x] 5.3.3 Criar `SharingView.svelte` com as abas Túnel / Tokens / Registros e o bloco da view em `App.svelte`
+- [x] 5.3.4 Teste de que "Arquivos", "Projetos", "Configurações" e o painel de infraestrutura seguem utilizáveis com a infraestrutura parada (FR-037)
+- [x] 5.3.5 Rodar `npm test` em `desktop/`
 
 ### 5.4 Painel do túnel, aviso de privacidade e assistente indisponível `[C]`
 
 Ref: FR-001, FR-002, FR-004, FR-008, FR-011, FR-012, SC-002; research D12
 
-- [ ] 5.4.1 Escrever os testes (vermelhos) de que "Ligar túnel" abre o aviso com os pontos (i), (ii) e (iii) de FR-002, de que cancelar ou fechar o aviso não chama o comando, de que não existe opção de "não mostrar de novo" e de que só a confirmação envia `privacyNoticeConfirmed: true`
-- [ ] 5.4.2 Criar `PrivacyNoticeDialog.svelte` e `TunnelPanel.svelte` com os quatro estados em texto e o horário da última verificação, sem afirmar "acessível pela internet"
-- [ ] 5.4.3 Lembrete resumido do aviso com ações de desligar e cortar sempre que o estado "ligado" for exibido (FR-011)
-- [ ] 5.4.4 Campo opcional de endereço público rotulado "informado por você", sem verificação nem abertura (FR-008)
-- [ ] 5.4.5 Aviso de assistente indisponível lendo o comando existente `assistant_availability_get`, com atalho às configurações do assistente (FR-012)
-- [ ] 5.4.6 Rodar `npm test` em `desktop/`
+- [x] 5.4.1 Escrever os testes (vermelhos) de que "Ligar túnel" abre o aviso com os pontos (i), (ii) e (iii) de FR-002, de que cancelar ou fechar o aviso não chama o comando, de que não existe opção de "não mostrar de novo" e de que só a confirmação envia `privacyNoticeConfirmed: true`
+- [x] 5.4.2 Criar `PrivacyNoticeDialog.svelte` e `TunnelPanel.svelte` com os quatro estados em texto e o horário da última verificação, sem afirmar "acessível pela internet"
+- [x] 5.4.3 Lembrete resumido do aviso com ações de desligar e cortar sempre que o estado "ligado" for exibido (FR-011)
+- [x] 5.4.4 Campo opcional de endereço público rotulado "informado por você", sem verificação nem abertura (FR-008)
+- [x] 5.4.5 Aviso de assistente indisponível lendo o comando existente `assistant_availability_get`, com atalho às configurações do assistente (FR-012)
+- [x] 5.4.6 Rodar `npm test` em `desktop/`
 
 ### 5.5 Configuração inicial do túnel e guia estático `[A]`
 
 Ref: FR-009, FR-010, US6; research D3; plan.md `sharing-guide.ts`
 
-- [ ] 5.5.1 Escrever os testes (vermelhos) de que o guia não faz chamada de rede, não abre o navegador, mostra endereços como texto copiável e traz a fonte e a data de cada passo
-- [ ] 5.5.2 Criar `desktop/src/lib/sharing-guide.ts` só com os fatos da tabela de research D3 (incluindo `http://gateway:8000` do README) e o passo final de "Rotate token" (texto da tarefa 1.4.2)
-- [ ] 5.5.3 Fluxo de indicar o arquivo (seletor nativo, validação, mostrar o caminho e nunca o conteúdo) e a volta ao passo de configuração quando o arquivo some (US6-4)
-- [ ] 5.5.4 Teste de que cada motivo de recusa de `TunnelConfig.status` tem mensagem própria em português
-- [ ] 5.5.5 Rodar `npm test` em `desktop/`
+- [x] 5.5.1 Escrever os testes (vermelhos) de que o guia não faz chamada de rede, não abre o navegador, mostra endereços como texto copiável e traz a fonte e a data de cada passo
+- [x] 5.5.2 Criar `desktop/src/lib/sharing-guide.ts` só com os fatos da tabela de research D3 (incluindo `http://gateway:8000` do README) e o passo final de "Rotate token" (texto da tarefa 1.4.2)
+- [x] 5.5.3 Fluxo de indicar o arquivo (seletor nativo, validação, mostrar o caminho e nunca o conteúdo) e a volta ao passo de configuração quando o arquivo some (US6-4)
+- [x] 5.5.4 Teste de que cada motivo de recusa de `TunnelConfig.status` tem mensagem própria em português
+- [x] 5.5.5 Rodar `npm test` em `desktop/`
 
 ---
 

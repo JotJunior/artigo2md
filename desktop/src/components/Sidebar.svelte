@@ -82,6 +82,17 @@
     <button
       type="button"
       class="nav-item"
+      class:active={view === "sharing"}
+      aria-current={view === "sharing" ? "page" : undefined}
+      title={messages.navSharing}
+      onclick={() => onSelect("sharing")}
+    >
+      <Icon name="share" />
+      <span class="visually-hidden">{messages.navSharing}</span>
+    </button>
+    <button
+      type="button"
+      class="nav-item"
       class:active={view === "settings"}
       aria-current={view === "settings" ? "page" : undefined}
       title={messages.navSettings}

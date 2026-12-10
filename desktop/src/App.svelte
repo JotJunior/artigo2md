@@ -5,6 +5,7 @@
   import { errorMessage, messages, warningMessage } from "./lib/messages";
   import { projectsState } from "./lib/projects.svelte";
   import { settings } from "./lib/settings.svelte";
+  import { sharing } from "./lib/sharing.svelte";
   import type { AppError, GuideProgress, OpenFolderInfo, RuntimeKind, View, Warning } from "./lib/types";
   import AssistantView from "./components/AssistantView.svelte";
   import FilesView from "./components/FilesView.svelte";
@@ -12,6 +13,7 @@
   import InstallGuide from "./components/InstallGuide.svelte";
   import ProjectsView from "./components/ProjectsView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
+  import SharingView from "./components/SharingView.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import StatusBar from "./components/StatusBar.svelte";
 
@@ -100,6 +102,8 @@
         return messages.navAssistant;
       case "infra":
         return messages.navInfra;
+      case "sharing":
+        return messages.navSharing;
       case "settings":
         return messages.navSettings;
     }
@@ -161,6 +165,11 @@
             {:else}
               <InfraPanel store={infra} onOpenGuide={(target) => void openGuide(target)} onOpenSettings={() => (view = "settings")} />
             {/if}
+          </div>
+        {/if}
+        {#if view === "sharing"}
+          <div class="view">
+            <SharingView store={sharing} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} onOpenAssistantSettings={() => (view = "settings")} onRefresh={() => void infra.recheck()} />
           </div>
         {/if}
         {#if view === "settings"}

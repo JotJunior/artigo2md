@@ -201,7 +201,7 @@ describe("Sidebar: entrada Infraestrutura e indicador (10.1, FR-025, FR-042)", (
     const p = props();
     render(Sidebar, p);
     const items = Array.from(target.querySelectorAll<HTMLButtonElement>(".nav-item"));
-    expect(items).toHaveLength(5);
+    expect(items).toHaveLength(6);
     expect(items[3]!.textContent).toContain("Infraestrutura");
     items[3]!.click();
     expect(p.onSelect).toHaveBeenCalledWith("infra");
@@ -1107,7 +1107,7 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     nav(3).click();
     await tick();
     expect(target.querySelector(".infra-view")).not.toBeNull();
-    nav(4).click();
+    nav(5).click();
     await tick();
     expect(target.querySelector(".infra-view")).toBeNull();
     expect(target.querySelector(".settings-view")).not.toBeNull();
@@ -1124,7 +1124,7 @@ describe("App: view 'infra' e integração (10.6, FR-003, FR-024)", () => {
     await tick();
     expect(target.querySelector(".files-view")).not.toBeNull();
     expect(target.querySelector(".banner")).toBeNull();
-    nav(4).click();
+    nav(5).click();
     await tick();
     expect(target.querySelector(".settings-view")).not.toBeNull();
     expect(target.querySelector('input[name="appearance"]')).not.toBeNull();

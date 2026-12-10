@@ -147,7 +147,7 @@ export type ImageStatus =
   | "projectUnavailable";
 
 /** Telas da barra lateral. */
-export type View = "files" | "projects" | "assistant" | "settings" | "infra";
+export type View = "files" | "projects" | "assistant" | "settings" | "infra" | "sharing";
 
 // ---- desktop-projects: modelos IPC (espelho de src-tauri/src/project_model.rs) ----
 
@@ -541,6 +541,163 @@ export interface InfraSnapshot {
   consumerConnected: boolean | null;
   tunnel: TunnelStatus;
 }
+
+// ---- desktop-sharing: tipos da área "Compartilhamento" (data-model.md e contracts/tauri-commands.md) ----
+
+export const EXIT_POLICIES = ["ask", "stopAndExit", "exitWithoutStopping"] as const;
+export type ExitPolicy = (typeof EXIT_POLICIES)[number];
+
+/** Configurações da área (`sharing-settings.json`); `publicAddress` é texto informado, nunca verificado nem aberto. */
+export interface SharingSettings {
+  schemaVersion: 1;
+  exitPolicy: ExitPolicy;
+  publicAddress: string | null;
+}
+
+/** Resposta de `tunnel_token_file_pick`: `path` nulo = seletor fechado. Não grava nada. */
+export interface TunnelTokenFilePick {
+  path: string | null;
+  check: TunnelConfig;
+}
+
+/**
+ * Espelho de `GatewayToken` do contrato (`gateway-local-http.md`), em snake_case como a API. Nunca traz o valor do
+ * token. `state` e `blocked_reason` são texto: valor novo da API aparece pelo original (FR-025, SC-009).
+ */
+export interface GatewayToken {
+  id: number;
+  label: string;
+  project_ids: number[];
+  expires_at: string;
+  /** Decimal em texto, mostrado exatamente como veio (FR-023). */
+  cost_cap_usd: string;
+  state: string;
+  computed_usd: string;
+  unpriced_responses: number;
+  unpriced_limit: number;
+  local_zero_responses: number;
+  blocked_reason: string | null;
+  created_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+}
+
+/** Estados do token do gateway conhecidos (`GatewayToken.state`); valor novo da API aparece pelo original. */
+export const TOKEN_STATES = ["active", "expired", "revoked"] as const;
+export type TokenState = (typeof TOKEN_STATES)[number];
+
+/** Motivos de bloqueio de token ativo (`GatewayToken.blocked_reason`). */
+export const BLOCKED_REASONS = ["cost_cap_reached", "unpriced_limit_reached"] as const;
+export type BlockedReason = (typeof BLOCKED_REASONS)[number];
+
+/**
+ * Lista fechada de `outcome` do registro de acessos, na ordem de `docs/specs/chat-gateway/data-model.md` (AccessRecord,
+ * 22 valores). O teste confere esta lista contra o documento; valor fora dela aparece pelo original (SC-009).
+ */
+export const ACCESS_OUTCOMES = [
+  "accepted",
+  "token_invalid",
+  "token_expired",
+  "token_revoked",
+  "project_not_allowed",
+  "not_found",
+  "route_not_found",
+  "rate_limited",
+  "origin_blocked",
+  "cost_cap_reached",
+  "unpriced_limit_reached",
+  "generation_limit",
+  "origin_not_allowed",
+  "invalid_request",
+  "validation_failed",
+  "payload_too_large",
+  "unsupported_media_type",
+  "conversation_busy",
+  "project_archived",
+  "assistant_unavailable",
+  "unavailable",
+  "internal_error",
+] as const;
+export type AccessOutcome = (typeof ACCESS_OUTCOMES)[number];
+
+/** Conjunto fixo de `method` (`CHECK` do data-model da chat-gateway). */
+export const ACCESS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "OTHER"] as const;
+export type AccessMethod = (typeof ACCESS_METHODS)[number];
+
+/** `source` do registro: quem gravou. */
+export const ACCESS_SOURCES = ["api", "gateway"] as const;
+export type AccessSource = (typeof ACCESS_SOURCES)[number];
+
+/** Entrada de `gateway_token_issue` (os quatro campos de `IssueTokenInput`). */
+export interface IssueTokenInput {
+  label: string;
+  projectIds: number[];
+  expiresAt: string;
+  costCapUsd: string;
+}
+
+/** Resposta da emissão: `token` (o valor) existe SÓ aqui e nunca vai a store, armazenamento ou registro (FR-020). */
+export interface IssuedToken {
+  gatewayToken: GatewayToken;
+  token: string;
+}
+
+export interface TokenList {
+  tokens: GatewayToken[];
+}
+
+export interface RevokeTokenResult {
+  token: GatewayToken;
+  cancelled_generations: number;
+}
+
+/** Espelho de `AccessRecord` do contrato; `outcome`, `method` e `source` desconhecidos aparecem pelo original. */
+export interface AccessRecord {
+  id: number;
+  occurred_at: string;
+  method: string;
+  route: string;
+  status: number;
+  outcome: string;
+  origin: string | null;
+  occurrences: number;
+  source: string;
+}
+
+export interface AccessRecordPage {
+  token: GatewayToken;
+  access_records: AccessRecord[];
+}
+
+export const TUNNEL_CUT_RESULTS = ["stopped", "alreadyOff", "failed", "busy"] as const;
+export type TunnelCutResult = (typeof TUNNEL_CUT_RESULTS)[number];
+
+export const TOKENS_CUT_RESULTS = ["revoked", "failed"] as const;
+export type TokensCutResult = (typeof TOKENS_CUT_RESULTS)[number];
+
+/** Resposta de `sharing_cut_all`: as contagens vêm só da API, nunca estimadas. */
+export interface CutResult {
+  tunnel: TunnelCutResult;
+  tunnelManualCommand: string | null;
+  tokens: TokensCutResult;
+  revokedTokens: number | null;
+  cancelledGenerations: number | null;
+  tokensErrorCode: string | null;
+  complete: boolean;
+  nothingToCut: boolean;
+}
+
+export const EXIT_PROMPT_KINDS = ["ask", "stopFailed"] as const;
+export type ExitPromptKind = (typeof EXIT_PROMPT_KINDS)[number];
+
+/** Pergunta do núcleo ao fechar o app com o túnel ligado (canal de `sharing_exit_watch`). */
+export interface ExitPrompt {
+  kind: ExitPromptKind;
+  manualCommand: string | null;
+}
+
+export const EXIT_CHOICES = ["stopAndExit", "exitWithoutStopping", "cancel", "retry", "exitAnyway"] as const;
+export type ExitChoice = (typeof EXIT_CHOICES)[number];
 
 export interface GuideProgress {
   /** `null` = ainda na comparação dos runtimes. */
