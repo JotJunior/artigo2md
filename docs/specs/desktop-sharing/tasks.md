@@ -595,3 +595,24 @@ Ref: task 4.1.2 · tipo: `unrequested` · severidade: `LOW`
 - [x] 9.5.1 Revisar `desktop/src-tauri/src/api_client/gateway.rs` (`list_all_gateway_tokens`): decidir manter, documentar retroativamente ou remover — Resolvido: decisão: manter, documentada retroativamente no doc comment de `list_all_gateway_tokens` (sem chamador em produção; equivalente do núcleo de `SharingStore.loadAllLabels`, coberto pelos testes de FR-044; a guarda "página cheia sem item novo" é defensiva e fica registrada); nenhum helper é removido (`is_last_page`/`append_unique` são o mecanismo único de FR-044)
 
 <!-- converge-key: 3cc6182b8068 -->
+
+## FASE 10 - Convergência
+
+> Fase gerada automaticamente pela skill `converge` (reconciliação
+> spec-vs-código). Cada tarefa abaixo corresponde a um achado (`Gap`)
+> entre o que `spec.md`/`plan.md`/`tasks.md` descreveram e o estado
+> presente do código. Tarefas sem o prefixo `[Revisar]` são acionáveis
+> (`missing`/`partial`/`contradicts`); tarefas com `[Revisar]` são item de
+> revisão (`unrequested`, FR-013) — nunca "implementar", o código já
+> existe. Append-only: esta fase nunca reescreve fases/tarefas anteriores
+> do arquivo (FR-009).
+
+### 10.1 Estado do túnel mostrado como "desligado" antes da primeira verificação `[C]`
+
+Ref: FR-001 · tipo: `partial` · severidade: `MEDIUM`
+
+FR-001 manda ler o estado do túnel da situação real "a cada abertura do app", "nunca presumido". Antes da primeira rodada de verificação, o núcleo devolve o retrato inicial (`desktop/src-tauri/src/stack/mod.rs`, `initial_snapshot`, com `runtime.checkedAt` vazio "para a interface mostrar 'verificando'") e o túnel nele vem de `sharing::evaluate(false, ...)`, isto é, `off`. `TunnelPanel.svelte` e o cabeçalho de `SharingView.svelte` só mostram `messages.sharingInfraChecking` quando `snapshot`/`tunnel` é `null`; com o retrato inicial exibem "desligado" (com "ainda não verificado"), afirmando um estado que ainda não foi lido — justamente o caso de reabrir o app com o túnel deixado ligado (US2, cenário 5). O caso "runtime verificado e fora do ar" (`runtime.checkedAt` preenchido) continua sendo dedução legítima (`off` com `runtimeUnavailable`, research D2) e não muda.
+
+- [ ] 10.1.1 Implementar em `desktop/src/components/TunnelPanel.svelte` e `desktop/src/components/SharingView.svelte` conforme FR-001: com `snapshot.runtime.checkedAt === ""` (retrato inicial, ainda não verificado), tratar o túnel como não lido (mesmo ramo de `tunnel === null`: "verificando", sem pílula de estado e sem ações de ligar), sem alterar o núcleo Rust (teste vermelho primeiro, montando os dois componentes com o retrato inicial)
+
+<!-- converge-key: 01083e08a07e -->

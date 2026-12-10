@@ -1,1 +1,2 @@
 <!-- converge-status: outcome=actionable; provenance=gate; at=2026-12-10T09:44:48Z; actionable=4; tasks-digest=052d62f89cd8 -->
+<!-- converge-status: outcome=actionable; provenance=gate; at=2026-12-10T09:59:10Z; actionable=1; tasks-digest=c4cd3eb8df71; note=re-converge pos-FASE 9: 9.1-9.4 confirmados no codigo (FR-032, FR-011, FR-033, FR-034 fechados), FR-001 (retrato inicial mostra tunel desligado antes da 1a verificacao) reclassificado de incerto para partial MEDIUM, FASE 10 -->
