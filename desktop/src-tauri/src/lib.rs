@@ -49,6 +49,7 @@ use tauri::{Manager, RunEvent, Url, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use sharing::exit::{ExitChoice, ExitCoordinator, ExitEnv, ExitPrompt, StopFailure};
+use sharing::tunnel::TunnelPresence;
 use sharing::settings::{ExitPolicy, SharingSettingsStore};
 
 /// A janela só navega para a origem do próprio app: o esquema `tauri` em produção e
@@ -132,8 +133,8 @@ struct AppExitEnv {
 }
 
 impl ExitEnv for AppExitEnv {
-    fn tunnel_running(&self) -> bool {
-        stack::ops::tunnel_running_now(&self.app.state::<stack::config::StackContext>())
+    fn tunnel_presence(&self) -> TunnelPresence {
+        stack::ops::tunnel_presence_now(&self.app.state::<stack::config::StackContext>())
     }
 
     fn policy(&self) -> ExitPolicy {

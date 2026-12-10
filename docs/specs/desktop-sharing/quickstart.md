@@ -92,6 +92,9 @@ Os **[manual]** são do operador, com a conta Cloudflare real; o agente não os 
 3. "Desligar e sair" com `stop` falhando. **Expected**: comando manual, "Tentar de novo" / "Sair assim mesmo".
 4. `exitPolicy = "stopAndExit"` → fechar. **Expected**: sem pergunta; `stop` chamado; app encerra.
 5. Túnel desligado → fechar. **Expected**: nenhum diálogo novo (comportamento existente).
+5.bis. `exitPolicy = "ask"`, `ps` falso com saída ilegível → fechar. **Expected**: diálogo (`askUnconfirmed`) com os mesmos três botões e
+   texto de que o estado do túnel não pôde ser confirmado; com `"stopAndExit"` tenta desligar; com `"exitWithoutStopping"` sai
+   (dec-054, dec-077).
 6. "Parar infraestrutura" com túnel ligado. **Expected**: `stop cloudflared` antes do `down.sh`; ao fim, `ps` sem `cloudflared` em
    execução (SC-005).
 7. [manual] Com a conta real: ligar o túnel, "Parar infraestrutura" e conferir que o `down.sh` termina sem erro de rede `edge`

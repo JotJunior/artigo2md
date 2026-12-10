@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Saída do app com o túnel ligado (feature desktop-sharing, tarefa 7.2; FR-013, FR-042; US2-8, US2-9). Sempre montado
+  // Saída do app com o túnel ligado ou sem confirmação do estado (feature desktop-sharing, tarefa 7.2; FR-013, FR-042; US2-8, US2-9). Sempre montado
   // pelo `App.svelte`: registra o canal da pergunta (`sharing_exit_watch`) ao montar. O núcleo (`sharing/exit.rs`) decide
   // quando perguntar e o que fazer; aqui só se mostra a pergunta (padrão "Desligar e sair") e se envia a escolha. Falha ao
   // desligar mostra o comando manual com "Tentar de novo" e "Sair assim mesmo". Fechar sem escolher (Esc, clique fora,
@@ -107,7 +107,7 @@
       use:dialogFocus={{ onClose: requestClose }}
     >
       <div class="dialog-heading">
-        <h2 id="exit-title">{prompt.kind === "ask" ? messages.exitAskTitle : messages.exitFailedTitle}</h2>
+        <h2 id="exit-title">{prompt.kind === "ask" ? messages.exitAskTitle : prompt.kind === "askUnconfirmed" ? messages.exitUnconfirmedTitle : messages.exitFailedTitle}</h2>
         <button
           type="button"
           class="icon-button icon-button-small dialog-close"
@@ -120,8 +120,8 @@
         </button>
       </div>
 
-      {#if prompt.kind === "ask"}
-        <p>{messages.exitAskText}</p>
+      {#if prompt.kind === "ask" || prompt.kind === "askUnconfirmed"}
+        <p>{prompt.kind === "ask" ? messages.exitAskText : messages.exitUnconfirmedText}</p>
         <p class="field-hint">{messages.exitKeepsOnNote}</p>
       {:else}
         {#if prompt.manualCommand !== null}
@@ -144,7 +144,7 @@
       {/if}
 
       <div class="dialog-actions">
-        {#if prompt.kind === "ask"}
+        {#if prompt.kind === "ask" || prompt.kind === "askUnconfirmed"}
           <button type="button" class="button" disabled={working || stopping} onclick={() => void send("cancel")}>{messages.cancel}</button>
           <button type="button" class="button" disabled={working || stopping} onclick={() => void send("exitWithoutStopping")}>{messages.exitWithoutStopping}</button>
           <button type="button" class="button button-primary" bind:this={primaryButton} disabled={working || stopping} onclick={() => void send("stopAndExit")}>{messages.exitStopAndExit}</button>

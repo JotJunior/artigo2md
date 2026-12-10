@@ -77,6 +77,7 @@ const dialogButton = (label: string): HTMLButtonElement | undefined =>
 const MANUAL = "docker compose -p artigo2md --profile tunnel stop cloudflared";
 const ask: ExitPrompt = { kind: "ask", manualCommand: null };
 const failed: ExitPrompt = { kind: "stopFailed", manualCommand: MANUAL };
+const unconfirmed: ExitPrompt = { kind: "askUnconfirmed", manualCommand: null };
 
 function mountDialog(decideImpl: (choice: ExitChoice) => Promise<null> = async () => null) {
   let push: (prompt: ExitPrompt) => void = () => undefined;
@@ -164,6 +165,50 @@ describe("pergunta de saída (7.2.1, FR-013, US2-8)", () => {
     h.target.querySelector<HTMLElement>(".dialog-backdrop")!.click();
     await tick();
     expect(decide).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("pergunta de saída com a sondagem sem confirmação (dec-054, dec-077)", () => {
+  it("diz que o estado do túnel não pôde ser confirmado e oferece as mesmas três opções, com 'Desligar e sair' no foco", async () => {
+    const { show, decide } = mountDialog();
+    await show(unconfirmed);
+    const box = dialog()!;
+    expect(box.textContent).toContain(messages.exitUnconfirmedTitle);
+    expect(box.textContent).toContain(messages.exitUnconfirmedText);
+    expect(messages.exitUnconfirmedText).toMatch(/não foi possível confirmar/i);
+    expect(messages.exitUnconfirmedText).toMatch(/pode estar ligado/);
+    expect(box.textContent).toContain(messages.exitKeepsOnNote);
+    expect(box.textContent).not.toContain(messages.exitAskText);
+    expect(dialogButton(messages.exitStopAndExit)).toBeDefined();
+    expect(dialogButton(messages.exitWithoutStopping)).toBeDefined();
+    expect(dialogButton(messages.cancel)).toBeDefined();
+    expect(document.activeElement).toBe(dialogButton(messages.exitStopAndExit));
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("cada botão envia a escolha da pergunta inicial e fechar sem escolher vale cancelar", async () => {
+    for (const [label, choice] of [
+      [messages.exitWithoutStopping, "exitWithoutStopping"],
+      [messages.cancel, "cancel"],
+    ] as const) {
+      const { show, decide } = mountDialog();
+      await show(unconfirmed);
+      dialogButton(label)!.click();
+      await tick();
+      expect(decide).toHaveBeenCalledExactlyOnceWith(choice);
+      expect(dialog()).toBeNull();
+    }
+    const { show, decide } = mountDialog();
+    await show(unconfirmed);
+    dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await tick();
+    expect(decide).toHaveBeenCalledExactlyOnceWith("cancel");
+    const second = mountDialog();
+    await second.show(unconfirmed);
+    dialogButton(messages.exitStopAndExit)!.click();
+    await tick();
+    expect(second.decide).toHaveBeenCalledExactlyOnceWith("stopAndExit");
+    expect(dialog()!.querySelector("[role=status]")!.textContent).toContain(messages.exitStopping);
   });
 });
 

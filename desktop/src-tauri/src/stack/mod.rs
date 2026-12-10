@@ -1194,26 +1194,41 @@ exit 99
 
     #[test]
     fn the_exit_step_probes_fresh_and_only_a_running_cloudflared_counts() {
+        use crate::sharing::tunnel::TunnelPresence::{Absent, Running};
         let fx = Fx::new();
         fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
-        assert!(ops::tunnel_running_now(&fx.ctx));
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), Running);
         // Sem cache: o estado de agora, não o da rodada anterior.
         fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
-        assert!(!ops::tunnel_running_now(&fx.ctx));
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), Absent);
         // `cloudflared` em execução com o gateway fora ainda é túnel ligado para a saída.
         fx.set("tunnel-ps.out", include_str!("../sharing/fixtures/compose-ps-gateway-exited.jsonl"));
-        assert!(ops::tunnel_running_now(&fx.ctx));
-        // Parado, pausado ou sondagem ilegível: a saída segue o comportamento existente.
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), Running);
+        // Parado, pausado ou sem nenhum contêiner: nada ligado a perguntar.
         for text in [
             include_str!("../sharing/fixtures/compose-ps-cloudflared-exited.jsonl"),
             include_str!("../sharing/fixtures/compose-ps-cloudflared-paused.jsonl"),
-            "isto não é JSON\n",
             "",
         ] {
             fx.set("tunnel-ps.out", text);
-            assert!(!ops::tunnel_running_now(&fx.ctx), "{text:?}");
+            assert_eq!(ops::tunnel_presence_now(&fx.ctx), Absent, "{text:?}");
         }
-        assert_eq!(tunnel_calls(&fx).len(), 7);
+        assert_eq!(tunnel_calls(&fx).len(), 6);
+        assert!(tunnel_calls(&fx).iter().all(|c| c.contains(" ps ") && !c.contains(" up ")));
+    }
+
+    #[test]
+    fn an_unreadable_exit_probe_is_unconfirmed_never_absent() {
+        use crate::sharing::tunnel::TunnelPresence::{Running, Unconfirmed};
+        let fx = Fx::new();
+        // Saída ilegível com o runtime pronto: o app não sabe se o túnel está ligado (dec-054, dec-077).
+        for text in ["isto não é JSON\n", "{\"Service\":\n"] {
+            fx.set("tunnel-ps.out", text);
+            assert_eq!(ops::tunnel_presence_now(&fx.ctx), Unconfirmed, "{text:?}");
+        }
+        // Uma linha legível com `cloudflared` em execução continua valendo `Running`.
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), Running);
         assert!(tunnel_calls(&fx).iter().all(|c| c.contains(" ps ") && !c.contains(" up ")));
     }
 
@@ -1222,10 +1237,10 @@ exit 99
         let fx = Fx::new();
         fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
         fs::remove_file(fx.bin.join("running-desktop-linux")).unwrap();
-        assert!(!ops::tunnel_running_now(&fx.ctx));
+        assert_eq!(ops::tunnel_presence_now(&fx.ctx), crate::sharing::tunnel::TunnelPresence::Absent);
         let second = Fx::with_lock(true);
         second.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
-        assert!(!ops::tunnel_running_now(&second.ctx));
+        assert_eq!(ops::tunnel_presence_now(&second.ctx), crate::sharing::tunnel::TunnelPresence::Absent);
         assert!(tunnel_calls(&fx).is_empty());
         assert!(tunnel_calls(&second).is_empty());
     }

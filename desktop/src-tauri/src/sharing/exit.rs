@@ -17,6 +17,7 @@ use tauri::ipc::Channel;
 use tauri_plugin_dialog::MessageDialogResult;
 
 use crate::sharing::settings::ExitPolicy;
+use crate::sharing::tunnel::TunnelPresence;
 
 /// Tipo da pergunta (`ExitPrompt.kind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -24,6 +25,9 @@ use crate::sharing::settings::ExitPolicy;
 pub enum ExitPromptKind {
     /// Pergunta inicial: "Desligar e sair" / "Sair sem desligar" / "Cancelar".
     Ask,
+    /// Mesma pergunta e mesmos botões, mas a sondagem não conseguiu confirmar se o túnel está ligado
+    /// (`compose ps` falhou ou veio ilegível): o texto diz que o estado não foi confirmado.
+    AskUnconfirmed,
     /// O desligamento falhou: "Tentar de novo" / "Sair assim mesmo" / "Cancelar".
     StopFailed,
 }
@@ -55,7 +59,7 @@ impl ExitChoice {
             (kind, self),
             (_, ExitChoice::Cancel)
                 | (
-                    ExitPromptKind::Ask,
+                    ExitPromptKind::Ask | ExitPromptKind::AskUnconfirmed,
                     ExitChoice::StopAndExit | ExitChoice::ExitWithoutStopping
                 )
                 | (
@@ -86,8 +90,9 @@ impl PromptSink for Channel<ExitPrompt> {
 
 /// Tudo o que o coordenador pede ao mundo.
 pub trait ExitEnv: Send + Sync {
-    /// Sondagem FRESCA: o `cloudflared` está em execução agora?
-    fn tunnel_running(&self) -> bool;
+    /// Sondagem FRESCA: o `cloudflared` está em execução agora? `Unconfirmed` quando a sondagem falhou ou veio
+    /// ilegível: o app não pode afirmar que o túnel está desligado (dec-054, dec-077).
+    fn tunnel_presence(&self) -> TunnelPresence;
     /// Preferência de saída vigente (`ask` se nada guardado).
     fn policy(&self) -> ExitPolicy;
     /// Desliga o túnel como operação de ciclo de vida (FR-033). `Ok` só com o túnel realmente desligado.
@@ -151,7 +156,9 @@ impl ExitCoordinator {
             state.busy = true;
         }
         // Sondagem fresca, fora do `Mutex` (pode levar segundos).
-        if !self.env.tunnel_running() {
+        // Só `Absent` segue direto; sondagem que não confirma nada vale como "possivelmente ligado".
+        let presence = self.env.tunnel_presence();
+        if presence == TunnelPresence::Absent {
             self.lock().busy = false;
             return false;
         }
@@ -165,7 +172,12 @@ impl ExitCoordinator {
                 true
             }
             ExitPolicy::Ask => {
-                self.present(ExitPromptKind::Ask, None);
+                let kind = if presence == TunnelPresence::Unconfirmed {
+                    ExitPromptKind::AskUnconfirmed
+                } else {
+                    ExitPromptKind::Ask
+                };
+                self.present(kind, None);
                 true
             }
         }
@@ -262,7 +274,9 @@ impl ExitCoordinator {
 /// Botões do diálogo nativo (Sim / Não / Cancelar), por tipo de pergunta.
 pub fn native_labels(kind: ExitPromptKind) -> (&'static str, &'static str, &'static str) {
     match kind {
-        ExitPromptKind::Ask => ("Desligar e sair", "Sair sem desligar", "Cancelar"),
+        ExitPromptKind::Ask | ExitPromptKind::AskUnconfirmed => {
+            ("Desligar e sair", "Sair sem desligar", "Cancelar")
+        }
         ExitPromptKind::StopFailed => ("Tentar de novo", "Sair assim mesmo", "Cancelar"),
     }
 }
@@ -271,6 +285,7 @@ pub fn native_labels(kind: ExitPromptKind) -> (&'static str, &'static str, &'sta
 pub fn native_title(kind: ExitPromptKind) -> &'static str {
     match kind {
         ExitPromptKind::Ask => "Túnel externo ligado",
+        ExitPromptKind::AskUnconfirmed => "Túnel externo possivelmente ligado",
         ExitPromptKind::StopFailed => "Não foi possível desligar o túnel",
     }
 }
@@ -280,6 +295,10 @@ pub fn native_message(prompt: &ExitPrompt) -> String {
     match prompt.kind {
         ExitPromptKind::Ask => "O túnel de acesso externo está ligado. Saindo sem desligar, o acesso \
             externo continua ligado sem o app aberto. Deseja desligar o túnel antes de sair?"
+            .to_string(),
+        ExitPromptKind::AskUnconfirmed => "Não foi possível confirmar se o túnel de acesso externo está ligado: \
+            o estado dele não pôde ser lido agora. Ele pode estar ligado, e saindo sem desligar o acesso externo \
+            continua ligado sem o app aberto. Deseja tentar desligar o túnel antes de sair?"
             .to_string(),
         ExitPromptKind::StopFailed => match prompt.manual_command.as_deref() {
             Some(command) => format!(
@@ -298,7 +317,9 @@ pub fn native_message(prompt: &ExitPrompt) -> String {
 pub fn native_choice(kind: ExitPromptKind, result: &MessageDialogResult) -> ExitChoice {
     let (yes_label, no_label, _) = native_labels(kind);
     let (yes, no) = match kind {
-        ExitPromptKind::Ask => (ExitChoice::StopAndExit, ExitChoice::ExitWithoutStopping),
+        ExitPromptKind::Ask | ExitPromptKind::AskUnconfirmed => {
+            (ExitChoice::StopAndExit, ExitChoice::ExitWithoutStopping)
+        }
         ExitPromptKind::StopFailed => (ExitChoice::Retry, ExitChoice::ExitAnyway),
     };
     match result {
@@ -353,6 +374,8 @@ mod tests {
 
     struct FakeEnv {
         running: AtomicBool,
+        /// A sondagem não conseguiu confirmar nada (`compose ps` falhou ou veio ilegível).
+        unconfirmed: AtomicBool,
         policy: Mutex<ExitPolicy>,
         stops: Mutex<VecDeque<Result<(), StopFailure>>>,
         natives: Mutex<VecDeque<ExitChoice>>,
@@ -366,6 +389,7 @@ mod tests {
         fn new(running: bool, policy: ExitPolicy) -> Arc<Self> {
             Arc::new(Self {
                 running: AtomicBool::new(running),
+                unconfirmed: AtomicBool::new(false),
                 policy: Mutex::new(policy),
                 stops: Mutex::new(VecDeque::new()),
                 natives: Mutex::new(VecDeque::new()),
@@ -374,6 +398,11 @@ mod tests {
                 stop_calls: AtomicUsize::new(0),
                 resumes: AtomicUsize::new(0),
             })
+        }
+        fn unreadable(policy: ExitPolicy) -> Arc<Self> {
+            let env = Self::new(false, policy);
+            env.unconfirmed.store(true, Ordering::SeqCst);
+            env
         }
         fn script_stops(&self, results: Vec<Result<(), StopFailure>>) {
             *self.stops.lock().unwrap() = results.into();
@@ -390,9 +419,15 @@ mod tests {
     }
 
     impl ExitEnv for FakeEnv {
-        fn tunnel_running(&self) -> bool {
+        fn tunnel_presence(&self) -> TunnelPresence {
             self.probes.fetch_add(1, Ordering::SeqCst);
-            self.running.load(Ordering::SeqCst)
+            if self.unconfirmed.load(Ordering::SeqCst) {
+                TunnelPresence::Unconfirmed
+            } else if self.running.load(Ordering::SeqCst) {
+                TunnelPresence::Running
+            } else {
+                TunnelPresence::Absent
+            }
         }
         fn policy(&self) -> ExitPolicy {
             *self.policy.lock().unwrap()
@@ -824,6 +859,143 @@ mod tests {
         assert!(coordinator.begin_close());
         assert!(first.kinds().is_empty());
         assert_eq!(second.kinds(), [ExitPromptKind::Ask]);
+    }
+
+    // ---- sondagem que não confirma nada (dec-054, resposta do operador em dec-077) ---------------
+
+    #[test]
+    fn the_unconfirmed_prompt_serializes_with_its_own_kind() {
+        let prompt = ExitPrompt {
+            kind: ExitPromptKind::AskUnconfirmed,
+            manual_command: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&prompt).unwrap(),
+            serde_json::json!({"kind": "askUnconfirmed", "manualCommand": null})
+        );
+    }
+
+    #[test]
+    fn with_ask_an_unreadable_probe_never_exits_without_asking() {
+        let env = FakeEnv::unreadable(ExitPolicy::Ask);
+        let sink = FakeSink::new();
+        let coordinator = ExitCoordinator::new(env.clone());
+        coordinator.watch(sink.clone());
+        assert!(coordinator.begin_close(), "o fechamento fica suspenso");
+        assert_eq!(sink.kinds(), [ExitPromptKind::AskUnconfirmed]);
+        assert_eq!((env.stops(), env.resumes()), (0, 0));
+        // As mesmas três respostas da pergunta inicial valem; as da falha, não.
+        coordinator.decide(ExitChoice::Retry);
+        coordinator.decide(ExitChoice::ExitAnyway);
+        assert_eq!((env.stops(), env.resumes()), (0, 0));
+        env.script_stops(vec![Ok(())]);
+        coordinator.decide(ExitChoice::StopAndExit);
+        assert_eq!((env.stops(), env.resumes()), (1, 1));
+    }
+
+    #[test]
+    fn an_unreadable_probe_follows_exit_without_stopping_and_cancel_like_the_ask_prompt() {
+        let env = FakeEnv::unreadable(ExitPolicy::Ask);
+        let sink = FakeSink::new();
+        let coordinator = ExitCoordinator::new(env.clone());
+        coordinator.watch(sink.clone());
+        assert!(coordinator.begin_close());
+        coordinator.decide(ExitChoice::Cancel);
+        assert_eq!((env.stops(), env.resumes()), (0, 0));
+        assert!(coordinator.begin_close(), "liberado: pergunta de novo");
+        coordinator.decide(ExitChoice::ExitWithoutStopping);
+        assert_eq!((env.stops(), env.resumes()), (0, 1));
+        assert_eq!(
+            sink.kinds(),
+            [
+                ExitPromptKind::AskUnconfirmed,
+                ExitPromptKind::AskUnconfirmed
+            ]
+        );
+    }
+
+    #[test]
+    fn with_stop_and_exit_an_unreadable_probe_tries_to_stop_and_a_failure_still_asks() {
+        let env = FakeEnv::unreadable(ExitPolicy::StopAndExit);
+        let sink = FakeSink::new();
+        let coordinator = ExitCoordinator::new(env.clone());
+        coordinator.watch(sink.clone());
+        env.script_stops(vec![fail()]);
+        assert!(coordinator.begin_close());
+        assert_eq!(env.stops(), 1);
+        assert_eq!(sink.kinds(), [ExitPromptKind::StopFailed]);
+        assert_eq!(env.resumes(), 0);
+
+        let env = FakeEnv::unreadable(ExitPolicy::StopAndExit);
+        let coordinator = ExitCoordinator::new(env.clone());
+        env.script_stops(vec![Ok(())]);
+        assert!(coordinator.begin_close());
+        assert_eq!((env.stops(), env.resumes()), (1, 1));
+    }
+
+    #[test]
+    fn with_exit_without_stopping_an_unreadable_probe_exits_without_asking() {
+        let env = FakeEnv::unreadable(ExitPolicy::ExitWithoutStopping);
+        let sink = FakeSink::new();
+        let coordinator = ExitCoordinator::new(env.clone());
+        coordinator.watch(sink.clone());
+        assert!(!coordinator.begin_close());
+        assert!(sink.kinds().is_empty());
+        assert_eq!((env.stops(), env.resumes()), (0, 0));
+    }
+
+    #[test]
+    fn the_native_dialog_covers_the_unconfirmed_prompt_with_the_ask_buttons() {
+        let env = FakeEnv::unreadable(ExitPolicy::Ask);
+        let coordinator = ExitCoordinator::new(env.clone());
+        env.script_natives(vec![ExitChoice::ExitWithoutStopping]);
+        assert!(coordinator.begin_close());
+        assert_eq!(
+            env.native_prompts.lock().unwrap().as_slice(),
+            [ExitPrompt {
+                kind: ExitPromptKind::AskUnconfirmed,
+                manual_command: None
+            }]
+        );
+        assert_eq!((env.stops(), env.resumes()), (0, 1));
+        assert_eq!(
+            native_labels(ExitPromptKind::AskUnconfirmed),
+            native_labels(ExitPromptKind::Ask)
+        );
+        use MessageDialogResult as R;
+        assert_eq!(
+            native_choice(ExitPromptKind::AskUnconfirmed, &R::Yes),
+            ExitChoice::StopAndExit
+        );
+        assert_eq!(
+            native_choice(ExitPromptKind::AskUnconfirmed, &R::No),
+            ExitChoice::ExitWithoutStopping
+        );
+        assert_eq!(
+            native_choice(ExitPromptKind::AskUnconfirmed, &R::Ok),
+            ExitChoice::Cancel
+        );
+    }
+
+    #[test]
+    fn the_unconfirmed_text_is_honest_that_the_state_could_not_be_confirmed() {
+        let prompt = ExitPrompt {
+            kind: ExitPromptKind::AskUnconfirmed,
+            manual_command: None,
+        };
+        let text = native_message(&prompt);
+        assert!(text.contains("Não foi possível confirmar"), "{text}");
+        assert!(text.contains("pode estar ligado"), "{text}");
+        assert!(text.contains("continua ligado"), "{text}");
+        assert!(
+            !text.contains("está ligado."),
+            "não afirma o que não confirmou: {text}"
+        );
+        assert_ne!(native_title(ExitPromptKind::AskUnconfirmed), "");
+        assert_ne!(
+            native_title(ExitPromptKind::AskUnconfirmed),
+            native_title(ExitPromptKind::Ask)
+        );
     }
 
     // ---- diálogo nativo: textos e botões ---------------------------------------------------------

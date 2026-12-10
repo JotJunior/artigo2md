@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::error::{AppError, AppResult, ErrorCode};
-use crate::sharing::tunnel::{self, TunnelTimings};
+use crate::sharing::tunnel::{self, TunnelPresence, TunnelTimings};
 use crate::sharing::token_file::TokenFileStatus;
 use crate::sharing::TunnelConfig;
 use crate::stack::config::{self, StackContext};
@@ -354,18 +354,23 @@ fn stop_tunnel_as(
     )
 }
 
-/// O `cloudflared` está em execução AGORA (sondagem fresca, sem cache)? Para a saída do app (FR-013): sem
-/// runtime pronto, sem repositório válido, na segunda instância (somente leitura) ou com a sondagem
-/// ilegível a resposta é `false` e a saída segue o comportamento existente.
-pub fn tunnel_running_now(ctx: &StackContext) -> bool {
+/// O que se sabe do `cloudflared` AGORA (sondagem fresca, sem cache), para a saída do app (FR-013). Sem runtime
+/// pronto, sem repositório válido ou na segunda instância (somente leitura) a resposta é `Absent` e a saída segue
+/// o comportamento existente. Com o runtime pronto e a sondagem falha ou ilegível a resposta é `Unconfirmed`: o
+/// app não pode afirmar que o túnel está desligado, então a saída pergunta (dec-054, dec-077).
+pub fn tunnel_presence_now(ctx: &StackContext) -> TunnelPresence {
     if ctx.gate.read_only() {
-        return false;
+        return TunnelPresence::Absent;
     }
     let f = fresh(ctx);
-    f.docker.as_ref().is_some_and(|env| {
-        let status = tunnel::probe(env, tunnel::PROBE_TIMEOUT, TunnelConfig::not_configured());
-        tunnel::is_container_running(&status)
-    })
+    match f.docker.as_ref() {
+        Some(env) => tunnel::presence(&tunnel::probe(
+            env,
+            tunnel::PROBE_TIMEOUT,
+            TunnelConfig::not_configured(),
+        )),
+        None => TunnelPresence::Absent,
+    }
 }
 
 /// Comando manual de desligar (research D5) a partir do repositório e do contexto atuais; só texto.
@@ -1103,9 +1108,12 @@ mod tests {
     #[test]
     fn without_a_docker_or_a_repository_the_tunnel_is_not_running_and_there_is_no_manual_command() {
         let fx = Fx::new();
-        assert!(!tunnel_running_now(&fx.ctx));
+        assert_eq!(tunnel_presence_now(&fx.ctx), TunnelPresence::Absent);
         assert_eq!(tunnel_manual_stop_command(&fx.ctx), None);
-        assert!(!tunnel_running_now(&Fx::with_lock(true).ctx));
+        assert_eq!(
+            tunnel_presence_now(&Fx::with_lock(true).ctx),
+            TunnelPresence::Absent
+        );
     }
 
     #[test]

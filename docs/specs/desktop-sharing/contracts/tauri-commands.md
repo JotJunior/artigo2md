@@ -113,7 +113,7 @@ runtime indisponível ⇒ `"failed"` com comando manual; senão o mesmo efeito d
 
 **Request**: `{ "choice": ExitChoice }`. **Response**: `null`. A escolha chega como texto e é conferida à mão: valor desconhecido é `invalidParams` (nada é executado); uma escolha que não responde à pergunta aberta (ou sem pergunta aberta) é ignorada. `stopAndExit`/`retry` desligam o túnel (operação `StopTunnel`) e, se
 der certo, retomam o fechamento existente; falha ⇒ novo `ExitPrompt { kind: "stopFailed" }`. `exitWithoutStopping`/`exitAnyway`
-retomam o fechamento sem desligar. `cancel` libera o fechamento suspenso sem encerrar; é também o que a interface envia quando o diálogo é fechado sem escolha (Esc, clique fora, botão de fechar), nos dois tipos de `ExitPrompt` (FR-042).
+retomam o fechamento sem desligar. `cancel` libera o fechamento suspenso sem encerrar; é também o que a interface envia quando o diálogo é fechado sem escolha (Esc, clique fora, botão de fechar), nos três tipos de `ExitPrompt` (FR-042). `ExitPrompt.kind = "askUnconfirmed"` (sondagem na saída falha ou ilegível, FR-013d) responde às mesmas escolhas de `"ask"`.
 
 ## Alterações em comandos existentes
 

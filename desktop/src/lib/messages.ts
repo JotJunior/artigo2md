@@ -728,6 +728,9 @@ export const messages = {
   // desktop-sharing, saída do app com o túnel ligado (FR-013, FR-042; textos do diálogo nativo de `sharing/exit.rs`).
   exitAskTitle: "Túnel externo ligado",
   exitAskText: "O túnel de acesso externo está ligado. Deseja desligá-lo antes de sair?",
+  exitUnconfirmedTitle: "Túnel externo possivelmente ligado",
+  exitUnconfirmedText:
+    "Não foi possível confirmar se o túnel de acesso externo está ligado: o estado dele não pôde ser lido agora. Ele pode estar ligado. Deseja tentar desligá-lo antes de sair?",
   exitKeepsOnNote: "Saindo sem desligar, o acesso externo continua ligado, mesmo com o app fechado.",
   exitStopAndExit: "Desligar e sair",
   exitWithoutStopping: "Sair sem desligar",

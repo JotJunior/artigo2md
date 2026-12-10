@@ -439,10 +439,10 @@ Ref: Constitution IV; CLAUDE.md "Regras do projeto"; SC-008
 
 Ref: quickstart cenários 1, 3, 5, 8 (passo 7) e 9; SC-001, SC-003; plan.md R3, R4, R5
 
-- [!] 8.5.1 Operador: ligar o túnel com a conta Cloudflare real, conferir de fora que responde com token válido e deixa de responder ao desligar (cenário 3)
-- [!] 8.5.2 Operador: "Parar infraestrutura" com o túnel ligado e conferir que o `down.sh` termina sem erro de rede `edge` e que não resta `cloudflared` (cenário 8, passo 7; R3)
-- [!] 8.5.3 Operador: seguir o guia do zero, conferir os nomes de menu e a leitura do arquivo `0600` pelo contêiner e cronometrar emitir e copiar um token (cenário 9, SC-001; R4)
-- [!] 8.5.4 Operador: medir o corte com a infraestrutura saudável (cenário 5, SC-003) e registrar ajustes dos tempos-limite em Decisão (R5)
+- [!] 8.5.1 (adiada pelo operador (dec-077): conferência manual com conta Cloudflare real antes do merge) Operador: ligar o túnel com a conta Cloudflare real, conferir de fora que responde com token válido e deixa de responder ao desligar (cenário 3)
+- [!] 8.5.2 (adiada pelo operador (dec-077): conferência manual com conta Cloudflare real antes do merge) Operador: "Parar infraestrutura" com o túnel ligado e conferir que o `down.sh` termina sem erro de rede `edge` e que não resta `cloudflared` (cenário 8, passo 7; R3)
+- [!] 8.5.3 (adiada pelo operador (dec-077): conferência manual com conta Cloudflare real antes do merge) Operador: seguir o guia do zero, conferir os nomes de menu e a leitura do arquivo `0600` pelo contêiner e cronometrar emitir e copiar um token (cenário 9, SC-001; R4)
+- [!] 8.5.4 (adiada pelo operador (dec-077): conferência manual com conta Cloudflare real antes do merge) Operador: medir o corte com a infraestrutura saudável (cenário 5, SC-003) e registrar ajustes dos tempos-limite em Decisão (R5)
 
 ### 8.6 Reconciliação da documentação `[M]`
 
@@ -452,6 +452,12 @@ Ref: spec.md "Delta Requirements" (reconciliação de docs); CLAUDE.md (mapa do 
 - [x] 8.6.2 Atualizar `desktop/README.md` e o mapa do repositório do `CLAUDE.md` com o módulo `sharing/` e a área "Compartilhamento", se a mudança alterar o que lá está descrito — `desktop/README.md` ganhou a seção "Compartilhamento"; o mapa do `CLAUDE.md` não enumera módulos do núcleo Rust nem áreas do app, então não foi alterado
 - [x] 8.6.3 Atualizar `data-model.md`, `contracts/` e `plan.md` onde a implementação tiver divergido de `[PROPOSTA]`, usando a skill `reconcile-docs` — `reconcile-docs` sobre desktop-sharing: marcas [PROPOSTA] confirmadas, mensagem de `tunnelTokenFileInvalid` e citações de linha corrigidas; tempos-limite 120 s e 30 s mantidos como [PROPOSTA] até a medição do operador (R5)
 - [x] 8.6.4 Marcar o item `desktop-sharing` do roadmap conforme a convenção existente, se houver — não há convenção de marcação de conclusão no `docs/roadmap.md` (a tabela não tem coluna de status): nada a marcar
+
+### 8.7 Resposta do operador ao block-004 (dec-077) `[A]`
+
+Ref: spec.md FR-013(d); research.md Decision 9; dec-054, dec-077
+
+- [x] 8.7 Saída do app com a sondagem do túnel falha ou ilegível: tratar como "possivelmente ligado" e perguntar, respeitando `exitPolicy` (teste vermelho primeiro) — `TunnelPresence` (`Running`/`Absent`/`Unconfirmed`) em `sharing/tunnel.rs` e `ops::tunnel_presence_now`; `ExitPrompt.kind = askUnconfirmed` (mesmos botões, texto próprio) no núcleo e em `ExitTunnelDialog`; segunda instância, runtime não pronto e repositório inválido seguem sem pergunta (outro caminho); spec FR-013(d), research D9, data-model, contrato e quickstart 8.5.bis reconciliados
 
 ---
 
@@ -489,8 +495,8 @@ flowchart TD
 | 5 - Interface base, tunel e configuracao | 5 | 24 | C |
 | 6 - Interface tokens, registros e corte | 5 | 25 | C |
 | 7 - Interface conversas, saida e configuracoes | 3 | 13 | A |
-| 8 - Testes, verificacao e documentacao | 6 | 25 | C |
-| **Total** | **41** | **199** | - |
+| 8 - Testes, verificacao e documentacao | 7 | 26 | C |
+| **Total** | **42** | **200** | - |
 
 ## Escopo Coberto
 

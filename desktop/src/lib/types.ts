@@ -687,7 +687,7 @@ export interface CutResult {
   nothingToCut: boolean;
 }
 
-export const EXIT_PROMPT_KINDS = ["ask", "stopFailed"] as const;
+export const EXIT_PROMPT_KINDS = ["ask", "askUnconfirmed", "stopFailed"] as const;
 export type ExitPromptKind = (typeof EXIT_PROMPT_KINDS)[number];
 
 /** Pergunta do núcleo ao fechar o app com o túnel ligado (canal de `sharing_exit_watch`). */

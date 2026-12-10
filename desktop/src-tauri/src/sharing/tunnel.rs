@@ -105,6 +105,29 @@ pub fn is_container_running(status: &TunnelStatus) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case("running"))
 }
 
+/// O que a sondagem da saída do app sabe do `cloudflared` (FR-013; dec-054, resposta do operador em dec-077).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TunnelPresence {
+    /// `cloudflared` em execução.
+    Running,
+    /// Confirmado que não há nada ligado a perguntar (parado, pausado, sem contêiner), ou não há como sondar
+    /// (sem runtime pronto, sem repositório válido, segunda instância).
+    Absent,
+    /// A sondagem rodou com o runtime pronto mas falhou ou veio ilegível: o túnel pode estar ligado.
+    Unconfirmed,
+}
+
+/// Classifica uma sondagem para a saída do app: só uma falha de sondagem (`probeFailed`) é `Unconfirmed`.
+pub fn presence(status: &TunnelStatus) -> TunnelPresence {
+    if is_container_running(status) {
+        TunnelPresence::Running
+    } else if status.reason == Some(TunnelReason::ProbeFailed) {
+        TunnelPresence::Unconfirmed
+    } else {
+        TunnelPresence::Absent
+    }
+}
+
 /// O contêiner terminou (não vai passar a `running` sozinho).
 fn is_container_finished(status: &TunnelStatus) -> bool {
     status

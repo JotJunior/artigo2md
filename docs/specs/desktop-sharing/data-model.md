@@ -150,7 +150,7 @@ Regras: o `Debug` do tipo no Rust mascara `token`; o valor é registrado no `Mas
 
 | Field | Type | Description |
 |-------|------|-------------|
-| kind | `"ask"` \| `"stopFailed"` | pergunta inicial ou falha ao desligar |
+| kind | `"ask"` \| `"askUnconfirmed"` \| `"stopFailed"` | pergunta inicial, pergunta inicial com o estado do túnel não confirmado (mesmos botões; texto próprio, dec-054/dec-077) ou falha ao desligar |
 | manualCommand | string \| null | só em `stopFailed` |
 
 `ExitChoice` (entrada de `sharing_exit_decide`): `"stopAndExit"` \| `"exitWithoutStopping"` \| `"cancel"` \| `"retry"` \|

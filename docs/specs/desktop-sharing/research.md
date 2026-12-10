@@ -191,6 +191,12 @@ Implementação (tarefa 3.6): o diálogo nativo usa `MessageDialogButtons::YesNo
 representa as três escolhas de FR-013(a) e fechar o diálogo precisa resultar em "Cancelar" (FR-042). Também por isso a saída
 da segunda instância (somente leitura, sem como desligar) segue o fechamento existente sem pergunta.
 Encerramento forçado não é tratado (FR-013d).
+Sondagem sem confirmação (dec-054, resposta do operador em dec-077): `ops::tunnel_presence_now` devolve `Running`, `Absent` ou
+`Unconfirmed`. `Unconfirmed` é só a falha de sondagem (`probeFailed`: `compose ps` com erro, tempo esgotado ou JSON ilegível) com o
+runtime pronto; vale "possivelmente ligado", e o fechamento suspende como com `Running`: `ask` abre o `ExitPrompt` de `kind`
+`askUnconfirmed` (mesmos botões, texto que diz que o estado não pôde ser confirmado), `stopAndExit` tenta desligar e
+`exitWithoutStopping` sai. A segunda instância (somente leitura, sem como desligar, toda operação recusada) e a saída sem runtime
+pronto ou sem repositório válido são outro caminho: seguem como `Absent`, sem pergunta.
 
 **Rationale**: não há `Emitter` no app (mapeamento de 2026-12-09); `Channel` é o padrão existente de núcleo → interface.
 
