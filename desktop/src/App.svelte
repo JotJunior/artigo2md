@@ -13,6 +13,7 @@
   import InstallGuide from "./components/InstallGuide.svelte";
   import ProjectsView from "./components/ProjectsView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
+  import CutAccessDialog from "./components/CutAccessDialog.svelte";
   import SharingView from "./components/SharingView.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import StatusBar from "./components/StatusBar.svelte";
@@ -25,6 +26,14 @@
 
   let ready = $state(false);
   let view = $state<View>("files");
+  /** Confirmação de cortar todo acesso externo aberta (indicador da barra de status ou cabeçalho da área, FR-014). */
+  let cutOpen = $state(false);
+
+  /** Depois do corte: o retrato da infraestrutura e a lista de tokens (revogados) são relidos. */
+  function afterCut(): void {
+    void infra.recheck();
+    if (sharing.loaded) void sharing.loadTokens();
+  }
   let initialFolder = $state<OpenFolderInfo | null>(null);
   let folderNotice = $state<string | null>(null);
   let banner = $state<string | null>(null);
@@ -169,7 +178,7 @@
         {/if}
         {#if view === "sharing"}
           <div class="view">
-            <SharingView store={sharing} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} onOpenAssistantSettings={() => (view = "settings")} onRefresh={() => void infra.recheck()} />
+            <SharingView store={sharing} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} onOpenAssistantSettings={() => (view = "settings")} onOpenProjects={() => (view = "projects")} onCut={() => (cutOpen = true)} onRefresh={() => void infra.recheck()} />
           </div>
         {/if}
         {#if view === "settings"}
@@ -179,8 +188,11 @@
         {/if}
       </main>
     </div>
-    <StatusBar {context} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} />
+    <StatusBar {context} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} onCut={() => (cutOpen = true)} />
   </div>
+  {#if cutOpen}
+    <CutAccessDialog onClose={() => (cutOpen = false)} onResult={afterCut} />
+  {/if}
   {#if infra.closing}
     <div class="closing-overlay" role="status" aria-live="polite">{messages.poolClosing}</div>
   {/if}

@@ -323,6 +323,147 @@ export const messages = {
   sharingGuidePageUpdated: "página atualizada em",
   sharingGuideChecked: "conferido em",
 
+  // desktop-sharing, formulário de emissão de token (tarefa 6.1; FR-018, FR-019, FR-041). Nenhum limite superior de
+  // validade ou de teto aparece aqui: quem o define é a API (FR-019).
+  tokenNew: "Novo token",
+  tokenFormTitle: "Novo token",
+  tokenFormIntro: "Informe todos os campos. A validade e o teto não têm valor sugerido: a escolha é sua.",
+  tokenFormErrorsTitle: "Corrija os campos abaixo para emitir o token:",
+  tokenLabelLabel: "Rótulo",
+  tokenLabelHint: "De 1 a 200 caracteres, para você reconhecer o token depois.",
+  tokenProjectsLegend: "Projetos liberados",
+  tokenProjectsHint: "Marque ao menos um projeto ativo. O token só alcança os projetos marcados.",
+  tokenProjectsLoading: "Carregando os projetos ativos…",
+  tokenProjectsLoadFailed: "Não foi possível carregar os projetos. Tente de novo.",
+  tokenProjectsRetry: "Tentar de novo",
+  tokenExpiresLabel: "Validade (data e hora)",
+  tokenExpiresHint: "A API recusa uma validade acima do máximo configurado pelo operador; se isso acontecer, o campo é indicado.",
+  tokenExpiresZone: "Fuso horário usado",
+  tokenCostCapLabel: "Teto de custo (US$)",
+  tokenCostCapHint:
+    "Use vírgula ou ponto como separador decimal, de 1 a 6 casas, sem separador de milhar (exemplos: 5 ou 5,25). A API recusa um teto acima do máximo configurado; se isso acontecer, o campo é indicado.",
+  tokenIssue: "Emitir token",
+  tokenIssuing: "Emitindo…",
+  tokenErrLabelEmpty: "Rótulo: informe de 1 a 200 caracteres.",
+  tokenErrLabelLength: "Rótulo: use no máximo 200 caracteres.",
+  tokenErrLabelControl: "Rótulo: não use caracteres de controle.",
+  tokenErrProjects: "Projetos liberados: marque ao menos um projeto.",
+  tokenErrExpiresEmpty: "Validade: informe a data e a hora.",
+  tokenErrExpiresInvalid: "Validade: a data e a hora informadas não existem.",
+  tokenErrExpiresPast: "Validade: informe um momento no futuro.",
+  tokenErrCostEmpty: "Teto de custo: informe um valor em dólares.",
+  tokenErrCostFormat: "Teto de custo: use só dígitos, com vírgula ou ponto e de 1 a 6 casas decimais (por exemplo 5 ou 5,25).",
+  tokenErrCostThousands: "Teto de custo: não use separador de milhar; escreva só um separador decimal.",
+  tokenErrCostZero: "Teto de custo: o valor precisa ser maior que zero.",
+  tokenRefusedGeneric: "A API recusou o pedido. Confira os campos e envie de novo; o formulário foi mantido.",
+  tokenIssueUnknown:
+    "Não foi possível confirmar se o token foi emitido. Confira a lista de tokens antes de emitir de novo, para não criar dois.",
+  // desktop-sharing, janela do valor do token (tarefa 6.2; FR-020, SC-004). O app não promete limpar a área de
+  // transferência (risco residual aceito pelo dono do produto, block-002 item 3), então nenhum texto fala disso.
+  tokenRevealTitle: "Valor do token emitido",
+  tokenRevealWarning:
+    "Este valor aparece uma única vez. Depois de fechar esta janela não será possível vê-lo de novo; para ter outro acesso será preciso emitir outro token.",
+  tokenRevealValueLabel: "Valor do token",
+  tokenRevealCopy: "Copiar valor",
+  tokenRevealCopied: "Valor copiado.",
+  tokenRevealCopyFailed: "Não foi possível copiar. Selecione o valor acima e copie com o teclado.",
+  tokenRevealClose: "Fechar",
+  tokenRevealUncopiedTitle: "Fechar sem copiar o valor?",
+  tokenRevealUncopiedText: "Você ainda não copiou o valor. Se fechar agora, ele não poderá ser visto de novo.",
+  tokenRevealBack: "Voltar e copiar",
+  tokenRevealCloseAnyway: "Fechar sem copiar",
+  tokensNeedApi: "A gestão de tokens precisa da API no ar. Inicie a infraestrutura para emitir e listar tokens.",
+  // desktop-sharing, lista de tokens, custo e revogação (tarefa 6.3; FR-021 a FR-024, FR-030, FR-041a, FR-044).
+  tokenListLabel: "Tokens emitidos",
+  tokenListLoading: "Carregando os tokens…",
+  tokenListLoadFailed: "Não foi possível carregar os tokens.",
+  tokenListRetry: "Tentar de novo",
+  tokenListRefresh: "Atualizar lista",
+  tokenLoadMore: "Carregar mais",
+  tokenLoadingMore: "Carregando…",
+  tokenColLabel: "Rótulo",
+  tokenColState: "Estado",
+  tokenColProjects: "Projetos",
+  tokenColExpires: "Validade",
+  tokenColLastUsed: "Último uso",
+  tokenColCost: "Custo",
+  tokenColActions: "Ações",
+  tokenCreatedAt: "criado em",
+  tokenRevokedAt: "revogado em",
+  tokenNeverUsed: "nunca usado",
+  tokenProjectUnavailable: "Projeto indisponível",
+  tokenNoProjects: "nenhum projeto",
+  tokenCostNote:
+    "O custo calculado não soma as respostas sem custo calculado: elas são contadas à parte, contra o limite em vigor.",
+  tokenBudgetReturnNote:
+    "Apagar uma conversa externa de um token devolve orçamento a ele: reduz o custo calculado e a contagem de respostas sem custo calculado.",
+  tokenRevoke: "Revogar",
+  tokenRevoking: "Revogando…",
+  tokenRevokeConfirm: "Revogar token",
+  tokenRevokeTitle: "Revogar este token?",
+  tokenRevokeText: "O token deixa de valer na hora e as gerações em andamento dele são encerradas. Revogar não se desfaz: para ter acesso de novo é preciso emitir outro token.",
+  tokenShowRecords: "Ver registros",
+  // desktop-sharing, registro de acessos (tarefa 6.4; FR-025 a FR-027, FR-041b, SC-009).
+  recordsTitle: "Registro de acessos",
+  recordsTokenLabel: "Token",
+  recordsPickToken: "Escolha um token para ver os acessos.",
+  recordsNoTokens: "Nenhum token emitido ainda. O registro de acessos aparece depois que você emitir um token.",
+  recordsIpNotice:
+    "Este registro guarda o IP de quem acessa, que é dado pessoal de terceiros. Trate-o com cuidado.",
+  recordsUnrecognizedNote:
+    "Acessos com token não reconhecido não aparecem aqui e não são apagados por esta ação: o registro mostra só os acessos de tokens que o app conhece.",
+  recordsLoading: "Carregando o registro de acessos…",
+  recordsLoadFailed: "Não foi possível carregar o registro de acessos.",
+  recordsRetry: "Tentar de novo",
+  recordsRefresh: "Atualizar registro",
+  recordsLoadMore: "Carregar mais",
+  recordsLoadingMore: "Carregando…",
+  recordsColWhen: "Data e hora",
+  recordsColMethod: "Método",
+  recordsColRoute: "Rota",
+  recordsColStatus: "Status",
+  recordsColOutcome: "Resultado",
+  recordsColOrigin: "Origem (IP)",
+  recordsColRepeats: "Repetições",
+  recordsColSource: "Canal",
+  recordsNoOrigin: "não informada",
+  recordsClear: "Apagar registro",
+  recordsClearing: "Apagando…",
+  recordsClearTitle: "Apagar o registro de acessos deste token?",
+  recordsClearIpWarning:
+    "O registro guarda o IP de quem acessou (dado pessoal de terceiros). Ao apagar, esses IPs deixam de existir no app.",
+  recordsClearPermanent: "Apagar é definitivo: os registros não podem ser recuperados.",
+  recordsClearUnaffected: "O token e o custo dele não mudam: só o registro de acessos é apagado.",
+  recordsClearConfirm: "Apagar registro",
+  recordsCleared: "O registro de acessos deste token foi apagado. O token e o custo dele não foram alterados.",
+  // desktop-sharing, corte de todo acesso externo (tarefa 6.5; FR-007, FR-014 a FR-017, FR-042, US3).
+  cutIndicator: "Acesso externo ligado",
+  cutIndicatorAria: "Acesso externo ligado. Acione para cortar todo acesso externo.",
+  cutTitle: "Cortar todo acesso externo?",
+  cutConfirmText: "O túnel será desligado e todos os tokens ativos serão revogados, com as gerações em andamento encerradas.",
+  cutIrreversible: "A revogação dos tokens não se desfaz: para ter acesso de novo será preciso emitir novos tokens e ligar o túnel.",
+  cutConfirm: "Cortar acesso",
+  cutRunning: "Cortando o acesso externo…",
+  cutResultTitle: "Resultado do corte",
+  cutCompleteTitle: "Corte completo: sem acesso externo.",
+  cutNothingToCut: "Já não havia acesso externo: o túnel estava desligado e nenhum token estava ativo.",
+  cutIncompleteTitle: "Corte incompleto: ainda pode haver acesso externo.",
+  cutPartTunnel: "Túnel",
+  cutPartTokens: "Tokens",
+  cutTunnelStopped: "Túnel desligado.",
+  cutTunnelAlreadyOff: "O túnel já estava desligado.",
+  cutTunnelFailed: "Não foi possível desligar o túnel. Para desligar pelo terminal, copie e execute este comando:",
+  cutTunnelFailedNote: "Sem o gateway alcançável pelo túnel, nenhum token vale.",
+  cutTunnelBusy: "Outra operação do túnel estava em andamento, então o túnel não foi alterado. Tente de novo quando ela terminar.",
+  cutTokensFailed: "Não foi possível revogar os tokens agora. Tente de novo quando a API estiver no ar.",
+  cutTokensNone: "Nenhum token estava ativo.",
+  cutRetry: "Tentar de novo",
+  cutClose: "Fechar",
+  cutNotRelit: "Nenhuma parte é religada sozinha: o túnel só volta a ligar por uma ação sua, e os tokens revogados não voltam.",
+  cutCloudflareNote:
+    "O corte não invalida o token do túnel da Cloudflare, que pertence à sua conta. Se suspeitar de vazamento, troque-o na Cloudflare (Rotate token) e atualize o arquivo indicado no app.",
+  cutFailedGeneric: "Não foi possível cortar o acesso agora.",
+
   // --- Infraestrutura: navegação, indicador e painel (FR-025 a FR-029, FR-042) ---
   navInfra: "Infraestrutura",
   infraTitle: "Infraestrutura",
@@ -1383,4 +1524,66 @@ export function accessMethodLabel(method: string): string {
 
 export function accessSourceLabel(source: string): string {
   return knownLabel(accessSourceLabels, source);
+}
+
+// ---- desktop-sharing: formulário de emissão de token (tarefa 6.1) ----
+
+/** Nome em português do campo do formulário, usado ao citar a recusa da API (cita só o nome, nunca o valor; FR-018). */
+export const tokenFieldNames: Record<"label" | "projectIds" | "expiresAt" | "costCapUsd", string> = {
+  label: "Rótulo",
+  projectIds: "Projetos liberados",
+  expiresAt: "Validade",
+  costCapUsd: "Teto de custo",
+};
+
+export function tokenRefusedField(field: string): string {
+  return `A API recusou o campo “${field}”. Corrija esse campo e envie de novo; o restante do formulário foi mantido.`;
+}
+
+/** Custo calculado contra o teto, com os decimais exatamente como a API os devolveu (texto, sem converter; FR-023). */
+export function tokenCostText(computed: string, cap: string): string {
+  return `US$ ${computed} de US$ ${cap}`;
+}
+
+export function tokenUnpricedText(count: number, limit: number): string {
+  return `${count} de ${limit} respostas sem custo calculado`;
+}
+
+export function tokenLocalZeroText(count: number): string {
+  return count === 1 ? "1 resposta de custo zero em modelo local" : `${count} respostas de custo zero em modelo local`;
+}
+
+export function tokenProjectUnavailableText(id: number): string {
+  return `${messages.tokenProjectUnavailable} (id ${id})`;
+}
+
+/** Resultado de uma revogação: só o que a API devolveu (quantas gerações em andamento foram encerradas). */
+export function tokenRevokedText(label: string, cancelled: number): string {
+  const generations =
+    cancelled === 0
+      ? "nenhuma geração em andamento foi encerrada"
+      : cancelled === 1
+        ? "1 geração em andamento foi encerrada"
+        : `${cancelled} gerações em andamento foram encerradas`;
+  return `Token “${label}” revogado: ${generations}.`;
+}
+
+/** Data e hora locais (pt-BR) de um instante ISO 8601; valor que não é data aparece pelo original. */
+export function formatDateTime(iso: string | null, withSeconds = false): string {
+  if (iso === null || iso === "") return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: withSeconds ? "medium" : "short" });
+}
+
+/** Tokens revogados e gerações encerradas no corte: só os números que a API devolveu, nunca estimados (FR-015). */
+export function cutTokensRevokedText(revoked: number | null, cancelled: number | null): string {
+  const tokens = revoked === null ? "quantidade de tokens revogados não informada" : revoked === 1 ? "1 token revogado" : `${revoked} tokens revogados`;
+  const generations =
+    cancelled === null
+      ? "quantidade de gerações encerradas não informada"
+      : cancelled === 1
+        ? "1 geração em andamento encerrada"
+        : `${cancelled} gerações em andamento encerradas`;
+  return `${tokens}; ${generations}.`;
 }

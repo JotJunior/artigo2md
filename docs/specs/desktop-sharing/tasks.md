@@ -316,51 +316,51 @@ Ref: FR-009, FR-010, US6; research D3; plan.md `sharing-guide.ts`
 
 Ref: FR-018, FR-019, FR-023; US1-1, US1-3; data-model `IssueTokenInput`; resultado das tarefas 1.2.2 e 1.5.3
 
-- [ ] 6.1.1 Escrever os testes (vermelhos): campos obrigatórios, nenhum valor pré-preenchido em validade e teto, rótulo de 1 a 200 caracteres sem controle, projetos ativos sem repetição, teto no formato do contrato, e formulário mantido preenchido após recusa
-- [ ] 6.1.2 Criar `TokenIssueForm.svelte` com a entrada de validade e de teto definida em 1.5.3 e o comportamento sem projeto ativo definido em 1.2.2
-- [ ] 6.1.3 Traduzir `validation_failed` citando só o nome do campo, sem fixar limites superiores no código (FR-019)
-- [ ] 6.1.4 Teste de que o decimal enviado e exibido é a string do usuário/API, sem conversão numérica
-- [ ] 6.1.5 Rodar `npm test` em `desktop/`
+- [x] 6.1.1 Escrever os testes (vermelhos): campos obrigatórios, nenhum valor pré-preenchido em validade e teto, rótulo de 1 a 200 caracteres sem controle, projetos ativos sem repetição, teto no formato do contrato, e formulário mantido preenchido após recusa — Resolvido: desktop/tests/sharing-token-form.test.ts (vermelho visto: módulos ausentes); regras em `token-input.ts`
+- [x] 6.1.2 Criar `TokenIssueForm.svelte` com a entrada de validade e de teto definida em 1.5.3 e o comportamento sem projeto ativo definido em 1.2.2 — Resolvido: `TokenIssueForm.svelte`; sem projeto ativo: texto de FR-041d, "Abrir Projetos", emissão desabilitada e nenhuma chamada; validade em `datetime-local` no fuso do sistema (mostrado), teto como texto
+- [x] 6.1.3 Traduzir `validation_failed` citando só o nome do campo, sem fixar limites superiores no código (FR-019) — Resolvido: `token-errors.ts` (`issueRefusal`): cita só o nome do campo em português, sem repetir a mensagem da API nem fixar limite
+- [x] 6.1.4 Teste de que o decimal enviado e exibido é a string do usuário/API, sem conversão numérica — Resolvido: teste de que vírgula vira ponto como texto e zeros à esquerda/direita são preservados; custo da API exibido como veio (6.3)
+- [x] 6.1.5 Rodar `npm test` em `desktop/` — Resolvido: `npm test` verde
 
 ### 6.2 Janela de exibição única do valor do token `[C]`
 
 Ref: FR-020, SC-004; US1-2; plan.md §Segurança; resultado da tarefa 1.1.3
 
-- [ ] 6.2.1 Escrever os testes (vermelhos): valor só no estado local do componente, ausente de store, `localStorage`, configurações e logs depois de fechar; aviso ao fechar sem ter copiado; texto da área de transferência conforme a decisão de 1.1.3
-- [ ] 6.2.2 Criar `TokenRevealDialog.svelte` com ação de copiar via `navigator.clipboard.writeText` e advertência de que o valor não poderá ser visto de novo
-- [ ] 6.2.3 Comportamento de Esc, clique fora e botão de fechar conforme 1.2.3
-- [ ] 6.2.4 Teste de busca (SC-004): o valor devolvido pelo servidor falso não aparece em nenhum artefato após o fluxo
-- [ ] 6.2.5 Rodar `npm test` em `desktop/`
+- [x] 6.2.1 Escrever os testes (vermelhos): valor só no estado local do componente, ausente de store, `localStorage`, configurações e logs depois de fechar; aviso ao fechar sem ter copiado; texto da área de transferência conforme a decisão de 1.1.3 — Resolvido: desktop/tests/sharing-token-reveal.test.ts (vermelho visto: módulos ausentes)
+- [x] 6.2.2 Criar `TokenRevealDialog.svelte` com ação de copiar via `navigator.clipboard.writeText` e advertência de que o valor não poderá ser visto de novo — Resolvido: `TokenRevealDialog.svelte`; o valor só vive no estado local do painel `TokensPanel` e da janela; o app não promete nem faz limpar a área de transferência (1.1.3)
+- [x] 6.2.3 Comportamento de Esc, clique fora e botão de fechar conforme 1.2.3 — Resolvido: sem copiar, qualquer forma de fechar pede "Voltar e copiar" ou "Fechar sem copiar"; copiado, fecha direto (exceção de FR-042)
+- [x] 6.2.4 Teste de busca (SC-004): o valor devolvido pelo servidor falso não aparece em nenhum artefato após o fluxo — Resolvido: teste de busca: o valor falso não está em store, DOM, localStorage, sessionStorage, configurações nem console após fechar
+- [x] 6.2.5 Rodar `npm test` em `desktop/` — Resolvido: `npm test` verde
 
 ### 6.3 Lista de tokens, custo e revogação `[A]`
 
 Ref: FR-021, FR-022, FR-023, FR-024; US1-4 a US1-7; resultados das tarefas 1.2.1, 1.3.1 e 1.5.4
 
-- [ ] 6.3.1 Escrever os testes (vermelhos): ordem do mais recente ao mais antigo, paginação que alcança todos conforme o mecanismo de 1.5.4, estado ativo/expirado/revogado em texto, motivo de bloqueio com a explicação de reabilitação, estado vazio, projeto indisponível sem nome inventado
-- [ ] 6.3.2 Criar `TokenList.svelte` com custo calculado contra o teto, respostas sem custo calculado contra o limite, respostas de custo zero em modelo local quando o contrato as trouxer, e a nota de que o custo calculado não soma as sem custo
-- [ ] 6.3.3 Revogar com confirmação, mostrando o estado atualizado e a quantidade de gerações encerradas devolvida pela API; revogar já revogado como sucesso sem efeito novo
-- [ ] 6.3.4 Aviso de devolução de orçamento na tela do token (FR-030) e expiração com o app aberto na próxima leitura
-- [ ] 6.3.5 Rodar `npm test` em `desktop/`
+- [x] 6.3.1 Escrever os testes (vermelhos): ordem do mais recente ao mais antigo, paginação que alcança todos conforme o mecanismo de 1.5.4, estado ativo/expirado/revogado em texto, motivo de bloqueio com a explicação de reabilitação, estado vazio, projeto indisponível sem nome inventado — Resolvido: desktop/tests/sharing-token-list.test.ts (vermelho visto: módulo ausente)
+- [x] 6.3.2 Criar `TokenList.svelte` com custo calculado contra o teto, respostas sem custo calculado contra o limite, respostas de custo zero em modelo local quando o contrato as trouxer, e a nota de que o custo calculado não soma as sem custo — Resolvido: `TokenList.svelte` (+ `TokensPanel.svelte`); decimais da API como texto; motivo de bloqueio com a explicação; projeto indisponível com o id
+- [x] 6.3.3 Revogar com confirmação, mostrando o estado atualizado e a quantidade de gerações encerradas devolvida pela API; revogar já revogado como sucesso sem efeito novo — Resolvido: confirmação via `SharingConfirmDialog.svelte` (Esc, clique fora e fechar = cancelar); resultado com as gerações devolvidas pela API; já revogado = sucesso sem efeito novo
+- [x] 6.3.4 Aviso de devolução de orçamento na tela do token (FR-030) e expiração com o app aberto na próxima leitura — Resolvido: nota de devolução de orçamento na lista; estado de expiração só muda na leitura seguinte (a aba relê ao voltar e há "Atualizar lista")
+- [x] 6.3.5 Rodar `npm test` em `desktop/` — Resolvido: `npm test` verde
 
 ### 6.4 Registro de acessos `[A]`
 
 Ref: FR-025 a FR-027, SC-009; US4; plan.md `AccessRecords.svelte`; resultados das tarefas 1.2.1 e 1.3.1
 
-- [ ] 6.4.1 Escrever os testes (vermelhos) com fixture de 150 registros e um `outcome`/`source` desconhecidos: páginas de 100, tradução dos conhecidos, valor original dos desconhecidos, aviso do IP visível sem ação do usuário, estado vazio
-- [ ] 6.4.2 Criar `AccessRecords.svelte` com data e hora, método, rota (modelo, texto puro), status, resultado traduzido, origem, repetições e canal
-- [ ] 6.4.3 Apagar registro com aviso de IP e de ação definitiva, confirmação e fechar sem escolher conforme 1.2.3; deixar claro que o token e o custo não mudam
-- [ ] 6.4.4 Teste de que registros sem token reconhecido não são apresentados como alcançados (FR-026)
-- [ ] 6.4.5 Rodar `npm test` em `desktop/`
+- [x] 6.4.1 Escrever os testes (vermelhos) com fixture de 150 registros e um `outcome`/`source` desconhecidos: páginas de 100, tradução dos conhecidos, valor original dos desconhecidos, aviso do IP visível sem ação do usuário, estado vazio — Resolvido: desktop/tests/sharing-records.test.ts (vermelho visto: módulo ausente); fixture de 150 registros e valores desconhecidos
+- [x] 6.4.2 Criar `AccessRecords.svelte` com data e hora, método, rota (modelo, texto puro), status, resultado traduzido, origem, repetições e canal — Resolvido: `AccessRecords.svelte` + `sharing-records.svelte.ts` (mesmo mecanismo de páginas de FR-044); aba Registros ligada a "Ver registros"
+- [x] 6.4.3 Apagar registro com aviso de IP e de ação definitiva, confirmação e fechar sem escolher conforme 1.2.3; deixar claro que o token e o custo não mudam — Resolvido: apagar com aviso de IP, definitivo e "token e custo não mudam"; Esc/clique fora/fechar = cancelar
+- [x] 6.4.4 Teste de que registros sem token reconhecido não são apresentados como alcançados (FR-026) — Resolvido: a tela só consulta registros de token conhecido e declara que os sem token reconhecido não aparecem nem são apagados
+- [x] 6.4.5 Rodar `npm test` em `desktop/` — Resolvido: `npm test` verde
 
 ### 6.5 Corte de todo acesso externo na interface `[C]`
 
 Ref: FR-007, FR-014 a FR-017; US3; resultados das tarefas 1.4.2 e 1.5.1 a 1.5.2
 
-- [ ] 6.5.1 Escrever os testes (vermelhos): alcançável de qualquer tela em no máximo dois passos conforme 1.5.1, confirmação curta que diz que a revogação não se desfaz, resultado por parte, e "já não havia acesso externo" no caso idempotente
-- [ ] 6.5.2 Acrescentar o indicador textual "Acesso externo ligado" em `StatusBar.svelte`, com `role=status` e nunca só cor, levando ao corte (e o acesso com túnel desligado conforme 1.5.2)
-- [ ] 6.5.3 Criar `CutAccessDialog.svelte` com o resultado separado de túnel, tokens revogados e gerações encerradas, o que ficou por fazer, o comando manual e a nota de que o token do túnel da Cloudflare não é invalidado pelo corte (1.4.2)
-- [ ] 6.5.4 Teste de que um corte parcial nunca é marcado como completo e de que nada é religado automaticamente (FR-017)
-- [ ] 6.5.5 Rodar `npm test` em `desktop/`
+- [x] 6.5.1 Escrever os testes (vermelhos): alcançável de qualquer tela em no máximo dois passos conforme 1.5.1, confirmação curta que diz que a revogação não se desfaz, resultado por parte, e "já não havia acesso externo" no caso idempotente — Resolvido: desktop/tests/sharing-cut.test.ts (vermelho visto: módulos ausentes); dois passos pelo App (indicador + confirmar)
+- [x] 6.5.2 Acrescentar o indicador textual "Acesso externo ligado" em `StatusBar.svelte`, com `role=status` e nunca só cor, levando ao corte (e o acesso com túnel desligado conforme 1.5.2) — Resolvido: indicador "Acesso externo ligado" em `StatusBar.svelte` (`role=status`, texto + ícone, só com túnel `on`); ação "Cortar todo acesso externo" no cabeçalho de `SharingView.svelte` em todas as abas (1.5.2, opção A); o `onCut` opcional de `TunnelPanel` fica sem uso para não duplicar o botão
+- [x] 6.5.3 Criar `CutAccessDialog.svelte` com o resultado separado de túnel, tokens revogados e gerações encerradas, o que ficou por fazer, o comando manual e a nota de que o token do túnel da Cloudflare não é invalidado pelo corte (1.4.2) — Resolvido: `CutAccessDialog.svelte`: túnel, tokens e gerações por parte (números só da API), comando manual, orientação e nota do token da Cloudflare
+- [x] 6.5.4 Teste de que um corte parcial nunca é marcado como completo e de que nada é religado automaticamente (FR-017) — Resolvido: corte parcial nunca marcado como completo (também se a bandeira vier verdadeira com parte falha); nada religado nem repetido sozinho
+- [x] 6.5.5 Rodar `npm test` em `desktop/` — Resolvido: `npm test` verde
 
 ---
 

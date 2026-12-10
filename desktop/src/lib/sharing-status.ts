@@ -38,3 +38,8 @@ export function infraBlock(snapshot: InfraSnapshot | null): InfraBlock | null {
   if (snapshot.summary === "partial") return { kind: "partial", text: messages.sharingInfraPartial };
   return null;
 }
+
+/** A API local está saudável e o Docker pronto: a gestão de tokens e o registro de acessos podem consultá-la. */
+export function apiHealthy(snapshot: InfraSnapshot | null): boolean {
+  return snapshot !== null && snapshot.runtime.overall === "ready" && snapshot.services.some((item) => item.service === "api" && item.state === "healthy");
+}
