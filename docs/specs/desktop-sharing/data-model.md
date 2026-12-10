@@ -2,7 +2,7 @@
 
 **Feature**: `desktop-sharing` | **Date**: 2026-12-09 | **Spec**: [spec.md](./spec.md)
 
-Tipos do núcleo Rust e da interface. **[PROPOSTA — a validar na implementação]** para todo tipo e nome novo deste arquivo. Os
+Tipos do núcleo Rust e da interface. Todo tipo e nome novo deste arquivo foi implementado com estes nomes e formas e conferido pelo teste de contrato da interface [reconciled:updated 2026-12-10 evidence=desktop/src/lib/types.ts:757]. Os
 tipos que espelham a API (`GatewayToken`, `AccessRecord`, `RevokeAllResult`, `Conversation.gateway_token_id`) usam os nomes de
 campo do contrato publicado, sem renomear (`docs/specs/chat-gateway/contracts/gateway-local-http.md`;
 `docs/specs/chat-engine/contracts/chat-http.md:54,73`). Os tipos próprios do app usam camelCase no IPC (convenção de
@@ -22,7 +22,7 @@ Nenhum tipo guarda o valor de token do gateway, o token do app nem o conteúdo d
 | checkedAt | string (ISO 8601) \| null | horário da última sondagem (FR-001) |
 | config | `TunnelConfig` | configuração lida no mesmo ciclo |
 
-`InfraSnapshot` (`desktop/src-tauri/src/stack/mod.rs:154`) ganha `tunnel: TunnelStatus`; o tipo TS espelho em
+`InfraSnapshot` (`desktop/src-tauri/src/stack/mod.rs:155`) ganha `tunnel: TunnelStatus`; o tipo TS espelho em
 `desktop/src/lib/types.ts`.
 
 ### State transitions
@@ -44,7 +44,7 @@ Nenhuma transição para `starting`/`on` parte de abrir o app, iniciar a infraes
 |-------|------|-------------|
 | tokenFile | string \| null | caminho registrado em `ARTIGO2MD_TUNNEL_TOKEN_FILE` de `<repo>/stack/.env` (nunca o conteúdo) |
 | status | `"notConfigured"` \| `"ok"` \| `"notAbsolute"` \| `"missing"` \| `"notRegularFile"` \| `"empty"` \| `"unreadable"` \| `"insideRepo"` \| `"unsupportedChars"` | resultado da validação (research, Decision 6) |
-| wideMode | boolean | arquivo legível por grupo/outros (aviso, não recusa) `[PROPOSTA]` |
+| wideMode | boolean | arquivo legível por grupo/outros (aviso, não recusa); implementado como a presença de qualquer bit de leitura de grupo ou outros no modo do arquivo aberto [reconciled:updated 2026-12-10 evidence=desktop/src-tauri/src/sharing/token_file.rs:108] |
 
 Motivos de `status` ⇄ recusas de FR-009 e US6 cenário 2: `notConfigured` (sem caminho registrado), `notAbsolute`, `missing`, `notRegularFile` (inclui link simbólico), `empty`, `unreadable`, `insideRepo` e `unsupportedChars` (caractere de controle, `$`, aspas, `#` ou espaço nas pontas); cada um tem mensagem própria em português.
 
@@ -54,7 +54,7 @@ Motivos de `status` ⇄ recusas de FR-009 e US6 cenário 2: `notConfigured` (sem
 |-------|------|-------------|
 | schemaVersion | number | `1` |
 | exitPolicy | `"ask"` \| `"stopAndExit"` \| `"exitWithoutStopping"` | FR-013(b); padrão `"ask"` |
-| publicAddress | string \| null | endereço informado pelo usuário (FR-008), 1 a 2048 caracteres sem caractere de controle `[PROPOSTA]`; nunca verificado nem aberto |
+| publicAddress | string \| null | endereço informado pelo usuário (FR-008), 1 a 2048 caracteres sem caractere de controle (limite implementado como `PUBLIC_ADDRESS_MAX_CHARS`) [reconciled:updated 2026-12-10 evidence=desktop/src-tauri/src/sharing/settings.rs:27]; nunca verificado nem aberto |
 
 Modo `0600`, gravação atômica, `deny_unknown_fields` com `#[serde(default)]` nos campos (mesmo padrão de
 `desktop/src-tauri/src/stack/stack_settings.rs:24,71-73`). Arquivo ilegível ⇒ padrões, com aviso no registro do app.

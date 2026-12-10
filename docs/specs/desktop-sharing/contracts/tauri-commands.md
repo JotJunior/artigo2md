@@ -1,6 +1,6 @@
 # Contracts: comandos Tauri de desktop-sharing
 
-**[PROPOSTA — a validar na implementação]** — todos os comandos abaixo são novos. Convenções herdadas, sem mudança:
+Os 15 comandos abaixo são novos e foram implementados e registrados em `generate_handler!` com estes nomes [reconciled:updated 2026-12-10 evidence=desktop/src-tauri/src/lib.rs:366]. Convenções herdadas, sem mudança:
 nome em snake_case; `async` com trabalho bloqueante em `run_blocking` (`desktop/src-tauri/src/commands.rs:96`); resultado
 passado por `state.logged(...)` (registro mascarado); erro serializado como `{code, detail: null}` (`desktop/src-tauri/src/error.rs`,
 `impl Serialize for AppError`); todo `ErrorCode` novo entra em `ErrorCode::ALL` e em `ERROR_CODES` de `desktop/src/lib/types.ts`
@@ -45,7 +45,7 @@ Exige gate livre e runtime `ready`; **não** exige a API (FR-004). Falha ⇒ `tu
 ### tunnel_token_file_save
 
 **Request**: `{ "path": string }`. Revalida (research, Decision 6) e grava em `<repo>/stack/.env` (`env_file::edit`).
-**Response**: `TunnelConfig`. Exige gate livre (`InstanceGate::ensure_idle`, `instance_lock.rs:194`) e túnel não `on`/`starting`
+**Response**: `TunnelConfig`. Exige gate livre (`InstanceGate::ensure_idle`, `instance_lock.rs:199`) e túnel não `on`/`starting`
 (trocar o arquivo com o túnel ligado não tem efeito até religar; recusa `tunnelRunning`; requisito em FR-009 e US6 cenário 5). Erros: `tunnelTokenFileInvalid`
 (o motivo vem no `status` de `tunnel_token_file_pick`, chamado antes), `repoInvalid` (existente).
 
@@ -126,7 +126,7 @@ retomam o fechamento sem desligar. `cancel` libera o fechamento suspenso sem enc
 | code | Quando | Mensagem (pt-BR, catálogo `messages.ts`) |
 |------|--------|------------------------------------------|
 | `tunnelNotConfigured` | sem `ARTIGO2MD_TUNNEL_TOKEN_FILE` | "Configure o arquivo do token do túnel antes de ligar." |
-| `tunnelTokenFileInvalid` | validação falhou | motivo por `TunnelConfig.status` |
+| `tunnelTokenFileInvalid` | validação falhou | "O arquivo do token do túnel não pode ser usado. Escolha outro arquivo nas configurações do compartilhamento." (o motivo específico aparece pelo `status` de `TunnelConfig`, com mensagem própria por valor) [reconciled:updated 2026-12-10 evidence=desktop/src/lib/messages.ts:243] |
 | `gatewayUnhealthy` | gateway fora de `running`+`healthy` | "O túnel depende do gateway no ar. Inicie a infraestrutura." |
 | `tunnelStartFailed` | `up` falhou ou contêiner não ficou em execução | "Não foi possível ligar o túnel. Veja os registros com: docker compose -p artigo2md logs cloudflared" |
 | `tunnelStopFailed` | `stop` falhou | "Não foi possível desligar o túnel." + comando manual |

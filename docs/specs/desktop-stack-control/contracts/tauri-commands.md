@@ -35,6 +35,8 @@ o `.env` com as regras do `up.sh` (`invalidParams` com o nome da variável) → 
 três, `imagesMissing`, sem chamar o `up.sh`) → `up.sh`.
 [reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/stack/lifecycle.rs:248]
 
+`stop_stack` desliga o túnel externo antes do `down.sh`, na mesma operação: com o `cloudflared` ligado, executa `--profile tunnel stop cloudflared` (o `down.sh` não leva o perfil `tunnel`); túnel já desligado não executa nada; falha do desligamento interrompe a parada com o erro `tunnelStopFailed`; e "já estava parada" só é devolvido com a stack e o túnel parados (`desktop-sharing`, FR-006). [reconciled:added 2026-12-10 evidence=desktop/src-tauri/src/stack/lifecycle.rs:344]
+
 ## start_workers / stop_workers
 
 **Request**: sem argumentos (usa `StackSettings`). **Response (ok)**: `{ "alreadyInState": boolean }`.

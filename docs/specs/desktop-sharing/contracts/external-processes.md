@@ -8,7 +8,7 @@ variável de ambiente (FR-009): o Compose monta o arquivo indicado em `ARTIGO2MD
 
 | Comando (sufixo após o prefixo) | Uso | Fonte | Tempo-limite |
 |---------------------------------|-----|-------|--------------|
-| `--profile tunnel ps --all --format json` | sondagem do estado (research, Decision 2) | `docker compose ps` (https://docs.docker.com/reference/cli/docker/compose/ps/, lida em 2026-12-09: `--all`, `--format json` em JSON Lines, chaves `Service`, `State`, `Health` no exemplo) | 3 s, como `health.rs:377` |
+| `--profile tunnel ps --all --format json` | sondagem do estado (research, Decision 2) | `docker compose ps` (https://docs.docker.com/reference/cli/docker/compose/ps/, lida em 2026-12-09: `--all`, `--format json` em JSON Lines, chaves `Service`, `State`, `Health` no exemplo) | 3 s, como `health.rs:30` (`PROBE_TIMEOUT` em `sharing/tunnel.rs:35`) |
 | `--profile tunnel up --detach cloudflared` | ligar | `README.md`, seção "Gateway externo do chat" | 120 s `[PROPOSTA]` (mesmo teto do `--wait-timeout` de `stack/up.sh:338`) |
 | `--profile tunnel stop cloudflared` | desligar (botão, corte, saída, parar infraestrutura) | `README.md`, idem; `stack/compose.yaml:186` | 30 s `[PROPOSTA]` |
 | `--profile tunnel config` | só no teste opt-in: conferir a interpolação do caminho do arquivo (research, Decision 6) | `docker compose config` | — |

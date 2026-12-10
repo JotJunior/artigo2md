@@ -402,38 +402,38 @@ Ref: FR-013(b); data-model `SharingSettings`
 
 Ref: SC-004, FR-024, FR-031; plan.md §Segurança; padrão `chat-display-security.test.ts`
 
-- [ ] 8.1.1 Teste de exibição com marcação em rótulo, rota, origem e endereço informado: sempre texto puro, sem `{@html}` (FR-024)
-- [ ] 8.1.2 Teste de busca final (SC-004): valor de token do gateway, token do app e conteúdo do arquivo do token do túnel não aparecem em configurações, logs, mensagens de erro, relatórios nem fixtures
-- [ ] 8.1.3 Teste de que o app só abre conexão em `127.0.0.1`, não contata Cloudflare nem endereço público e não envia telemetria (FR-031)
-- [ ] 8.1.4 Teste de que `convert`, `doctor`, `serve` e o worker não mudaram e de que a feature não alterou contratos, gateway nem compose (FR-038), rodando `uv run pytest`
+- [x] 8.1.1 Teste de exibição com marcação em rótulo, rota, origem e endereço informado: sempre texto puro, sem `{@html}` (FR-024) — tests/sharing-security.test.ts: cargas hostis em rótulo, nome de projeto, rota, origem, endereço e caminho; sem elemento ativo, sem requisição, sem `{@html}`
+- [x] 8.1.2 Teste de busca final (SC-004): valor de token do gateway, token do app e conteúdo do arquivo do token do túnel não aparecem em configurações, logs, mensagens de erro, relatórios nem fixtures — varredura de fonte, fixtures e docs por token do gateway (`a2m_gw_` + 43), token do túnel (`eyJ...`), token do app e credencial interna; nada encontrado; console e store sem o valor após emitir
+- [x] 8.1.3 Teste de que o app só abre conexão em `127.0.0.1`, não contata Cloudflare nem endereço público e não envia telemetria (FR-031) — varredura de fonte (TS e Rust): sem fetch/XHR/WebSocket/beacon nem cliente HTTP próprio; única base do ApiClient é 127.0.0.1; nenhum host da Cloudflare
+- [x] 8.1.4 Teste de que `convert`, `doctor`, `serve` e o worker não mudaram e de que a feature não alterou contratos, gateway nem compose (FR-038), rodando `uv run pytest` — `uv run pytest` verde (4868 passed, 246 skipped); `git diff` contra a base: nenhuma alteração em `src/`, `stack/` nem contratos de outras features (só as datas dos dois testes da tarefa 2.x)
 
 ### 8.2 Acessibilidade e teclado `[A]`
 
 Ref: FR-036, SC-007; padrão de acessibilidade de `desktop-shell` e `desktop-stack-control`; resultado da tarefa 1.1.1
 
-- [ ] 8.2.1 Teste de operação integral pelo teclado de emitir, copiar, revogar, ligar, desligar, cortar, apagar registro e filtrar
-- [ ] 8.2.2 Teste de rótulos acessíveis em português, foco visível e região de anúncio para estado do túnel e resultado do corte
-- [ ] 8.2.3 Teste de que cada estado (túnel, token, corte) tem texto equivalente à cor
-- [ ] 8.2.4 Aplicar o critério de contraste conforme a decisão de 1.1.1: tokens de cor e contraste já usados no restante do app, sem limiar numérico próprio
+- [x] 8.2.1 Teste de operação integral pelo teclado de emitir, copiar, revogar, ligar, desligar, cortar, apagar registro e filtrar — tests/sharing-a11y.test.ts: controles nativos alcançáveis, formulário com envio por Enter, diálogos com foco preso, Esc e retorno do foco
+- [x] 8.2.2 Teste de rótulos acessíveis em português, foco visível e região de anúncio para estado do túnel e resultado do corte — nomes em português, `:focus-visible` global de 2px, regiões `role=status` para o estado do túnel e o resultado do corte
+- [x] 8.2.3 Teste de que cada estado (túnel, token, corte) tem texto equivalente à cor — rótulo por extenso para estado do túnel, do token (inclusive desconhecido) e de cada parte do corte
+- [x] 8.2.4 Aplicar o critério de contraste conforme a decisão de 1.1.1: tokens de cor e contraste já usados no restante do app, sem limiar numérico próprio — tokens de cor do app (`var(--...)`) sem cor literal nem limiar próprio na área; contraste dos tokens já coberto por `chat-a11y.test.ts`
 
 ### 8.3 Integração opt-in com a API real `[A]`
 
 Ref: quickstart cenário 10; FR-040; `tests/stack_isolation.py`
 
-- [ ] 8.3.1 Criar `desktop/src-tauri/tests/sharing_roundtrip.rs` atrás de `ARTIGO2MD_STACK=1` e `ARTIGO2MD_DB_TESTS=1`, em projeto Compose isolado `artigo2md-it-<hex>` e sem o perfil `tunnel`
-- [ ] 8.3.2 Cobrir emitir, listar, revogar, revogar todos, ler e apagar registros, conferindo nomes de campo do contrato e o valor do token só na emissão
-- [ ] 8.3.3 Conferir com `--profile tunnel config` e um caminho de arquivo de teste com espaço que o `source` do bind sai igual ao caminho gravado (R2); se não sair, espaço passa a ser recusado com mensagem
-- [ ] 8.3.4 Confirmar que o teste nunca usa `stack/up.sh`/`down.sh` do repositório, a imagem `artigo2md-api:local` nem as portas 5432, 5672, 8778 e 15672
+- [x] 8.3.1 Criar `desktop/src-tauri/tests/sharing_roundtrip.rs` atrás de `ARTIGO2MD_STACK=1` e `ARTIGO2MD_DB_TESTS=1`, em projeto Compose isolado `artigo2md-it-<hex>` e sem o perfil `tunnel` — `desktop/src-tauri/tests/sharing_roundtrip.rs` + `tests/test_sharing_desktop_roundtrip.py` (projeto isolado, sem perfil `tunnel`, removido ao final)
+- [x] 8.3.2 Cobrir emitir, listar, revogar, revogar todos, ler e apagar registros, conferindo nomes de campo do contrato e o valor do token só na emissão — emitir, listar, revogar, revogar todos, ler e apagar registros contra a API real; chaves exatas do contrato; valor só na emissão. Passou
+- [x] 8.3.3 Conferir com `--profile tunnel config` e um caminho de arquivo de teste com espaço que o `source` do bind sai igual ao caminho gravado (R2); se não sair, espaço passa a ser recusado com mensagem — `--profile tunnel config` com caminho com espaço: `source` do bind igual ao caminho gravado pelo app (R2 resolvido, espaço aceito); `COMPOSE_PROFILES=tunnel` faz o `cloudflared` entrar nos serviços (R7 confirmado)
+- [x] 8.3.4 Confirmar que o teste nunca usa `stack/up.sh`/`down.sh` do repositório, a imagem `artigo2md-api:local` nem as portas 5432, 5672, 8778 e 15672 — o teste só usa o `IsolatedCompose` e a imagem de tag própria; recusa as portas do operador; guarda em `sharing-security.test.ts`
 
 ### 8.4 Gate completo de testes e qualidade `[A]`
 
 Ref: Constitution IV; CLAUDE.md "Regras do projeto"; SC-008
 
-- [ ] 8.4.1 Rodar `uv run pytest` e conferir tudo verde sem Docker nem rede
-- [ ] 8.4.2 Rodar `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e conferir tudo verde
-- [ ] 8.4.3 Rodar `npm test` em `desktop/` e conferir tudo verde
-- [ ] 8.4.4 Rodar typecheck e lint do app (scripts de `desktop/package.json`) e `cargo clippy` se já usado no projeto, corrigindo apenas o que a feature introduziu
-- [ ] 8.4.5 Conferir que nenhum teste automatizado sobe o perfil `tunnel` real (SC-008)
+- [x] 8.4.1 Rodar `uv run pytest` e conferir tudo verde sem Docker nem rede — `uv run pytest`: 4868 passed, 246 skipped
+- [x] 8.4.2 Rodar `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e conferir tudo verde — `cargo test --locked`: 903 passed na biblioteca, sem falha nos demais; clippy sem aviso no arquivo novo
+- [x] 8.4.3 Rodar `npm test` em `desktop/` e conferir tudo verde — `npm test`: 63 arquivos, 1263 passed, 3 skipped
+- [x] 8.4.4 Rodar typecheck e lint do app (scripts de `desktop/package.json`) e `cargo clippy` se já usado no projeto, corrigindo apenas o que a feature introduziu — `tsc --noEmit`: 1 erro restante, preexistente (`tests/chat-proposals.test.ts:344`, desktop-chat); corrigido `tests/infra.test.ts` (campo `tunnel` obrigatório introduzido por esta feature). Não há script de lint no `package.json` nem clippy no projeto
+- [x] 8.4.5 Conferir que nenhum teste automatizado sobe o perfil `tunnel` real (SC-008) — testes do túnel usam um `docker` falso; roundtrip só com `config`; nenhum `up` do perfil `tunnel` fora do script falso
 
 ### 8.5 Conferência manual do operador `[A]`
 
@@ -448,10 +448,10 @@ Ref: quickstart cenários 1, 3, 5, 8 (passo 7) e 9; SC-001, SC-003; plan.md R3, 
 
 Ref: spec.md "Delta Requirements" (reconciliação de docs); CLAUDE.md (mapa do repositório); docs/specs/desktop-stack-control, docs/specs/desktop-chat
 
-- [ ] 8.6.1 Refletir em `docs/specs/desktop-stack-control` a mudança de "Parar infraestrutura" (FR-006) e em `docs/specs/desktop-chat` a lista do assistente com conversas externas (FR-028, FR-029)
-- [ ] 8.6.2 Atualizar `desktop/README.md` e o mapa do repositório do `CLAUDE.md` com o módulo `sharing/` e a área "Compartilhamento", se a mudança alterar o que lá está descrito
-- [ ] 8.6.3 Atualizar `data-model.md`, `contracts/` e `plan.md` onde a implementação tiver divergido de `[PROPOSTA]`, usando a skill `reconcile-docs`
-- [ ] 8.6.4 Marcar o item `desktop-sharing` do roadmap conforme a convenção existente, se houver
+- [x] 8.6.1 Refletir em `docs/specs/desktop-stack-control` a mudança de "Parar infraestrutura" (FR-006) e em `docs/specs/desktop-chat` a lista do assistente com conversas externas (FR-028, FR-029) — FR-043 em desktop-stack-control (spec e contrato de `stop_stack`) e FR-050 em desktop-chat (spec e `gateway_token_id` no modelo de dados), via `reconcile-docs`
+- [x] 8.6.2 Atualizar `desktop/README.md` e o mapa do repositório do `CLAUDE.md` com o módulo `sharing/` e a área "Compartilhamento", se a mudança alterar o que lá está descrito — `desktop/README.md` ganhou a seção "Compartilhamento"; o mapa do `CLAUDE.md` não enumera módulos do núcleo Rust nem áreas do app, então não foi alterado
+- [x] 8.6.3 Atualizar `data-model.md`, `contracts/` e `plan.md` onde a implementação tiver divergido de `[PROPOSTA]`, usando a skill `reconcile-docs` — `reconcile-docs` sobre desktop-sharing: marcas [PROPOSTA] confirmadas, mensagem de `tunnelTokenFileInvalid` e citações de linha corrigidas; tempos-limite 120 s e 30 s mantidos como [PROPOSTA] até a medição do operador (R5)
+- [x] 8.6.4 Marcar o item `desktop-sharing` do roadmap conforme a convenção existente, se houver — não há convenção de marcação de conclusão no `docs/roadmap.md` (a tabela não tem coluna de status): nada a marcar
 
 ---
 

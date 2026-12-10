@@ -125,6 +125,15 @@ function snapshot(over: Partial<InfraSnapshot> = {}): InfraSnapshot {
     operations: [],
     summary: "stopped",
     consumerConnected: null,
+    // `desktop-sharing`: o retrato passou a trazer o estado do túnel (sempre presente).
+    tunnel: {
+      state: "off",
+      reason: null,
+      containerState: null,
+      gatewayHealthy: null,
+      checkedAt: "2026-11-27T12:00:00Z",
+      config: { tokenFile: null, status: "notConfigured", wideMode: false },
+    },
     ...over,
   };
 }
