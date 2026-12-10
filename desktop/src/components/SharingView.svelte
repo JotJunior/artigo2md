@@ -4,7 +4,7 @@
   import { messages, tunnelStateLabels } from "../lib/messages";
   import type { SharingStore } from "../lib/sharing.svelte";
   import { AccessRecordsStore, type RecordsClient } from "../lib/sharing-records.svelte";
-  import { apiHealthy, infraBlock, tunnelTone } from "../lib/sharing-status";
+  import { apiHealthy, infraBlock, readTunnel, tunnelTone } from "../lib/sharing-status";
   import { tabKeyTarget } from "../lib/tabs";
   import type { AssistantGateStore } from "../lib/assistant-gate.svelte";
   import type { TokenFileActions, TunnelActions } from "../lib/sharing";
@@ -63,7 +63,7 @@
   });
 
   let block = $derived(infraBlock(snapshot));
-  let tunnel = $derived(snapshot?.tunnel ?? null);
+  let tunnel = $derived(readTunnel(snapshot));
   let tone = $derived(tunnel === null ? "idle" : tunnelTone(tunnel.state));
 
   function handleTabKey(event: KeyboardEvent): void {

@@ -20,7 +20,7 @@
   import * as sharingApi from "../lib/sharing";
   import type { TokenFileActions, TunnelActions } from "../lib/sharing";
   import type { SharingStore } from "../lib/sharing.svelte";
-  import { tunnelTone } from "../lib/sharing-status";
+  import { infraUnverified, readTunnel, tunnelTone } from "../lib/sharing-status";
   import type { InfraSnapshot, OperationKind } from "../lib/types";
   import Icon from "./Icon.svelte";
   import PrivacyNoticeDialog from "./PrivacyNoticeDialog.svelte";
@@ -64,8 +64,8 @@
   let manualCommand = $state<string | null>(null);
   let copyFailed = $state(false);
 
-  let tunnel = $derived(snapshot?.tunnel ?? null);
-  let ready = $derived(snapshot?.runtime.overall === "ready");
+  let tunnel = $derived(readTunnel(snapshot));
+  let ready = $derived(!infraUnverified(snapshot) && snapshot?.runtime.overall === "ready");
   let running = $derived(snapshot === null ? [] : activeOperations(snapshot).filter((operation) => TUNNEL_OPERATIONS.includes(operation.kind)));
   let busy = $derived(pending !== null || (snapshot !== null && activeOperations(snapshot).length > 0));
   let tone = $derived(tunnel === null ? "idle" : tunnelTone(tunnel.state));

@@ -3,7 +3,7 @@
 
 import type { Tone } from "./infra-tones";
 import { messages, runtimeMessage } from "./messages";
-import type { InfraSnapshot, TunnelState } from "./types";
+import type { InfraSnapshot, TunnelState, TunnelStatus } from "./types";
 
 /** Tom do estado do túnel: "ligado" pede atenção (o acesso externo está aberto), nunca "ok" silencioso. */
 export function tunnelTone(state: TunnelState): Tone {
@@ -19,6 +19,19 @@ export function tunnelTone(state: TunnelState): Tone {
   }
 }
 
+/**
+ * O retrato inicial do núcleo (antes da primeira rodada do temporizador) vem com `runtime.checkedAt` vazio: nada foi
+ * sondado ainda (FR-001). Ele não é uma leitura e nunca pode virar "ligado" nem "desligado" na interface.
+ */
+export function infraUnverified(snapshot: InfraSnapshot | null): boolean {
+  return snapshot !== null && snapshot.runtime.checkedAt === "";
+}
+
+/** O túnel lido do retrato, ou `null` enquanto ainda não houve leitura (sem retrato ou retrato inicial). */
+export function readTunnel(snapshot: InfraSnapshot | null): TunnelStatus | null {
+  return snapshot === null || infraUnverified(snapshot) ? null : snapshot.tunnel;
+}
+
 export type InfraBlockKind = "checking" | "runtime" | "stopped" | "partial";
 
 export interface InfraBlock {
@@ -32,7 +45,7 @@ export interface InfraBlock {
  * diz que verifica, sem afirmar que está parada; sem Docker usa o motivo do runtime.
  */
 export function infraBlock(snapshot: InfraSnapshot | null): InfraBlock | null {
-  if (snapshot === null) return { kind: "checking", text: messages.sharingInfraChecking };
+  if (snapshot === null || infraUnverified(snapshot)) return { kind: "checking", text: messages.sharingInfraChecking };
   if (snapshot.runtime.overall !== "ready") return { kind: "runtime", text: runtimeMessage(snapshot.runtime) };
   if (snapshot.summary === "stopped") return { kind: "stopped", text: messages.sharingInfraStopped };
   if (snapshot.summary === "partial") return { kind: "partial", text: messages.sharingInfraPartial };

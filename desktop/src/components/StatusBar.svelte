@@ -2,6 +2,7 @@
   import { chat } from "../lib/chat.svelte";
   import { TONE_ICONS, poolTone, serviceTone } from "../lib/infra-tones";
   import { messages, poolAriaLabel, serviceAriaLabel, serviceShortNames } from "../lib/messages";
+  import { readTunnel } from "../lib/sharing-status";
   import type { InfraSnapshot } from "../lib/types";
   import Icon from "./Icon.svelte";
 
@@ -18,7 +19,8 @@
   let { context, snapshot, onOpenInfra, onCut }: Props = $props();
 
   // FR-007: o indicador existe só com o túnel ligado; com o túnel desligado o corte fica na área "Compartilhamento".
-  let externalOn = $derived(snapshot?.tunnel.state === "on");
+  // O retrato inicial (ainda não verificado) nunca afirma o túnel ligado.
+  let externalOn = $derived(readTunnel(snapshot)?.state === "on");
 </script>
 
 <footer class="status-bar" aria-label={messages.statusBarLabel}>

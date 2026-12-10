@@ -10,6 +10,8 @@ vi.mock("@tauri-apps/api/core", () => core);
 import AccessRecords from "../src/components/AccessRecords.svelte";
 import CutAccessDialog from "../src/components/CutAccessDialog.svelte";
 import SharingView from "../src/components/SharingView.svelte";
+import StatusBar from "../src/components/StatusBar.svelte";
+import TunnelPanel from "../src/components/TunnelPanel.svelte";
 import TokenList from "../src/components/TokenList.svelte";
 import { describeError } from "../src/lib/api-errors";
 import { messages, operationStageMessages } from "../src/lib/messages";
@@ -190,5 +192,43 @@ describe("FR-034: etapa atual de cada parte durante o corte", () => {
     expect(parts).toHaveLength(2);
     expect(parts[0]).toContain(messages.cutPartTunnel);
     expect(parts[0]).toContain(messages.cutTunnelWaiting);
+  });
+});
+
+// FR-001 (10.1.1): o retrato inicial do núcleo (runtime.checkedAt vazio, nenhuma sondagem feita) não é uma leitura.
+describe("FR-001: retrato inicial (runtime.checkedAt vazio) é 'não verificado'", () => {
+  const initial = (): InfraSnapshot =>
+    snapshot({
+      runtime: { runtimes: [], inUse: null, overall: "noRuntime", dockerPath: null, checkedAt: "" },
+      summary: "stopped",
+      tunnel: { state: "off", reason: null, containerState: null, gatewayHealthy: null, checkedAt: "", config: { tokenFile: null, status: "missing", wideMode: false } },
+    } as unknown as Partial<InfraSnapshot>);
+  const client = { tokenList: vi.fn(async () => ({ tokens: [] })), tokenIssue: vi.fn(), tokenRevoke: vi.fn(), settingsGet: vi.fn(), settingsSave: vi.fn() } as unknown as SharingClient;
+
+  it("TunnelPanel mostra 'verificando', sem pílula de estado, sem horário e sem ações de ligar", () => {
+    const snap = initial();
+    h.render(TunnelPanel, { store: new SharingStore(client, () => snap), snapshot: snap, onOpenInfra: vi.fn(), onOpenAssistantSettings: vi.fn(), gate: readyGate() });
+    expect(h.target.querySelector(".state-pill")).toBeNull();
+    expect(h.target.querySelector(".tunnel-state")!.textContent).toContain(messages.sharingInfraChecking);
+    expect(text()).not.toContain(messages.sharingLastCheck);
+    expect(h.target.querySelector<HTMLButtonElement>(".action-start-tunnel")!.disabled).toBe(true);
+    expect(h.target.querySelector<HTMLButtonElement>(".action-stop-tunnel")!.disabled).toBe(true);
+    expect(h.target.querySelector(".tunnel-blockers")!.textContent).toContain(messages.sharingInfraChecking);
+  });
+
+  it("SharingView não mostra o resumo do túnel e diz que verifica (sem afirmar 'sem Docker')", () => {
+    const snap = initial();
+    h.render(SharingView, { store: new SharingStore(client, () => snap), snapshot: snap, onOpenInfra: vi.fn(), onOpenAssistantSettings: vi.fn(), gate: readyGate() });
+    expect(h.target.querySelector(".state-summary")).toBeNull();
+    expect(h.target.querySelector(".sharing-infra-notice")!.textContent).toContain(messages.sharingInfraChecking);
+    expect(h.target.querySelector(".sharing-infra-notice button")).toBeNull();
+  });
+
+  it("StatusBar não desenha o indicador de acesso externo com o retrato inicial", () => {
+    const snap = initial();
+    (snap.tunnel as { state: string }).state = "on";
+    (snap as unknown as { pool: unknown }).pool = { state: "stopped" };
+    h.render(StatusBar, { context: "x", snapshot: snap, onOpenInfra: vi.fn(), onCut: vi.fn() });
+    expect(h.target.querySelector(".status-external")).toBeNull();
   });
 });
