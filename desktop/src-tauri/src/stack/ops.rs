@@ -325,10 +325,24 @@ pub fn save_tunnel_token_file(
 /// (FR-013); recusa com `operationInProgress` se outra operação de ciclo de vida estiver em andamento e com
 /// `anotherInstance` na segunda instância. Nunca devolve sucesso com o `cloudflared` ainda em execução.
 pub fn stop_tunnel(ctx: &StackContext, infra: &InfraState) -> AppResult<LifecycleOutcome> {
+    stop_tunnel_as(ctx, infra, OperationKind::StopTunnel)
+}
+
+/// Parte "desligar o túnel" do corte de todo acesso externo (FR-014): o mesmo efeito de `stop_tunnel`, sob a
+/// operação `CutAccess` no mesmo gate (FR-033). Nada é religado depois.
+pub fn cut_tunnel(ctx: &StackContext, infra: &InfraState) -> AppResult<LifecycleOutcome> {
+    stop_tunnel_as(ctx, infra, OperationKind::CutAccess)
+}
+
+fn stop_tunnel_as(
+    ctx: &StackContext,
+    infra: &InfraState,
+    kind: OperationKind,
+) -> AppResult<LifecycleOutcome> {
     run_op(
         ctx,
         infra,
-        OperationKind::StopTunnel,
+        kind,
         OperationStage::CheckingRepo,
         |reporter| {
             let f = fresh(ctx);
@@ -1050,6 +1064,38 @@ mod tests {
         let second = Fx::with_lock(true);
         assert_eq!(
             stop_tunnel(&second.ctx, &second.infra).unwrap_err().code,
+            ErrorCode::AnotherInstance
+        );
+    }
+
+    #[test]
+    fn cutting_the_tunnel_takes_the_cut_access_slot_of_the_same_gate() {
+        // FR-033: o corte é operação de ciclo de vida e usa `CutAccess` no mesmo gate das demais.
+        let fx = Fx::new();
+        for kind in [
+            OperationKind::StartStack,
+            OperationKind::StopStack,
+            OperationKind::StartTunnel,
+            OperationKind::StopTunnel,
+            OperationKind::CutAccess,
+        ] {
+            let held = fx.ctx.gate.begin(kind).unwrap();
+            assert_eq!(
+                cut_tunnel(&fx.ctx, &fx.infra).unwrap_err().code,
+                ErrorCode::OperationInProgress,
+                "{kind:?}"
+            );
+            drop(held);
+        }
+        // Livre, chega às conferências (sem Docker no teste: dockerNotReady), nunca a um sucesso.
+        assert_eq!(
+            cut_tunnel(&fx.ctx, &fx.infra).unwrap_err().code,
+            ErrorCode::DockerNotReady
+        );
+        assert!(!fx.infra.operation_active(OperationKind::CutAccess));
+        let second = Fx::with_lock(true);
+        assert_eq!(
+            cut_tunnel(&second.ctx, &second.infra).unwrap_err().code,
             ErrorCode::AnotherInstance
         );
     }

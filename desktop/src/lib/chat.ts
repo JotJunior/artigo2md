@@ -32,6 +32,8 @@ export interface Conversation {
   updated_at: string;
   generating: boolean;
   cost: ConversationCost;
+  /** Token do gateway que originou a conversa; `null` = conversa do app (`chat-http.md`, emenda de `chat-gateway`). */
+  gateway_token_id: number | null;
 }
 
 export interface ChatErrorInfo {

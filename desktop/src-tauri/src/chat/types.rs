@@ -40,6 +40,10 @@ pub struct Conversation {
     pub updated_at: String,
     pub generating: bool,
     pub cost: ConversationCost,
+    /// Identificador do token do gateway que originou a conversa (`chat-http.md`, emenda aditiva de `chat-gateway`);
+    /// `null` = conversa do app. Ausente (API anterior à emenda) lê como `None`.
+    #[serde(default)]
+    pub gateway_token_id: Option<i64>,
 }
 
 /// `{ "conversations": [...] }` de `GET /v1/conversations`.
@@ -293,6 +297,34 @@ mod tests {
             serde_json::from_value(json!({"conversations": [conversation_json()], "extra": 1}))
                 .unwrap();
         assert_eq!(list.conversations.len(), 1);
+    }
+
+    #[test]
+    fn gateway_token_id_is_an_integer_or_null_and_its_absence_does_not_break_reading() {
+        // Presente (conversa externa), nulo (conversa do app) e ausente (API anterior à emenda): nunca erro.
+        let mut external = conversation_json();
+        external["gateway_token_id"] = json!(5);
+        let parsed: Conversation = serde_json::from_value(external).unwrap();
+        assert_eq!(parsed.gateway_token_id, Some(5));
+
+        let mut app = conversation_json();
+        app["gateway_token_id"] = serde_json::Value::Null;
+        let parsed: Conversation = serde_json::from_value(app).unwrap();
+        assert_eq!(parsed.gateway_token_id, None);
+
+        let absent: Conversation = serde_json::from_value(conversation_json()).unwrap();
+        assert_eq!(absent.gateway_token_id, None);
+
+        // Passa adiante sem transformação: o IPC leva o inteiro ou `null`.
+        let out = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(out["gateway_token_id"], serde_json::Value::Null);
+        let mut with_id = conversation_json();
+        with_id["gateway_token_id"] = json!(9007199254740991_i64);
+        let kept: Conversation = serde_json::from_value(with_id).unwrap();
+        assert_eq!(
+            serde_json::to_value(&kept).unwrap()["gateway_token_id"],
+            json!(9007199254740991_i64)
+        );
     }
 
     #[test]

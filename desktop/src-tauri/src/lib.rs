@@ -372,6 +372,12 @@ pub fn run() {
             sharing::commands::sharing_settings_save,
             sharing::commands::sharing_exit_watch,
             sharing::commands::sharing_exit_decide,
+            sharing::commands::gateway_token_issue,
+            sharing::commands::gateway_token_list,
+            sharing::commands::gateway_token_revoke,
+            sharing::commands::gateway_access_records_list,
+            sharing::commands::gateway_access_records_clear,
+            sharing::commands::sharing_cut_all,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo");

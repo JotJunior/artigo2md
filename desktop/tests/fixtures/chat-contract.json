@@ -2,12 +2,14 @@
   "conversation": {
     "id": 1, "project_id": 3, "project_name": "Artigos", "title": "Nova conversa", "mode": "full",
     "created_at": "2026-12-08T10:00:00+00:00", "updated_at": "2026-12-08T10:05:00+00:00", "generating": false,
-    "cost": {"computed_usd": "0", "computed_messages": 0, "local_zero_messages": 0, "unknown_messages": 0, "unavailable_messages": 0}
+    "cost": {"computed_usd": "0", "computed_messages": 0, "local_zero_messages": 0, "unknown_messages": 0, "unavailable_messages": 0},
+    "gateway_token_id": null
   },
   "conversationAllProjects": {
     "id": 2, "project_id": null, "project_name": null, "title": "Visão geral", "mode": "full",
     "created_at": "2026-12-08T10:00:00+00:00", "updated_at": "2026-12-08T10:05:00+00:00", "generating": true,
-    "cost": {"computed_usd": "0.0001", "computed_messages": 1, "local_zero_messages": 0, "unknown_messages": 0, "unavailable_messages": 0}
+    "cost": {"computed_usd": "0.0001", "computed_messages": 1, "local_zero_messages": 0, "unknown_messages": 0, "unavailable_messages": 0},
+    "gateway_token_id": null
   },
   "userMessage": {
     "id": 9, "conversation_id": 1, "role": "user", "content": "Quantos documentos?", "status": "completed",

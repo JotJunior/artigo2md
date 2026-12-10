@@ -24,6 +24,8 @@ pub mod processing;
 // Rotas `/v1/assistant` (llm-providers, contracts/assistant-http.md): mesmo padrão, token do app por chamada.
 pub mod assistant;
 pub mod chat;
+// Rotas `/v1/gateway` de gestão local (desktop-sharing, gateway-local-http.md): token do app por chamada.
+pub mod gateway;
 /// Reserva para os campos fora da lista `documents` no corpo de um lote (`kind`, `mode`, `path` de até
 /// 1 024 bytes UTF-8 escapados em JSON, chaves): mantém o corpo inteiro abaixo de `MAX_BATCH_BODY_BYTES`.
 pub const BATCH_ENVELOPE_RESERVE_BYTES: u64 = 16_384;

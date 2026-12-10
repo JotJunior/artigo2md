@@ -218,42 +218,42 @@ Ref: contracts/tauri-commands.md; plan.md §Convenções de Borda
 
 Ref: FR-018 a FR-023, FR-025, FR-032; docs/specs/chat-gateway/contracts/gateway-local-http.md; research D1; plan.md §Convenções de Borda; resultados das tarefas 1.3.1, 1.3.2 e 1.6.1
 
-- [ ] 4.1.1 Escrever os testes (vermelhos) com servidor HTTP falso (`test_http.rs`) para emitir, listar, revogar um, ler registros e apagar registros, usando só as rotas do contrato e o token do app em `127.0.0.1`
-- [ ] 4.1.2 Criar `desktop/src-tauri/src/api_client/gateway.rs` e `mod gateway` em `api_client.rs`, com espelhos sem `deny_unknown_fields`, decimais como `String` e `state`/`blocked_reason`/`outcome`/`method`/`source` como `String`
-- [ ] 4.1.3 Aplicar a regra de fim de paginação e os tempos-limite definidos em 1.3.1 e 1.3.2; emitir não é repetido automaticamente em falha de transporte
-- [ ] 4.1.4 Mapear as recusas da API (`app_token_invalid`, `assistant_not_configured`, `origin_not_allowed`, `not_found`, `validation_failed`, `invalid_request`, `database_unavailable`, `internal_error`) para mensagem em português com próximo passo, e falha de transporte para `apiUnavailable`
-- [ ] 4.1.5 `IssuedToken` com `Debug` mascarado e valor registrado no `Masker` antes de qualquer log (FR-020)
-- [ ] 4.1.6 Teste de que o app não usa a credencial interna do gateway nem envia o token do app ao gateway (FR-032)
-- [ ] 4.1.7 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 4.1.1 Escrever os testes (vermelhos) com servidor HTTP falso (`test_http.rs`) para emitir, listar, revogar um, ler registros e apagar registros, usando só as rotas do contrato e o token do app em `127.0.0.1`
+- [x] 4.1.2 Criar `desktop/src-tauri/src/api_client/gateway.rs` e `mod gateway` em `api_client.rs`, com espelhos sem `deny_unknown_fields`, decimais como `String` e `state`/`blocked_reason`/`outcome`/`method`/`source` como `String`
+- [x] 4.1.3 Aplicar a regra de fim de paginação e os tempos-limite definidos em 1.3.1 e 1.3.2; emitir não é repetido automaticamente em falha de transporte
+- [x] 4.1.4 Mapear as recusas da API (`app_token_invalid`, `assistant_not_configured`, `origin_not_allowed`, `not_found`, `validation_failed`, `invalid_request`, `database_unavailable`, `internal_error`) para mensagem em português com próximo passo, e falha de transporte para `apiUnavailable`
+- [x] 4.1.5 `IssuedToken` com `Debug` mascarado e valor registrado no `Masker` antes de qualquer log (FR-020)
+- [x] 4.1.6 Teste de que o app não usa a credencial interna do gateway nem envia o token do app ao gateway (FR-032)
+- [x] 4.1.7 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 4.2 Comandos Tauri de tokens e registros `[A]`
 
 Ref: contracts/tauri-commands.md "Tokens e registros"; FR-021, FR-022, FR-025, FR-026
 
-- [ ] 4.2.1 Escrever os testes (vermelhos) de `gateway_token_issue`, `gateway_token_list`, `gateway_token_revoke`, `gateway_access_records_list` e `gateway_access_records_clear`, incluindo revogar token já revogado como sucesso sem efeito novo
-- [ ] 4.2.2 Implementar os comandos em `desktop/src-tauri/src/sharing/commands.rs` com páginas de 100 e `limit`/`offset` do contrato
-- [ ] 4.2.3 Registrar os comandos em `generate_handler!` e na lista fechada testada
-- [ ] 4.2.4 Teste de que valor de `outcome`, `method` ou `source` desconhecido atravessa o IPC sem erro (SC-009)
-- [ ] 4.2.5 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 4.2.1 Escrever os testes (vermelhos) de `gateway_token_issue`, `gateway_token_list`, `gateway_token_revoke`, `gateway_access_records_list` e `gateway_access_records_clear`, incluindo revogar token já revogado como sucesso sem efeito novo
+- [x] 4.2.2 Implementar os comandos em `desktop/src-tauri/src/sharing/commands.rs` com páginas de 100 e `limit`/`offset` do contrato — Resolvido: `limit` e `offset` vêm da interface (páginas de 100, `PAGE_SIZE`); parâmetros planos (`label`, `projectIds`, `expiresAt`, `costCapUsd`, `tokenId`) e validação do formato do contrato antes de enviar
+- [x] 4.2.3 Registrar os comandos em `generate_handler!` e na lista fechada testada
+- [x] 4.2.4 Teste de que valor de `outcome`, `method` ou `source` desconhecido atravessa o IPC sem erro (SC-009)
+- [x] 4.2.5 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 4.3 Corte de todo acesso externo `[C]`
 
 Ref: FR-014 a FR-017, SC-003; research D8; contracts/tauri-commands.md `sharing_cut_all`; data-model `CutResult`
 
-- [ ] 4.3.1 Escrever os testes (vermelhos) das combinações: tudo certo; API fora do ar com Docker ok; Docker indisponível com API ok; nada ligado e sem tokens (idempotente, `nothingToCut`); gate ocupado (`tunnel: "busy"` e revogação tentada assim mesmo); `confirmed != true` recusado
-- [ ] 4.3.2 Criar `desktop/src-tauri/src/sharing/cut.rs` com as duas partes independentes e `complete` verdadeiro só quando ambas dão certo
-- [ ] 4.3.3 Contagens `revokedTokens` e `cancelledGenerations` só da resposta da API de revogar todos (nunca estimadas)
-- [ ] 4.3.4 Comando `sharing_cut_all` registrado e testado; nenhuma parte religa nada automaticamente (FR-017)
-- [ ] 4.3.5 Medir o tempo do corte com o servidor falso e registrar para a conferência real do cenário 5 do quickstart
-- [ ] 4.3.6 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 4.3.1 Escrever os testes (vermelhos) das combinações: tudo certo; API fora do ar com Docker ok; Docker indisponível com API ok; nada ligado e sem tokens (idempotente, `nothingToCut`); gate ocupado (`tunnel: "busy"` e revogação tentada assim mesmo); `confirmed != true` recusado
+- [x] 4.3.2 Criar `desktop/src-tauri/src/sharing/cut.rs` com as duas partes independentes e `complete` verdadeiro só quando ambas dão certo
+- [x] 4.3.3 Contagens `revokedTokens` e `cancelledGenerations` só da resposta da API de revogar todos (nunca estimadas)
+- [x] 4.3.4 Comando `sharing_cut_all` registrado e testado; nenhuma parte religa nada automaticamente (FR-017)
+- [x] 4.3.5 Medir o tempo do corte com o servidor falso e registrar para a conferência real do cenário 5 do quickstart — Resolvido: 0 a 1 ms em 3 execuções com servidor falso e túnel simulado (quickstart cenário 5, passo 9); a medição real continua manual
+- [x] 4.3.6 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 4.4 Identificador de token em `Conversation` (núcleo) `[M]`
 
 Ref: FR-028; research D11; docs/specs/chat-engine/contracts/chat-http.md (campo `gateway_token_id`)
 
-- [ ] 4.4.1 Escrever o teste (vermelho) de que `gateway_token_id` (inteiro ou nulo) é passado adiante sem transformação em `conversation_list` e `conversation_get`, e de que a ausência do campo não quebra a leitura
-- [ ] 4.4.2 Acrescentar `gateway_token_id: Option<i64>` em `desktop/src-tauri/src/chat/types.rs` e em `Conversation` de `desktop/src/lib/chat.ts`
-- [ ] 4.4.3 Rodar `cargo test --locked` em `desktop/src-tauri` e `npm test` em `desktop/`
+- [x] 4.4.1 Escrever o teste (vermelho) de que `gateway_token_id` (inteiro ou nulo) é passado adiante sem transformação em `conversation_list` e `conversation_get`, e de que a ausência do campo não quebra a leitura — Resolvido: fixture `tests/fixtures/chat-contract.json` ganhou `gateway_token_id: null` (o teste de contrato compara as chaves com o Rust)
+- [x] 4.4.2 Acrescentar `gateway_token_id: Option<i64>` em `desktop/src-tauri/src/chat/types.rs` e em `Conversation` de `desktop/src/lib/chat.ts`
+- [x] 4.4.3 Rodar `cargo test --locked` em `desktop/src-tauri` e `npm test` em `desktop/`
 
 ---
 

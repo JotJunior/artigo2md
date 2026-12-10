@@ -72,6 +72,8 @@ chat: `app_token_invalid`, `assistant_not_configured`, `origin_not_allowed`, `no
 | `gateway_access_records_list` | `{ "tokenId", "limit", "offset" }` | `GET /v1/gateway/tokens/{token_id}/access-records` | `AccessRecordPage` |
 | `gateway_access_records_clear` | `{ "tokenId": number }` | `DELETE /v1/gateway/tokens/{token_id}/access-records` | `null` (204) |
 
+`gateway_token_issue` recebe os quatro campos de `IssueTokenInput` como argumentos planos (`label`, `projectIds`, `expiresAt`, `costCapUsd`), como `gateway_token_revoke` recebe `tokenId`; o núcleo confere antes de enviar (rótulo aparado de 1 a 200 caracteres sem controle, projetos ≥ 1 sem repetição, validade preenchida, teto no formato do contrato) e recusa com `invalidParams` sem tocar a rede.
+
 `limit`/`offset`: a interface usa páginas de 100 (padrão do contrato, faixa 1 a 500). `gateway_token_issue` não é repetido
 automaticamente em falha de transporte (emitir não é idempotente, contrato); após falha de transporte na emissão o resultado é
 desconhecido, e a interface manda conferir a lista antes de emitir de novo (spec, Edge Cases).

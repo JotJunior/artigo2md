@@ -8,6 +8,7 @@
 //! nada, só interpreta o texto recebido.
 
 pub mod commands;
+pub mod cut;
 pub mod exit;
 pub mod settings;
 pub mod token_file;

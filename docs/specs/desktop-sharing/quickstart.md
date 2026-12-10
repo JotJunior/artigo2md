@@ -68,6 +68,9 @@ Os **[manual]** são do operador, com a conta Cloudflare real; o agente não os 
    da área, em todas as abas; a barra de status não mostra o indicador (FR-014b). Do túnel ligado, indicador + confirmar = 2 passos (FR-014a).
 8. Fechar a confirmação do corte com Esc, clique fora e botão de fechar. **Expected**: nada desligado nem revogado (FR-042).
 9. [manual] SC-003: medir o tempo do corte com a infraestrutura saudável (meta de 10 s, confirmada pelo dono do produto, dec-032).
+   Referência da tarefa 4.3.5 (só o núcleo, desligar do túnel simulado e servidor falso de `revoke-all` em `127.0.0.1`, teste
+   `sharing::cut::tests::the_cut_measures_far_under_the_ten_second_goal_with_the_fake_server`): 0 a 1 ms em 3 execuções. Não substitui a
+   medição real deste passo, que inclui `docker compose stop cloudflared` e a API em container.
 
 ## Cenário 6: Registro de acessos e custo (US4) [auto]
 
