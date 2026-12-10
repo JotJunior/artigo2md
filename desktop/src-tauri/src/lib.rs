@@ -42,8 +42,14 @@ pub mod zip_export;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use std::sync::Arc;
+
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, RunEvent, Url, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+use sharing::exit::{ExitChoice, ExitCoordinator, ExitEnv, ExitPrompt, StopFailure};
+use sharing::settings::{ExitPolicy, SharingSettingsStore};
 
 /// A janela só navega para a origem do próprio app: o esquema `tauri` em produção e
 /// `http://localhost` somente em desenvolvimento (research R9.3, tarefa 2.3.4).
@@ -57,11 +63,34 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// O encerramento terminou: o próximo pedido de saída passa direto.
 static CLOSE_DONE: AtomicBool = AtomicBool::new(false);
 
+/// Fechar o app com o túnel externo ligado (FR-013; research D9): etapa ANTERIOR à do fechamento existente.
+/// Uma sondagem fresca mostra o `cloudflared` em execução ⇒ o fechamento fica suspenso até a política de
+/// saída decidir (perguntar, desligar ou sair sem desligar); depois da decisão, `resume_close` segue o
+/// fluxo de sempre. Sem túnel ligado nada muda (FR-013d).
+fn intercept_close(app: &tauri::AppHandle) -> bool {
+    if CLOSE_DONE.load(Ordering::SeqCst) {
+        return false;
+    }
+    if app.state::<ExitCoordinator>().begin_close() {
+        return true;
+    }
+    intercept_pending_work(app)
+}
+
+/// Retoma o fechamento depois da decisão da política de saída: o fluxo existente e, se não houver nada a
+/// esperar, a saída do app.
+fn resume_close(app: &tauri::AppHandle) {
+    if !intercept_pending_work(app) {
+        CLOSE_DONE.store(true, Ordering::SeqCst);
+        app.exit(0);
+    }
+}
+
 /// Fechar o app (FR-024; plan.md M21): enquanto houver pool ou operação em andamento, o pedido de
 /// saída é interceptado, o pool para com a parada calma (a interface mostra "Encerrando workers…" pelo
 /// estado `stopping` do retrato) e as operações recebem `SIGTERM` e depois `SIGKILL`, tudo em até 60 s.
 /// A stack nunca é derrubada. Devolve `true` se interceptou a saída.
-fn intercept_close(app: &tauri::AppHandle) -> bool {
+fn intercept_pending_work(app: &tauri::AppHandle) -> bool {
     if CLOSE_DONE.load(Ordering::SeqCst) {
         return false;
     }
@@ -95,6 +124,66 @@ fn intercept_close(app: &tauri::AppHandle) -> bool {
         });
     }
     true
+}
+
+/// O mundo da política de saída (`sharing::exit::ExitEnv`) sobre o estado gerenciado pelo Tauri.
+struct AppExitEnv {
+    app: tauri::AppHandle,
+}
+
+impl ExitEnv for AppExitEnv {
+    fn tunnel_running(&self) -> bool {
+        stack::ops::tunnel_running_now(&self.app.state::<stack::config::StackContext>())
+    }
+
+    fn policy(&self) -> ExitPolicy {
+        self.app
+            .state::<SharingSettingsStore>()
+            .load()
+            .settings
+            .exit_policy
+    }
+
+    /// Desliga pelo mesmo caminho do "Desligar túnel" (operação de ciclo de vida, FR-033). Qualquer erro
+    /// (inclusive `operationInProgress`) é falha: a saída NUNCA segue em silêncio.
+    fn stop_tunnel(&self) -> Result<(), StopFailure> {
+        let ctx = self.app.state::<stack::config::StackContext>();
+        let infra = self.app.state::<stack::InfraState>();
+        match stack::ops::stop_tunnel(&ctx, &infra) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                self.app.state::<state::AppState>().log.error(
+                    e.code.as_str(),
+                    &stack::secret::Masked::non_secret(e.detail()),
+                );
+                Err(StopFailure {
+                    manual_command: stack::ops::tunnel_manual_stop_command(&ctx),
+                })
+            }
+        }
+    }
+
+    /// Só roda fora da thread principal (o coordenador a chama de uma thread própria).
+    fn native_choose(&self, prompt: &ExitPrompt) -> ExitChoice {
+        let (yes, no, cancel) = sharing::exit::native_labels(prompt.kind);
+        let result = self
+            .app
+            .dialog()
+            .message(sharing::exit::native_message(prompt))
+            .title(sharing::exit::native_title(prompt.kind))
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::YesNoCancelCustom(
+                yes.to_string(),
+                no.to_string(),
+                cancel.to_string(),
+            ))
+            .blocking_show_with_result();
+        sharing::exit::native_choice(prompt.kind, &result)
+    }
+
+    fn resume(&self) {
+        resume_close(&self.app);
+    }
 }
 
 /// Sinal de arrastar e soltar repassado à interface. `Over` só move o cursor: a interface não
@@ -133,6 +222,12 @@ pub fn run() {
             app.manage(processing_commands::ProcessingState::default());
             app.manage(chat::state::ChatState::default());
             let home = app.path().home_dir()?;
+            // Preferências do compartilhamento (`exitPolicy`, `publicAddress`) e política de saída com o
+            // túnel ligado (FR-013): o coordenador guarda o canal que a interface registra.
+            app.manage(SharingSettingsStore::new(config_dir.clone()));
+            app.manage(ExitCoordinator::new(Arc::new(AppExitEnv {
+                app: app.handle().clone(),
+            })));
 
             // `app_config_dir` e `app_data_dir` ficam com modo 0700 (plan.md M17). Uma falha aqui
             // vai para o log local e não impede o visualizador de abrir.
@@ -268,6 +363,15 @@ pub fn run() {
             chat::commands::assistant_provider_set,
             chat::commands::document_pdf_probe,
             chat::commands::document_pdf_read,
+            sharing::commands::tunnel_start,
+            sharing::commands::tunnel_stop,
+            sharing::commands::tunnel_manual_stop_command,
+            sharing::commands::tunnel_token_file_pick,
+            sharing::commands::tunnel_token_file_save,
+            sharing::commands::sharing_settings_get,
+            sharing::commands::sharing_settings_save,
+            sharing::commands::sharing_exit_watch,
+            sharing::commands::sharing_exit_decide,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo");

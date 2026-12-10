@@ -186,6 +186,10 @@ independentes e revogar não é ciclo de vida. Decisão do agente sustentada por
 Depois da decisão, o fluxo existente (`ops::close_work_pending` → `ops::shutdown_for_close`, `lib.rs:69-93`) continua igual. Sem canal
 registrado (interface ainda não montou), o núcleo usa o diálogo nativo já usado pelo app (`tauri-plugin-dialog`,
 `MessageDialogButtons::OkCancelCustom`, `desktop/src-tauri/src/commands.rs` ~590) com "Desligar e sair" / "Sair sem desligar".
+Implementação (tarefa 3.6): o diálogo nativo usa `MessageDialogButtons::YesNoCancelCustom` (três botões: "Desligar e sair" /
+"Sair sem desligar" / "Cancelar"; na falha, "Tentar de novo" / "Sair assim mesmo" / "Cancelar"), porque `OkCancelCustom` não
+representa as três escolhas de FR-013(a) e fechar o diálogo precisa resultar em "Cancelar" (FR-042). Também por isso a saída
+da segunda instância (somente leitura, sem como desligar) segue o fechamento existente sem pergunta.
 Encerramento forçado não é tratado (FR-013d).
 
 **Rationale**: não há `Emitter` no app (mapeamento de 2026-12-09); `Channel` é o padrão existente de núcleo → interface.

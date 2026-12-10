@@ -192,23 +192,23 @@ Ref: checklists/security.md CHK012; plan.md R7, §Segurança; spec FR-003 (texto
 
 Ref: FR-013; research D5, D9; data-model `ExitPrompt`; contracts/tauri-commands.md `sharing_exit_watch`/`sharing_exit_decide`
 
-- [ ] 3.6.1 Escrever os testes (vermelhos) das cinco escolhas (`stopAndExit`, `exitWithoutStopping`, `cancel`, `retry`, `exitAnyway`) e dos dois tipos de pergunta (`ask`, `stopFailed`), com `exitPolicy` `ask`, `stopAndExit` e `exitWithoutStopping`
-- [ ] 3.6.2 Criar `desktop/src-tauri/src/sharing/exit.rs` com o canal `ExitPrompt` e a decisão
-- [ ] 3.6.3 Estender `intercept_close` em `desktop/src-tauri/src/lib.rs` com a etapa anterior à atual, usando sondagem fresca; sem canal registrado, usar o diálogo nativo do `tauri-plugin-dialog`
-- [ ] 3.6.4 Teste de que, sem túnel ligado, a saída segue o comportamento existente sem pergunta (FR-013d) e de que a falha ao desligar nunca encerra em silêncio
-- [ ] 3.6.5 Teste de concorrência: a saída que desliga obedece FR-033
-- [ ] 3.6.6 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 3.6.1 Escrever os testes (vermelhos) das cinco escolhas (`stopAndExit`, `exitWithoutStopping`, `cancel`, `retry`, `exitAnyway`) e dos dois tipos de pergunta (`ask`, `stopFailed`), com `exitPolicy` `ask`, `stopAndExit` e `exitWithoutStopping`
+- [x] 3.6.2 Criar `desktop/src-tauri/src/sharing/exit.rs` com o canal `ExitPrompt` e a decisão
+- [x] 3.6.3 Estender `intercept_close` em `desktop/src-tauri/src/lib.rs` com a etapa anterior à atual, usando sondagem fresca; sem canal registrado, usar o diálogo nativo do `tauri-plugin-dialog`
+- [x] 3.6.4 Teste de que, sem túnel ligado, a saída segue o comportamento existente sem pergunta (FR-013d) e de que a falha ao desligar nunca encerra em silêncio
+- [x] 3.6.5 Teste de concorrência: a saída que desliga obedece FR-033
+- [x] 3.6.6 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ### 3.7 Comandos Tauri de túnel, configuração e saída `[A]`
 
 Ref: contracts/tauri-commands.md; plan.md §Convenções de Borda
 
-- [ ] 3.7.1 Escrever o teste (vermelho) da lista fechada de comandos do módulo (padrão `CHAT_COMMANDS`) e de que nenhum nome contém palavra barrada pela guarda de `project_commands.rs`
-- [ ] 3.7.2 Criar `desktop/src-tauri/src/sharing/commands.rs` com `tunnel_start`, `tunnel_stop`, `tunnel_manual_stop_command`, `tunnel_token_file_pick`, `tunnel_token_file_save`, `sharing_settings_get`, `sharing_settings_save`, `sharing_exit_watch` e `sharing_exit_decide`, com `deny_unknown_fields` na entrada e erro `{code, detail: null}`
-- [ ] 3.7.3 Recusa `tunnelRunning` em `tunnel_token_file_save` com o túnel `on`/`starting`
-- [ ] 3.7.4 Registrar os comandos em `generate_handler!` de `desktop/src-tauri/src/lib.rs`
-- [ ] 3.7.5 Teste de que nenhuma resposta de comando contém o token do app nem o conteúdo do arquivo do token
-- [ ] 3.7.6 Rodar `cargo test --locked` em `desktop/src-tauri`
+- [x] 3.7.1 Escrever o teste (vermelho) da lista fechada de comandos do módulo (padrão `CHAT_COMMANDS`) e de que nenhum nome contém palavra barrada pela guarda de `project_commands.rs`
+- [x] 3.7.2 Criar `desktop/src-tauri/src/sharing/commands.rs` com `tunnel_start`, `tunnel_stop`, `tunnel_manual_stop_command`, `tunnel_token_file_pick`, `tunnel_token_file_save`, `sharing_settings_get`, `sharing_settings_save`, `sharing_exit_watch` e `sharing_exit_decide`, com `deny_unknown_fields` na entrada e erro `{code, detail: null}`
+- [x] 3.7.3 Recusa `tunnelRunning` em `tunnel_token_file_save` com o túnel `on`/`starting`
+- [x] 3.7.4 Registrar os comandos em `generate_handler!` de `desktop/src-tauri/src/lib.rs`
+- [x] 3.7.5 Teste de que nenhuma resposta de comando contém o token do app nem o conteúdo do arquivo do token
+- [x] 3.7.6 Rodar `cargo test --locked` em `desktop/src-tauri`
 
 ---
 

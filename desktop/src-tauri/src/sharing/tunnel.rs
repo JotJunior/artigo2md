@@ -97,7 +97,8 @@ pub fn probe(env: &DockerEnv, timeout: Duration, config: TunnelConfig) -> Tunnel
     evaluate(true, outcome, config, Some(clock::now_iso8601()))
 }
 
-fn is_container_running(status: &TunnelStatus) -> bool {
+/// O `cloudflared` está `running` na sondagem.
+pub fn is_container_running(status: &TunnelStatus) -> bool {
     status
         .container_state
         .as_deref()
@@ -177,6 +178,16 @@ pub fn start_tunnel(
         ));
     }
     let _guard = gate.begin(OperationKind::StartTunnel)?;
+    start_checked(ctx, timings, reporter)
+}
+
+/// Núcleo do ligar, sem gate nem confirmação (quem chama já os cumpriu): é o que `stack::ops::start_tunnel`
+/// executa dentro da própria operação registrada no retrato (`starting`, FR-001).
+pub fn start_checked(
+    ctx: &TunnelContext<'_>,
+    timings: &TunnelTimings,
+    reporter: &mut dyn Reporter,
+) -> AppResult<LifecycleOutcome> {
     lifecycle::check_stop_preconditions(ctx.runtime, ctx.repo)?;
     let env = ctx
         .docker

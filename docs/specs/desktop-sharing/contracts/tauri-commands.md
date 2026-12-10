@@ -35,7 +35,7 @@ Exige gate livre e runtime `ready`; **não** exige a API (FR-004). Falha ⇒ `tu
 
 ### tunnel_manual_stop_command
 
-**Request**: sem argumentos. **Response**: `{ "command": string }` — texto da research, Decision 5. Não executa nada.
+**Request**: sem argumentos. **Response**: `{ "command": string }` — texto da research, Decision 5. Não executa nada. Sem pasta do repositório conhecida não há texto a mostrar: `repoInvalid`.
 
 ### tunnel_token_file_pick
 
@@ -109,7 +109,7 @@ runtime indisponível ⇒ `"failed"` com comando manual; senão o mesmo efeito d
 
 ### sharing_exit_decide
 
-**Request**: `{ "choice": ExitChoice }`. **Response**: `null`. `stopAndExit`/`retry` desligam o túnel (operação `StopTunnel`) e, se
+**Request**: `{ "choice": ExitChoice }`. **Response**: `null`. A escolha chega como texto e é conferida à mão: valor desconhecido é `invalidParams` (nada é executado); uma escolha que não responde à pergunta aberta (ou sem pergunta aberta) é ignorada. `stopAndExit`/`retry` desligam o túnel (operação `StopTunnel`) e, se
 der certo, retomam o fechamento existente; falha ⇒ novo `ExitPrompt { kind: "stopFailed" }`. `exitWithoutStopping`/`exitAnyway`
 retomam o fechamento sem desligar. `cancel` libera o fechamento suspenso sem encerrar; é também o que a interface envia quando o diálogo é fechado sem escolha (Esc, clique fora, botão de fechar), nos dois tipos de `ExitPrompt` (FR-042).
 

@@ -7,6 +7,8 @@
 //! deduz da saída de `docker compose ps --all --format json` (research D2). A regra é pura: não executa
 //! nada, só interpreta o texto recebido.
 
+pub mod commands;
+pub mod exit;
 pub mod settings;
 pub mod token_file;
 pub mod tunnel;

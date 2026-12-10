@@ -1193,6 +1193,237 @@ exit 99
     }
 
     #[test]
+    fn the_exit_step_probes_fresh_and_only_a_running_cloudflared_counts() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        assert!(ops::tunnel_running_now(&fx.ctx));
+        // Sem cache: o estado de agora, não o da rodada anterior.
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        assert!(!ops::tunnel_running_now(&fx.ctx));
+        // `cloudflared` em execução com o gateway fora ainda é túnel ligado para a saída.
+        fx.set("tunnel-ps.out", include_str!("../sharing/fixtures/compose-ps-gateway-exited.jsonl"));
+        assert!(ops::tunnel_running_now(&fx.ctx));
+        // Parado, pausado ou sondagem ilegível: a saída segue o comportamento existente.
+        for text in [
+            include_str!("../sharing/fixtures/compose-ps-cloudflared-exited.jsonl"),
+            include_str!("../sharing/fixtures/compose-ps-cloudflared-paused.jsonl"),
+            "isto não é JSON\n",
+            "",
+        ] {
+            fx.set("tunnel-ps.out", text);
+            assert!(!ops::tunnel_running_now(&fx.ctx), "{text:?}");
+        }
+        assert_eq!(tunnel_calls(&fx).len(), 7);
+        assert!(tunnel_calls(&fx).iter().all(|c| c.contains(" ps ") && !c.contains(" up ")));
+    }
+
+    #[test]
+    fn the_exit_step_does_not_probe_without_a_ready_runtime_or_in_a_second_instance() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        fs::remove_file(fx.bin.join("running-desktop-linux")).unwrap();
+        assert!(!ops::tunnel_running_now(&fx.ctx));
+        let second = Fx::with_lock(true);
+        second.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        assert!(!ops::tunnel_running_now(&second.ctx));
+        assert!(tunnel_calls(&fx).is_empty());
+        assert!(tunnel_calls(&second).is_empty());
+    }
+
+    #[test]
+    fn the_manual_command_comes_from_the_repository_and_the_docker_context() {
+        let fx = Fx::new();
+        let command = ops::tunnel_manual_stop_command(&fx.ctx).unwrap();
+        assert!(command.starts_with("docker --context 'desktop-linux' compose "), "{command}");
+        assert!(command.ends_with("--profile tunnel stop cloudflared"), "{command}");
+        assert!(command.contains(&format!("'{}/stack'", fx.repo.display())), "{command}");
+        // Sem repositório conhecido não há comando para mostrar.
+        fx.ctx.settings.set_repo_path(None).unwrap();
+        assert_eq!(ops::tunnel_manual_stop_command(&fx.ctx), None);
+    }
+
+    // ---- tarefa 3.7: ligar o túnel e registrar o arquivo do token ----
+
+    const TOKEN_MARKER: &str = "MARCADOR-SECRETO-DO-ARQUIVO-DO-TOKEN-0123456789";
+
+    fn token_file(fx: &Fx, name: &str) -> PathBuf {
+        let path = fx.ctx.home.join(name);
+        fs::write(&path, TOKEN_MARKER).unwrap();
+        path
+    }
+
+    fn env_text(fx: &Fx) -> String {
+        fs::read_to_string(fx.repo.join("stack/.env")).unwrap()
+    }
+
+    #[test]
+    fn starting_the_tunnel_needs_the_notice_confirmed_with_exactly_true_and_runs_nothing_otherwise() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        for value in [
+            None,
+            Some(serde_json::json!(false)),
+            Some(serde_json::json!("true")),
+            Some(serde_json::json!(1)),
+            Some(serde_json::Value::Null),
+        ] {
+            let err = ops::start_tunnel(&fx.ctx, &fx.infra, value.as_ref()).unwrap_err();
+            assert_eq!(err.code, ErrorCode::ConfirmationRequired, "{value:?}");
+        }
+        assert!(tunnel_calls(&fx).is_empty());
+        assert!(!fx.infra.operation_active(OperationKind::StartTunnel));
+    }
+
+    #[test]
+    fn starting_the_tunnel_stops_at_the_first_failed_precondition_and_never_runs_up() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let yes = serde_json::json!(true);
+        // Sem arquivo do token registrado: `tunnelNotConfigured`, sem `up`, operação encerrada.
+        let err = ops::start_tunnel(&fx.ctx, &fx.infra, Some(&yes)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::TunnelNotConfigured);
+        assert!(tunnel_calls(&fx).iter().all(|c| !c.contains(" up ")));
+        assert!(!fx.infra.operation_active(OperationKind::StartTunnel));
+        // Outra operação de ciclo de vida em andamento: recusa com aviso (FR-033), nada executado.
+        let held = fx.ctx.gate.begin(OperationKind::StopStack).unwrap();
+        let err = ops::start_tunnel(&fx.ctx, &fx.infra, Some(&yes)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::OperationInProgress);
+        drop(held);
+        let second = Fx::with_lock(true);
+        let err = ops::start_tunnel(&second.ctx, &second.infra, Some(&yes)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::AnotherInstance);
+        // `COMPOSE_PROFILES` no `.env` (FR-043): recusa antes de qualquer `up`.
+        let mut text = env_text(&fx);
+        text.push_str(&format!("{}=tunnel\n", env_file::KEY_COMPOSE_PROFILES));
+        fs::write(fx.repo.join("stack/.env"), text).unwrap();
+        let err = ops::start_tunnel(&fx.ctx, &fx.infra, Some(&yes)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::ComposeProfilesSet);
+    }
+
+    #[test]
+    fn saving_the_token_file_registers_only_the_path_and_never_returns_the_content() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let token = token_file(&fx, "token do túnel");
+        let before = env_text(&fx);
+        assert_eq!(ops::tunnel_config_now(&fx.ctx).status, TokenFileStatus::NotConfigured);
+        let cfg = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, token.to_str().unwrap()).unwrap();
+        assert_eq!(cfg.status, TokenFileStatus::Ok);
+        assert_eq!(cfg.token_file.as_deref(), token.to_str());
+        let after = env_text(&fx);
+        assert!(after.starts_with(&before));
+        assert!(after.contains(&format!("ARTIGO2MD_TUNNEL_TOKEN_FILE={}", token.display())));
+        assert!(!after.contains(TOKEN_MARKER));
+        assert!(!serde_json::to_string(&cfg).unwrap().contains(TOKEN_MARKER));
+        // O que o retrato passa a mostrar é o mesmo.
+        assert_eq!(ops::tunnel_config_now(&fx.ctx), cfg);
+        assert_eq!(tick(&fx.ctx, &fx.infra).unwrap().tunnel.config, cfg);
+    }
+
+    #[test]
+    fn saving_the_token_file_is_refused_while_the_tunnel_is_on_or_starting() {
+        let fx = Fx::new();
+        let token = token_file(&fx, "token");
+        let path = token.to_str().unwrap();
+        let before = env_text(&fx);
+        fx.set("tunnel-ps.out", TUNNEL_BOTH_RUNNING);
+        let err = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err();
+        assert_eq!(err.code, ErrorCode::TunnelRunning);
+        // `cloudflared` em execução com o gateway fora ainda é túnel ligado.
+        fx.set("tunnel-ps.out", include_str!("../sharing/fixtures/compose-ps-gateway-exited.jsonl"));
+        let err = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err();
+        assert_eq!(err.code, ErrorCode::TunnelRunning);
+        // Ligando agora (operação do próprio app), mesmo sem contêiner ainda.
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        fx.infra
+            .begin_operation(OperationKind::StartTunnel, OperationStage::RunningUp);
+        let err = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err();
+        assert_eq!(err.code, ErrorCode::TunnelRunning);
+        assert_eq!(env_text(&fx), before, "nada gravado nas recusas");
+        fx.infra
+            .finish_operation(OperationKind::StartTunnel, OperationResult::ok(false));
+        assert!(ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).is_ok());
+    }
+
+    #[test]
+    fn saving_the_token_file_obeys_the_gate_and_the_repository() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let token = token_file(&fx, "token");
+        let path = token.to_str().unwrap();
+        let held = fx.ctx.gate.begin(OperationKind::StartStack).unwrap();
+        assert_eq!(
+            ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err().code,
+            ErrorCode::OperationInProgress
+        );
+        drop(held);
+        let second = Fx::with_lock(true);
+        let second_token = token_file(&second, "token");
+        assert_eq!(
+            ops::save_tunnel_token_file(&second.ctx, &second.infra, second_token.to_str().unwrap())
+                .unwrap_err()
+                .code,
+            ErrorCode::AnotherInstance
+        );
+        fx.ctx.settings.set_repo_path(None).unwrap();
+        assert_eq!(
+            ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err().code,
+            ErrorCode::RepoInvalid
+        );
+    }
+
+    #[test]
+    fn saving_a_token_file_that_fails_validation_writes_nothing() {
+        let fx = Fx::new();
+        fx.set("tunnel-ps.out", TUNNEL_GATEWAY_ONLY);
+        let before = env_text(&fx);
+        let empty = fx.ctx.home.join("vazio");
+        fs::write(&empty, "").unwrap();
+        let inside = fx.repo.join("token");
+        fs::write(&inside, TOKEN_MARKER).unwrap();
+        let dollar = fx.ctx.home.join("tok$en");
+        fs::write(&dollar, TOKEN_MARKER).unwrap();
+        for path in [
+            "relativo/token",
+            "",
+            fx.ctx.home.join("inexistente").to_str().unwrap(),
+            fx.ctx.home.to_str().unwrap(),
+            empty.to_str().unwrap(),
+            inside.to_str().unwrap(),
+            dollar.to_str().unwrap(),
+        ] {
+            let err = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, path).unwrap_err();
+            assert_eq!(err.code, ErrorCode::TunnelTokenFileInvalid, "{path:?}");
+        }
+        assert_eq!(env_text(&fx), before);
+    }
+
+    #[test]
+    fn saving_the_token_file_works_with_the_runtime_down_because_no_container_can_be_running() {
+        let fx = Fx::new();
+        fs::remove_file(fx.bin.join("running-desktop-linux")).unwrap();
+        let token = token_file(&fx, "token");
+        let cfg = ops::save_tunnel_token_file(&fx.ctx, &fx.infra, token.to_str().unwrap()).unwrap();
+        assert_eq!(cfg.status, TokenFileStatus::Ok);
+    }
+
+    #[test]
+    fn checking_a_candidate_path_validates_it_without_writing() {
+        let fx = Fx::new();
+        let token = token_file(&fx, "token");
+        let before = env_text(&fx);
+        let cfg = ops::tunnel_config_for_path(&fx.ctx, token.to_str().unwrap());
+        assert_eq!(cfg.status, TokenFileStatus::Ok);
+        assert_eq!(cfg.token_file.as_deref(), token.to_str());
+        assert_eq!(
+            ops::tunnel_config_for_path(&fx.ctx, "relativo").status,
+            TokenFileStatus::NotAbsolute
+        );
+        assert_eq!(env_text(&fx), before);
+        assert_eq!(ops::tunnel_config_now(&fx.ctx).status, TokenFileStatus::NotConfigured);
+    }
+
+    #[test]
     fn a_hanging_tunnel_probe_runs_beside_the_services_probe_not_after_it() {
         let fx = Fx::new();
         fx.set("ps.hang", "");
