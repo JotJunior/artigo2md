@@ -23,3 +23,15 @@ de chamar o Docker (US6 cenário 4).
 `desktop/src-tauri/src/sharing/fixtures/compose-ps.jsonl`: linhas reais capturadas na implementação (Compose do ambiente de
 verificação, projeto isolado), com o comando, a versão do Compose e a data no cabeçalho do teste. Até a captura, os testes usam
 linhas montadas com as chaves documentadas e o parser tolera chaves a mais e a menos.
+
+**Requisitos da captura e do parser (risco R1, CHK021)**:
+
+1. A tarefa de implementação da sondagem MUST capturar a saída real de `--profile tunnel ps --all --format json` num projeto Compose
+   isolado, sem subir o perfil `tunnel`, e gravar a fixture com cabeçalho contendo o comando, a versão do Compose e a data; testes de
+   estado só dependem de linhas que existam na fixture ou sejam montadas com as chaves documentadas.
+2. A captura MUST registrar se o contêiner de um serviço de perfil aparece em `ps --all` com e sem `--profile tunnel`; a sondagem
+   usa sempre `--profile tunnel` (research, Decision 2).
+3. Linha que não seja JSON válido, ou objeto sem `Service` ou sem `State`, MUST tornar a sondagem inteira uma falha de sondagem
+   (estado `problem`, motivo `probeFailed`), nunca `on` nem `off`. Saída vazia com código de saída 0 significa "nenhum contêiner" e dá
+   `off`. Chaves desconhecidas são ignoradas.
+4. Tempo esgotado (3 s) ou código de saída diferente de zero com o runtime `ready` também é falha de sondagem (`problem`).

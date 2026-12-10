@@ -208,8 +208,8 @@ só entra com fonte conferida na implementação.
 **Decision**: `gateway_token_id: Option<i64>` entra em `Conversation` do Rust (`desktop/src-tauri/src/chat/types.rs:33`) e do TS
 (`desktop/src/lib/chat.ts:25`), passado adiante sem transformação. O rótulo vem da listagem de tokens (todas as páginas, cache em
 memória da área); id sem token correspondente ⇒ marca "externa" sem rótulo. O filtro (todas / só do app / só externas / por token)
-é feito na interface sobre as conversas já carregadas, porque `GET /v1/conversations` não tem parâmetro de filtro por token
-(`src/artigo2md/api/routes/conversations.py:130-132`: só `project_id`, `limit`, `offset`). O aviso de "devolve orçamento" entra na
+é feito na interface, porque `GET /v1/conversations` não tem parâmetro de filtro por token
+(`src/artigo2md/api/routes/conversations.py:130-132`: só `project_id`, `limit`, `offset`); **sobre todas as conversas, não só as já carregadas** (FR-029; Decision 14, item 5): ao ativar um filtro diferente de "todas" a interface carrega as páginas restantes (100 em 100, até página curta ou vazia, deduplicando por `id`, como `desktop/src/lib/chat-list.svelte.ts`) com texto de andamento e só então aplica o filtro. O aviso de "devolve orçamento" entra na
 confirmação existente de apagar (`desktop/src/components/AssistantView.svelte:225,273`, `ConfirmDialog`).
 
 ## Decision 12: Disponibilidade do assistente (FR-012)
@@ -224,3 +224,33 @@ confirmação existente de apagar (`desktop/src/components/AssistantView.svelte:
 (`desktop/src-tauri/Cargo.toml`). Interface: `navigator.clipboard.writeText` já usado (`InstallGuide.svelte:80`,
 `AssistantSettings.svelte:157`), sem plugin de área de transferência. A imagem `cloudflare/cloudflared` (Apache-2.0) já foi
 conferida e fixada por digest na `chat-gateway` (`stack/compose.yaml:173-189`; README); esta feature não muda a imagem.
+
+## Decision 14: Fechamento dos gaps de requisitos dos checklists (FASE 1 de `tasks.md`)
+
+**Origem**: tarefas 1.2 a 1.6; checklists `ux`, `api` e `security`; respostas do dono do produto ao block-002 (dec-032, 2026-12-10).
+Todas as decisões abaixo são operacionais (nenhum eixo estrutural); nenhum dado factual de sistema externo foi acrescentado: os
+números citados vêm de `desktop/src-tauri/src/limits.rs`, do contrato `gateway-local-http.md` e de `desktop-chat` (Decision 13).
+
+1. **Respostas humanas (1.1)**: contraste pelos tokens do app, sem limiar próprio (FR-036); SC-001 (2 min) e SC-003 (10 s)
+   confirmadas; área de transferência, TOCTOU do arquivo do token, token do túnel não invalidado pelo corte e R7 aceitos como riscos
+   residuais (spec, "Riscos residuais aceitos"); repetição do aviso a cada ligação validada (spec, Clarifications).
+2. **Passo de interação e alcance do corte (CHK014, CHK015; FR-014)**. Opções avaliadas: (A) indicador na barra de status só com o
+   túnel ligado (como em FR-007) + ação sempre visível no cabeçalho da área "Compartilhamento" com o túnel desligado; (B) indicador
+   também com o túnel desligado e tokens ativos; (C) ação fixa na faixa de ícones. **Escolhida: A**, porque (B) exigiria que a barra de
+   status consultasse a lista de tokens da API a cada rodada (consulta nova, não prevista; seria decisão do dono do produto) e (C)
+   ocupa a faixa de ícones com uma ação destrutiva sempre exposta. Com o túnel desligado não há caminho externo até o gateway (o
+   `gateway` não tem `ports` em `stack/compose.yaml` e roda "sem porta publicada", `CLAUDE.md`, módulo `gateway/`), então a garantia de dois passos de qualquer tela vale com o túnel
+   ligado; a opção B continua disponível como mudança de requisito se o dono do produto a quiser.
+3. **Formatos de entrada (CHK019; FR-018)**: validade no fuso local do sistema, mostrado, enviada em ISO-8601 com deslocamento; teto
+   digitado com vírgula ou ponto, vírgula trocada por ponto como texto, 1 a 6 casas (as 6 casas e o formato enviado são do contrato).
+   "Exatamente como recebidos" (FR-023) passa a valer para a exibição dos valores devolvidos pela API.
+4. **Paginação única (CHK009, CHK020; FR-044)**: "Carregar mais", páginas de 100, fim por página curta ou vazia, dedup por `id`
+   (mesma regra de `desktop-chat`, Decision 13; o contrato não traz total).
+5. **Filtro de origem (CHK021; FR-029)**: sobre todas as conversas, com carregamento das páginas restantes ao ativar o filtro.
+   Alternativa rejeitada: filtrar só o já carregado (esconderia conversas externas, que é o oposto do objetivo de FR-028/FR-029).
+6. **Estados vazios e fechar sem escolher (CHK006, CHK017; FR-041, FR-042)**: textos em `spec.md`; fechar sem escolher equivale a
+   "Cancelar" em todo diálogo, exceto a janela do valor do token (FR-020).
+7. **Contrato (CHK008, CHK014, CHK025)**: envelopes espelho da API em snake_case, tipos compostos pelo núcleo em camelCase
+   (`plan.md`, "Convenções de Borda"); FR-033 com a exceção do corte; motivos de recusa do arquivo do token alinhados entre
+   FR-009, US6 e `TunnelConfig.status`.
+8. **R7 (CHK012; FR-043)**: requisito condicionado ao resultado da verificação da tarefa 3.5; nada presumido.

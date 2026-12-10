@@ -50,6 +50,10 @@ Os **[manual]** são do operador, com a conta Cloudflare real; o agente não os 
 4. Arquivo válido → **Expected**: chave gravada no `.env`, demais linhas preservadas, modo `0600`; nenhum byte do arquivo lido
    (teste com arquivo sem permissão de leitura de conteúdo não se aplica: a verificação é `metadata` + abertura).
 5. Apagar o arquivo depois → Ligar. **Expected**: recusa antes de chamar o Docker e volta ao passo de configuração.
+6. Caminho não absoluto, caminho com aspas ou `#` e caminho com espaço nas pontas. **Expected**: cada um recusado com o motivo próprio
+   de `TunnelConfig.status` (FR-009, US6-2); arquivo legível por grupo/outros → aviso, sem recusa.
+7. Túnel ligado (`ps` falso com `cloudflared running`) → indicar outro arquivo. **Expected**: recusa "desligue o túnel antes de trocar o
+   arquivo do token" (`tunnelRunning`), `stack/.env` inalterado byte a byte (US6-5).
 
 ## Cenário 5: Cortar todo acesso externo (US3) [auto + manual]
 
@@ -60,7 +64,10 @@ Os **[manual]** são do operador, com a conta Cloudflare real; o agente não os 
    nenhum token vale.
 5. Nada ligado e `revoke-all` devolvendo zeros. **Expected**: "já não havia acesso externo", sem erro.
 6. Outra operação de ciclo de vida em andamento. **Expected**: parte túnel "outra operação em andamento", revogação feita.
-7. [manual] SC-003: medir o tempo do corte com a infraestrutura saudável (meta `[PROPOSTA]` de 10 s).
+7. Túnel desligado (com e sem token ativo, inclusive API fora do ar): a ação "Cortar todo acesso externo" está visível no cabeçalho
+   da área, em todas as abas; a barra de status não mostra o indicador (FR-014b). Do túnel ligado, indicador + confirmar = 2 passos (FR-014a).
+8. Fechar a confirmação do corte com Esc, clique fora e botão de fechar. **Expected**: nada desligado nem revogado (FR-042).
+9. [manual] SC-003: medir o tempo do corte com a infraestrutura saudável (meta de 10 s, confirmada pelo dono do produto, dec-032).
 
 ## Cenário 6: Registro de acessos e custo (US4) [auto]
 
@@ -89,8 +96,8 @@ Os **[manual]** são do operador, com a conta Cloudflare real; o agente não os 
 
 ## Cenário 9: Guia e primeira configuração [manual]
 
-1. Seguir o guia da área com uma conta Cloudflare real, do zero, sem terminal (SC-001: meta `[PROPOSTA]` de 2 minutos para emitir
-   e copiar um token, cronometrada pelo operador).
+1. Seguir o guia da área com uma conta Cloudflare real, do zero, sem terminal (SC-001: meta de 2 minutos para emitir
+   e copiar um token, confirmada pelo dono do produto em dec-032, cronometrada pelo operador).
 2. **Expected**: os nomes de menu do guia batem com o painel (research, Decision 3); a ordem "criar túnel → copiar token → indicar
    arquivo → ligar → adicionar rota `http://gateway:8000`" funciona; o `cloudflared` do contêiner lê o arquivo (permissão real do
    macOS conferida); se algo divergir, o guia é corrigido antes do merge.
@@ -104,3 +111,23 @@ Os **[manual]** são do operador, com a conta Cloudflare real; o agente não os 
    token só na emissão, `cancelled_generations` e `revoked_tokens` presentes; nenhum campo do contrato ausente.
 4. No mesmo projeto, `--profile tunnel config` com um caminho de arquivo de teste (com espaço) confere a interpolação do bind
    (research, Decision 6), sem subir nada.
+5. No mesmo projeto isolado, `… config --services` com uma linha `COMPOSE_PROFILES=tunnel` num `.env` de teste (nunca o do usuário)
+   confere se `cloudflared` entra nos serviços, sem subir nada (tarefa 3.5, risco R7). **Expected**: a saída observada é registrada em
+   Decisão e decide se a recusa de FR-043 é implementada ou dispensada.
+
+## Cenário 11: Estados vazios, fechar sem escolher, formatos e paginação (FR-041 a FR-044, US1-8, US4-5/6) [auto]
+
+1. Sem token emitido, registro vazio, filtro "só externas" sem correspondência e emissão sem projeto ativo. **Expected**: os quatro
+   textos de FR-041 e suas ações; no último, emissão desabilitada e zero chamadas `POST /v1/gateway/tokens`.
+2. Esc, clique fora e botão de fechar em cada diálogo da feature (aviso do túnel, corte, revogar, apagar registro, apagar conversa
+   externa, saída com túnel ligado, falha ao desligar na saída). **Expected**: efeito de "Cancelar": zero chamadas `up`/`stop`/`revoke`/
+   `DELETE`; o fechamento suspenso da saída é liberado sem encerrar o app (FR-042).
+3. Teto digitado como `5,25`, `5.25`, `1.234,5` e `0,0000001`. **Expected**: `"5.25"` enviado nos dois primeiros; os dois últimos
+   recusados antes de enviar (milhar e 7 casas); validade enviada com o deslocamento do fuso local mostrado no formulário (FR-018).
+4. Servidor falso com 100, 101 e 200 tokens. **Expected**: com 100 e 200 itens, "Carregar mais" continua oferecida e some após a página
+   vazia, sem erro; com 101, some após a página de 1 item; itens repetidos entre páginas aparecem uma vez (dedup por `id`); o mesmo
+   mecanismo no registro de acessos (FR-044).
+5. Sondagem com uma linha ilegível entre linhas válidas e com objeto sem `State`. **Expected**: estado `problem` (`probeFailed`), nunca
+   `on` (`contracts/external-processes.md`, "Requisitos da captura e do parser").
+6. Lista do assistente com 150 conversas, 3 externas na segunda página. **Expected**: ao ativar "só externas" a interface carrega a
+   segunda página (texto de andamento) e mostra as 3 (FR-029).

@@ -25,61 +25,61 @@ Escopo: backlog da feature `desktop-sharing` (spec, plan, research, data-model, 
 
 Ref: checklists/ux.md CHK026, CHK030; checklists/security.md CHK006, CHK010, CHK028 (itens `{humano}`; o agente não resolve nem inventa valores)
 
-- [!] 1.1.1 Decisão do dono do produto sobre o critério de contraste (ux CHK026): fornecer fonte oficial e limiares, ou aceitar manter como PROPOSTA (FR-036)
-- [!] 1.1.2 Decisão do dono do produto sobre as metas de 2 minutos (SC-001) e 10 segundos (SC-003) (ux CHK030): confirmar, ajustar ou manter como PROPOSTA
-- [!] 1.1.3 Decisão do dono do produto sobre o valor do token na área de transferência (security CHK006): tratar como requisito (por exemplo, o que a janela deve dizer) ou aceitar como risco residual do plan
-- [!] 1.1.4 Validação pelo dono do produto da repetição do aviso a cada ligação (security CHK010), hoje premissa do agente em Clarifications
-- [!] 1.1.5 Aceite pelo dono do produto dos riscos residuais do plan (security CHK028): token copiado na área de transferência, TOCTOU do bind do arquivo do token, token do túnel não invalidado pelo corte, F1/R7 `needs_validation`
-- [ ] 1.1.6 Registrar cada resposta como Decisão auditável, refletir na spec/plan quando houver mudança de requisito e marcar o item correspondente nos checklists com a citação da resposta
+- [x] 1.1.1 Decisão do dono do produto sobre o critério de contraste (ux CHK026): fornecer fonte oficial e limiares, ou aceitar manter como PROPOSTA (FR-036) — Resolvido (block-002 item 1, dec-032): contraste pelos tokens do app, sem limiar próprio; spec FR-036
+- [x] 1.1.2 Decisão do dono do produto sobre as metas de 2 minutos (SC-001) e 10 segundos (SC-003) (ux CHK030): confirmar, ajustar ou manter como PROPOSTA — Resolvido (block-002 item 2, dec-032): SC-001 e SC-003 confirmadas, marca PROPOSTA removida; spec, plan e quickstart
+- [x] 1.1.3 Decisão do dono do produto sobre o valor do token na área de transferência (security CHK006): tratar como requisito (por exemplo, o que a janela deve dizer) ou aceitar como risco residual do plan — Resolvido (block-002 item 3, dec-032): risco residual aceito, não vira requisito; spec FR-020 e "Riscos residuais aceitos"
+- [x] 1.1.4 Validação pelo dono do produto da repetição do aviso a cada ligação (security CHK010), hoje premissa do agente em Clarifications — Resolvido (block-002 item 4, dec-032): repetição do aviso validada; spec Clarifications
+- [x] 1.1.5 Aceite pelo dono do produto dos riscos residuais do plan (security CHK028): token copiado na área de transferência, TOCTOU do bind do arquivo do token, token do túnel não invalidado pelo corte, F1/R7 `needs_validation` — Resolvido (block-002 item 5, dec-032): riscos residuais aceitos, R7 pela recusa de iniciar (spec FR-043, condicionada à tarefa 3.5)
+- [x] 1.1.6 Registrar cada resposta como Decisão auditável, refletir na spec/plan quando houver mudança de requisito e marcar o item correspondente nos checklists com a citação da resposta — Resolvido: dec-032 (resposta ao block-002) e dec da FASE 1; spec, plan, data-model, contracts, research (Decision 14), quickstart e os três checklists atualizados
 
 ### 1.2 Fechar gaps de UX nos requisitos `[M]`
 
 Ref: checklists/ux.md CHK006, CHK017; spec.md US1, US4, US5, FR-002, FR-013, FR-014, FR-026
 
-- [ ] 1.2.1 Especificar os estados vazios (CHK006): nenhum token emitido, registro de acessos vazio, nenhuma conversa externa, nenhum projeto ativo para escolher na emissão; texto em português e ação sugerida de cada um
-- [ ] 1.2.2 Acrescentar à spec (cenário de aceitação ou FR) o comportamento da emissão sem projeto ativo, coerente com FR-018 ("só projetos ativos")
-- [ ] 1.2.3 Especificar o que acontece ao fechar sem escolher (Esc, clique fora, botão de fechar, CHK017) nos diálogos de saída, de corte e de apagar registro, alinhado ao que FR-002 e FR-013(a) já definem para "Cancelar"; nada é executado ao fechar sem escolher
-- [ ] 1.2.4 Refletir os requisitos novos em `quickstart.md` (cenários verificáveis) e em `contracts/tauri-commands.md` quando afetarem contrato
-- [ ] 1.2.5 Marcar CHK006 e CHK017 em `checklists/ux.md` com a referência ao texto novo da spec
+- [x] 1.2.1 Especificar os estados vazios (CHK006): nenhum token emitido, registro de acessos vazio, nenhuma conversa externa, nenhum projeto ativo para escolher na emissão; texto em português e ação sugerida de cada um — Resolvido: spec FR-041, US1-9, US4-6
+- [x] 1.2.2 Acrescentar à spec (cenário de aceitação ou FR) o comportamento da emissão sem projeto ativo, coerente com FR-018 ("só projetos ativos") — Resolvido: spec US1-8 e FR-041(d)
+- [x] 1.2.3 Especificar o que acontece ao fechar sem escolher (Esc, clique fora, botão de fechar, CHK017) nos diálogos de saída, de corte e de apagar registro, alinhado ao que FR-002 e FR-013(a) já definem para "Cancelar"; nada é executado ao fechar sem escolher — Resolvido: spec FR-042, US3-7, US4-7; data-model `ExitChoice`
+- [x] 1.2.4 Refletir os requisitos novos em `quickstart.md` (cenários verificáveis) e em `contracts/tauri-commands.md` quando afetarem contrato — Resolvido: quickstart cenários 4, 5 e 11; contracts/tauri-commands.md; data-model
+- [x] 1.2.5 Marcar CHK006 e CHK017 em `checklists/ux.md` com a referência ao texto novo da spec — Resolvido: ux CHK006 e CHK017 marcados
 
 ### 1.3 Fechar gaps de contrato (API e processos externos) `[A]`
 
 Ref: checklists/api.md CHK009, CHK010, CHK021, CHK024; docs/specs/chat-gateway/contracts/gateway-local-http.md; research.md D2
 
-- [ ] 1.3.1 Ler `gateway-local-http.md` e especificar a detecção do fim da paginação de tokens e de registros (CHK009), dado que a resposta traz `limit` e `offset` sem total; registrar a regra em FR-021/FR-025 e em `contracts/tauri-commands.md`
-- [ ] 1.3.2 Levantar os tempos-limite HTTP já existentes em `desktop/src-tauri/src/api_client.rs` e os usados pelo chat e especificar o tempo-limite de cada chamada de gestão (CHK010); valor sem fonte fica `[PROPOSTA — a validar]` com medição no quickstart
-- [ ] 1.3.3 Especificar o requisito de captura da fixture de `compose ps` e de tratamento de linha ilegível como `problem` (CHK021, R1) em `contracts/external-processes.md` e no quickstart
-- [ ] 1.3.4 Trazer para a spec (FR-009/US6) a recusa de trocar o arquivo do token com o túnel ligado, `tunnelRunning` (CHK024)
-- [ ] 1.3.5 Marcar CHK009, CHK010, CHK021 e CHK024 em `checklists/api.md` com a referência ao texto novo
+- [x] 1.3.1 Ler `gateway-local-http.md` e especificar a detecção do fim da paginação de tokens e de registros (CHK009), dado que a resposta traz `limit` e `offset` sem total; registrar a regra em FR-021/FR-025 e em `contracts/tauri-commands.md` — Resolvido: spec FR-044 (+ FR-021 e FR-025); contracts/tauri-commands.md "Fim da paginação"
+- [x] 1.3.2 Levantar os tempos-limite HTTP já existentes em `desktop/src-tauri/src/api_client.rs` e os usados pelo chat e especificar o tempo-limite de cada chamada de gestão (CHK010); valor sem fonte fica `[PROPOSTA — a validar]` com medição no quickstart — Resolvido: chamadas de gestão herdam 2 s/60 s do `ApiClient` (`limits.rs:18,21`); contracts/tauri-commands.md "Tempos-limite"; plan R5; medição no quickstart
+- [x] 1.3.3 Especificar o requisito de captura da fixture de `compose ps` e de tratamento de linha ilegível como `problem` (CHK021, R1) em `contracts/external-processes.md` e no quickstart — Resolvido: contracts/external-processes.md "Requisitos da captura e do parser"; quickstart cenário 11 passo 5
+- [x] 1.3.4 Trazer para a spec (FR-009/US6) a recusa de trocar o arquivo do token com o túnel ligado, `tunnelRunning` (CHK024) — Resolvido: spec FR-009 e US6-5
+- [x] 1.3.5 Marcar CHK009, CHK010, CHK021 e CHK024 em `checklists/api.md` com a referência ao texto novo — Resolvido: api CHK009, CHK010, CHK021 e CHK024 marcados
 
 ### 1.4 Fechar gaps de segurança nos requisitos `[C]`
 
 Ref: checklists/security.md CHK005, CHK007, CHK012; research.md D3, D6; plan.md §Segurança, R7
 
-- [ ] 1.4.1 Mover para a spec (FR-009 e US6 cenário 2) os requisitos de validação que protegem o `.env`: recusa de link simbólico, de caracteres de controle, `$`, aspas, `#` e espaço nas pontas (CHK005, research D6)
-- [ ] 1.4.2 Acrescentar à spec (FR-010 e FR-014/FR-015) que o corte não invalida o token do túnel da Cloudflare e que o guia orienta rotacioná-lo em suspeita de vazamento, com a fonte de research D3 (CHK007)
-- [ ] 1.4.3 Especificar o requisito que impede o `cloudflared` de subir sem o aviso por outro caminho (`COMPOSE_PROFILES=tunnel` no `stack/.env`, CHK012, R7): recusa de iniciar a infraestrutura e de ligar o túnel enquanto a linha existir, condicionada ao resultado da verificação da tarefa 3.5
-- [ ] 1.4.4 Marcar CHK005, CHK007 e CHK012 em `checklists/security.md` com a referência ao texto novo
+- [x] 1.4.1 Mover para a spec (FR-009 e US6 cenário 2) os requisitos de validação que protegem o `.env`: recusa de link simbólico, de caracteres de controle, `$`, aspas, `#` e espaço nas pontas (CHK005, research D6) — Resolvido: spec FR-009 e US6-2
+- [x] 1.4.2 Acrescentar à spec (FR-010 e FR-014/FR-015) que o corte não invalida o token do túnel da Cloudflare e que o guia orienta rotacioná-lo em suspeita de vazamento, com a fonte de research D3 (CHK007) — Resolvido: spec FR-010 (passo "Rotate token") e FR-014 (corte não invalida o token do túnel)
+- [x] 1.4.3 Especificar o requisito que impede o `cloudflared` de subir sem o aviso por outro caminho (`COMPOSE_PROFILES=tunnel` no `stack/.env`, CHK012, R7): recusa de iniciar a infraestrutura e de ligar o túnel enquanto a linha existir, condicionada ao resultado da verificação da tarefa 3.5 — Resolvido: spec FR-043, condicionado ao resultado da tarefa 3.5
+- [x] 1.4.4 Marcar CHK005, CHK007 e CHK012 em `checklists/security.md` com a referência ao texto novo — Resolvido: security CHK005, CHK007 e CHK012 marcados
 
 ### 1.5 Reconciliar a spec nas ambiguidades e conflitos de UX `[A]`
 
 Ref: checklists/ux.md CHK014, CHK015, CHK019, CHK020, CHK021; spec.md FR-007, FR-014, FR-018, FR-021, FR-023, FR-029
 
-- [ ] 1.5.1 Definir "passo de interação" em FR-014/US3-5 e declarar que a confirmação entra na conta (CHK014)
-- [ ] 1.5.2 Resolver o conflito FR-007 x FR-014 (CHK015): definir de onde o corte é alcançável com o túnel desligado e tokens ativos; registrar Decisão com opções e, se a opção exigir consulta nova da API pela barra de status, registrar bloqueio humano em vez de decidir sozinho
-- [ ] 1.5.3 Definir o formato de entrada de validade (data, hora e fuso) e de teto (separador decimal em pt-BR, casas) conciliado com FR-023 "exatamente como recebidos" e com o formato do contrato (CHK019, data-model `IssueTokenInput`)
-- [ ] 1.5.4 Definir um único mecanismo de navegação de páginas para tokens e registros (CHK020), em US1-7, US4-5 e FR-021
-- [ ] 1.5.5 Definir o alcance do filtro por origem da lista do assistente (CHK021): só conversas carregadas ou todas as páginas; ajustar FR-029 e research D11
-- [ ] 1.5.6 Marcar CHK014, CHK015, CHK019, CHK020 e CHK021 em `checklists/ux.md`
+- [x] 1.5.1 Definir "passo de interação" em FR-014/US3-5 e declarar que a confirmação entra na conta (CHK014) — Resolvido: spec FR-014 (definição de passo; a confirmação entra na conta) e US3-5
+- [x] 1.5.2 Resolver o conflito FR-007 x FR-014 (CHK015): definir de onde o corte é alcançável com o túnel desligado e tokens ativos; registrar Decisão com opções e, se a opção exigir consulta nova da API pela barra de status, registrar bloqueio humano em vez de decidir sozinho — Resolvido por Decisão (opção A; a opção B exigiria consulta nova da API pela barra de status e não foi adotada): spec FR-014(b), FR-007, US3-6; research Decision 14
+- [x] 1.5.3 Definir o formato de entrada de validade (data, hora e fuso) e de teto (separador decimal em pt-BR, casas) conciliado com FR-023 "exatamente como recebidos" e com o formato do contrato (CHK019, data-model `IssueTokenInput`) — Resolvido: spec FR-018 e FR-023; data-model `IssueTokenInput`
+- [x] 1.5.4 Definir um único mecanismo de navegação de páginas para tokens e registros (CHK020), em US1-7, US4-5 e FR-021 — Resolvido: spec FR-044, US1-7, US4-5
+- [x] 1.5.5 Definir o alcance do filtro por origem da lista do assistente (CHK021): só conversas carregadas ou todas as páginas; ajustar FR-029 e research D11 — Resolvido: spec FR-029 e US5-2; research Decision 11
+- [x] 1.5.6 Marcar CHK014, CHK015, CHK019, CHK020 e CHK021 em `checklists/ux.md` — Resolvido: ux CHK014, CHK015, CHK019, CHK020 e CHK021 marcados
 
 ### 1.6 Reconciliar a spec nos conflitos de contrato `[A]`
 
 Ref: checklists/api.md CHK008, CHK014, CHK025; spec.md FR-033, FR-015, US6-2; plan.md §Convenções de Borda
 
-- [ ] 1.6.1 Conferir no contrato publicado as chaves da resposta de revogação e alinhar a regra de case de `gateway_token_revoke` (`token`, `cancelled_generations`) em `plan.md` §Convenções de Borda e `data-model.md` (CHK008)
-- [ ] 1.6.2 Reescrever FR-033 para que "recusando a segunda operação" não contradiga FR-015 no corte: a parte túnel sai como "outra operação em andamento" e a revogação é tentada assim mesmo (CHK014, research D8)
-- [ ] 1.6.3 Alinhar os motivos de recusa de US6-2 aos de `TunnelConfig.status` e research D6: link simbólico, caracteres que quebram o `.env`, caminho não absoluto, permissão ampla como aviso (CHK025)
-- [ ] 1.6.4 Marcar CHK008, CHK014 e CHK025 em `checklists/api.md` e reexecutar a leitura dos três checklists conferindo que nenhum `[Gap]`/`[Conflict]` ficou aberto sem destino
+- [x] 1.6.1 Conferir no contrato publicado as chaves da resposta de revogação e alinhar a regra de case de `gateway_token_revoke` (`token`, `cancelled_generations`) em `plan.md` §Convenções de Borda e `data-model.md` (CHK008) — Resolvido: plan "Convenções de Borda" e data-model `RevokeTokenResult`/`RevokeAllResult`, conferidos no contrato publicado
+- [x] 1.6.2 Reescrever FR-033 para que "recusando a segunda operação" não contradiga FR-015 no corte: a parte túnel sai como "outra operação em andamento" e a revogação é tentada assim mesmo (CHK014, research D8) — Resolvido: spec FR-033 com a exceção do corte
+- [x] 1.6.3 Alinhar os motivos de recusa de US6-2 aos de `TunnelConfig.status` e research D6: link simbólico, caracteres que quebram o `.env`, caminho não absoluto, permissão ampla como aviso (CHK025) — Resolvido: spec FR-009 e US6-2 alinhados a `TunnelConfig.status` e research D6
+- [x] 1.6.4 Marcar CHK008, CHK014 e CHK025 em `checklists/api.md` e reexecutar a leitura dos três checklists conferindo que nenhum `[Gap]`/`[Conflict]` ficou aberto sem destino — Resolvido: api CHK008, CHK014 e CHK025 marcados; releitura dos três checklists (84 itens): nenhum `[Gap]`/`[Conflict]`/`[Ambiguity]` aberto sem destino
 
 ---
 
@@ -183,7 +183,7 @@ Ref: FR-006, SC-005; research D10; desktop/src-tauri/src/stack/lifecycle.rs
 
 Ref: checklists/security.md CHK012; plan.md R7, §Segurança; spec FR-003 (texto novo da tarefa 1.4.3)
 
-- [ ] 3.5.1 Verificar com `… config --services` num projeto Compose isolado e sem subir nada se uma linha `COMPOSE_PROFILES=tunnel` no `.env` faz o `cloudflared` entrar nos serviços, e registrar o resultado em Decisão com a saída observada
+- [ ] 3.5.1 Verificar com `… config --services` num projeto Compose isolado e sem subir nada se uma linha `COMPOSE_PROFILES=tunnel` no `.env` faz o `cloudflared` entrar nos serviços, e registrar o resultado em Decisão com a saída observada (quickstart cenário 10, passo 5; requisito FR-043)
 - [ ] 3.5.2 Escrever os testes (vermelhos) que refletem o resultado: se entrar, o núcleo recusa iniciar a infraestrutura e ligar o túnel enquanto o `.env` tiver `COMPOSE_PROFILES`, com mensagem em português que explica como remover a linha
 - [ ] 3.5.3 Implementar a recusa conforme o resultado observado (ou registrar a dispensa com a evidência, se não entrar)
 - [ ] 3.5.4 Rodar `cargo test --locked` em `desktop/src-tauri`
@@ -414,7 +414,7 @@ Ref: FR-036, SC-007; padrão de acessibilidade de `desktop-shell` e `desktop-sta
 - [ ] 8.2.1 Teste de operação integral pelo teclado de emitir, copiar, revogar, ligar, desligar, cortar, apagar registro e filtrar
 - [ ] 8.2.2 Teste de rótulos acessíveis em português, foco visível e região de anúncio para estado do túnel e resultado do corte
 - [ ] 8.2.3 Teste de que cada estado (túnel, token, corte) tem texto equivalente à cor
-- [ ] 8.2.4 Aplicar o critério de contraste conforme a decisão de 1.1.1 (limiares só com fonte oficial; senão PROPOSTA)
+- [ ] 8.2.4 Aplicar o critério de contraste conforme a decisão de 1.1.1: tokens de cor e contraste já usados no restante do app, sem limiar numérico próprio
 
 ### 8.3 Integração opt-in com a API real `[A]`
 
@@ -508,6 +508,9 @@ flowchart TD
 | FR-028 a FR-030 | Conversas externas: marca, filtro e aviso de devolucao de orcamento | 4, 7 |
 | FR-007, FR-036, FR-037 | Indicador na barra de status, entrada propria na faixa de icones, acessibilidade, area abre sem infraestrutura | 5, 6, 8 |
 | FR-008, FR-010, FR-012 | Endereco informado pelo usuario, guia estatico com fontes oficiais, aviso de assistente indisponivel | 5 |
+| FR-041, FR-042 | Estados vazios com texto e acao; fechar dialogo sem escolher equivale a cancelar | 5, 6, 7, 8 |
+| FR-043 | Recusa de iniciar a infraestrutura e de ligar o tunel com `COMPOSE_PROFILES` no `.env`, condicionada a verificacao da tarefa 3.5 | 3 |
+| FR-044 | Mecanismo unico de paginacao ("Carregar mais", fim por pagina curta, dedup por `id`) | 5, 6, 7 |
 | FR-031 a FR-035, FR-038 a FR-040 | So loopback, uma operacao por vez, portugues, sem alterar gateway/compose/contratos, sem dependencia nova, testes sem Docker/rede/conta | 2, 3, 4, 8 |
 | SC-001 a SC-009 | Criterios de sucesso, com os manuais atribuidos ao operador | 8 |
 | Tier de entrega | Nao informado na invocacao (`/feature-00c` nao propaga o tier): backlog gerado completo; nenhuma fase de infra de producao existe nesta feature | - |

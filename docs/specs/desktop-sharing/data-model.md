@@ -46,6 +46,8 @@ Nenhuma transição para `starting`/`on` parte de abrir o app, iniciar a infraes
 | status | `"notConfigured"` \| `"ok"` \| `"notAbsolute"` \| `"missing"` \| `"notRegularFile"` \| `"empty"` \| `"unreadable"` \| `"insideRepo"` \| `"unsupportedChars"` | resultado da validação (research, Decision 6) |
 | wideMode | boolean | arquivo legível por grupo/outros (aviso, não recusa) `[PROPOSTA]` |
 
+Motivos de `status` ⇄ recusas de FR-009 e US6 cenário 2: `notConfigured` (sem caminho registrado), `notAbsolute`, `missing`, `notRegularFile` (inclui link simbólico), `empty`, `unreadable`, `insideRepo` e `unsupportedChars` (caractere de controle, `$`, aspas, `#` ou espaço nas pontas); cada um tem mensagem própria em português.
+
 ## Entity: SharingSettings (arquivo `sharing-settings.json`, `app_config_dir`)
 
 | Field | Type | Description |
@@ -85,11 +87,24 @@ No Rust, `serde` sem `deny_unknown_fields` (campos aditivos do contrato são ign
 |-------|------|--------------------------------|
 | label | string | 1 a 200 caracteres após remover espaços das pontas, sem caractere de controle (limites do contrato, `gateway-local-http.md`, "Códigos de erro") |
 | projectIds | integer[] | ≥ 1, sem repetição, só projetos ativos da listagem de projetos |
-| expiresAt | string | ISO-8601 com fuso, no futuro (montado pela interface a partir de data e hora locais com o deslocamento do fuso) |
-| costCapUsd | string | formato do contrato: dígitos, ponto opcional e 1 a 6 casas, > 0, sem sinal/expoente/vírgula (`gateway-local-http.md`, "Formato de `cost_cap_usd` na entrada") |
+| expiresAt | string | ISO-8601 com fuso, no futuro (montado pela interface a partir de data e hora **no fuso local do sistema, mostrado no formulário**, com o deslocamento desse fuso; FR-018) |
+| costCapUsd | string | formato **enviado** ao contrato: dígitos, ponto opcional e 1 a 6 casas, > 0, sem sinal/expoente/vírgula (`gateway-local-http.md`, "Formato de `cost_cap_usd` na entrada"). O usuário pode **digitar** vírgula ou ponto (pt-BR); a interface troca a vírgula por ponto como texto, sem converter a número, e recusa separador de milhar antes de enviar (FR-018) |
 
 Limites superiores (validade e teto) **não** existem no app (FR-019): a recusa `422 validation_failed` da API é traduzida citando o
 campo. O núcleo envia o corpo do contrato (`label`, `project_ids`, `expires_at`, `cost_cap_usd`).
+
+## Entity: RevokeTokenResult e RevokeAllResult (espelhos das respostas de revogação)
+
+Envelopes que repassam a resposta da API sem transformação, por isso em snake_case (`plan.md`, "Convenções de Borda"; fonte:
+`docs/specs/chat-gateway/contracts/gateway-local-http.md`, `POST /v1/gateway/tokens/{token_id}/revoke` e `.../revoke-all`):
+
+| Tipo | Campos (JSON) |
+|------|---------------|
+| `RevokeTokenResult` (resposta de `gateway_token_revoke`) | `token`: `GatewayToken`; `cancelled_generations`: integer |
+| `RevokeAllResult` (resposta da API em `revoke-all`, consumida por `sharing_cut_all`) | `revoked_tokens`: integer; `cancelled_generations`: integer |
+
+O tipo composto pelo núcleo, `CutResult` (abaixo), é próprio do app e usa camelCase (`revokedTokens`, `cancelledGenerations`), copiando os
+valores de `RevokeAllResult` sem estimar nem converter. Serde sem `deny_unknown_fields` nos dois espelhos.
 
 ## Entity: IssuedToken (resposta de `gateway_token_issue`)
 
@@ -139,7 +154,8 @@ Regras: o `Debug` do tipo no Rust mascara `token`; o valor é registrado no `Mas
 | manualCommand | string \| null | só em `stopFailed` |
 
 `ExitChoice` (entrada de `sharing_exit_decide`): `"stopAndExit"` \| `"exitWithoutStopping"` \| `"cancel"` \| `"retry"` \|
-`"exitAnyway"`.
+`"exitAnyway"`. Fechar o diálogo sem escolher (Esc, clique fora, botão de fechar) envia `"cancel"` nos dois tipos de `ExitPrompt`
+(FR-042): o fechamento suspenso é liberado sem encerrar o app e sem alterar o túnel.
 
 ## Entity: Conversation (alteração)
 
