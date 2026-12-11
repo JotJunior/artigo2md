@@ -20,7 +20,7 @@ import FirstRunList from "../src/components/FirstRunList.svelte";
 import { infraAnnouncements } from "../src/lib/infra-announce";
 import { InfraStore, STALL_MS } from "../src/lib/infra.svelte";
 import { DOWNLOAD_FAILURES, type DownloadFailure, type FirstRunStep, type InfraSnapshot, type OperationResult } from "../src/lib/types";
-import { downloadFailureMessages } from "../src/lib/messages";
+import { downloadFailureMessages, indexModelsMessages, stepStateLabel } from "../src/lib/messages";
 import InfraAnnouncerHost from "./InfraAnnouncerHost.svelte";
 import { tick } from "./ui-helpers";
 
@@ -249,10 +249,28 @@ describe("falhas traduzidas (7.2.4, FR-013, FR-015)", () => {
 describe("preparados (7.2.1, FR-013)", () => {
   it("concluída: mostra 'preparados' como o último download concluído pelo app e nenhuma ação", () => {
     mountList(indexStep({ state: "done", itemsDone: 2 }));
-    expect(text()).toContain("concluída");
+    const pill = target.querySelector('[data-step="indexModels"] .state-pill')!;
+    expect(pill.textContent!.trim()).toBe(indexModelsMessages.doneLabel);
+    expect(pill.textContent).not.toContain("concluída");
+    expect(text()).toContain(indexModelsMessages.done);
     expect(text()).toContain("“preparados” é o estado do último download que ele concluiu");
     expect(hasButton("Preparar modelos de indexação")).toBe(false);
     expect(hasButton("Tentar de novo")).toBe(false);
+  });
+
+  it("só a etapa de modelos de indexação concluída diz 'preparados'; as outras seguem 'concluída'", () => {
+    expect(stepStateLabel({ step: "indexModels", state: "done" })).toBe("preparados");
+    expect(stepStateLabel({ step: "indexModels", state: "downloading" })).toBe("baixando");
+    expect(stepStateLabel({ step: "images", state: "done" })).toBe("concluída");
+    expect(stepStateLabel({ step: "models", state: "done" })).toBe("concluída");
+  });
+
+  it("baixando sem nenhuma linha lida não mostra 'última mensagem' (10.3)", () => {
+    mountList(indexStep({ state: "downloading", updatedAt: null }));
+    expect(text()).not.toContain(indexModelsMessages.lastMessage);
+    target.innerHTML = "";
+    mountList(indexStep({ state: "downloading", updatedAt: "2026-12-10T10:00:00Z" }));
+    expect(text()).toContain(indexModelsMessages.lastMessage);
   });
 });
 

@@ -934,7 +934,7 @@ pub fn start_embed_worker(ctx: &StackContext, infra: &InfraState) -> AppResult<L
         repo,
         path_dirs: f.located.path_dirs(),
         rabbitmq_port: port,
-        rabbitmq_user: user,
+        rabbitmq_user: Secret::new(user),
         rabbitmq_pass: pass,
     })?;
     Ok(LifecycleOutcome {
@@ -2247,7 +2247,7 @@ mod tests {
                 repo: self.repo.clone(),
                 path_dirs: vec![self.bin.clone()],
                 rabbitmq_port: 5999,
-                rabbitmq_user: "u".to_string(),
+                rabbitmq_user: crate::stack::secret::Secret::new("usuario-de-teste"),
                 rabbitmq_pass: crate::stack::secret::Secret::new("senha-de-teste-123"),
             }
         }

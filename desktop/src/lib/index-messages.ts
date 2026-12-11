@@ -63,7 +63,8 @@ export const indexMessages = {
   estimateDocuments: "Documentos restantes",
   estimateTime: "Tempo estimado",
   estimateBytes: "Volume estimado",
-  sampleFailuresHeading: "Documentos que falharam na amostra",
+  // A API só filtra a lista de documentos por `state` (http-index.md): a lista traz os falhos do projeto, não só os da amostra.
+  failedDocumentsHeading: "Documentos com falha no índice do projeto",
 
   // Carga completa (FR-026, US5-6)
   confirmTitle: "Indexar o restante do projeto",

@@ -57,8 +57,18 @@ function disabledReason(input: MainActionInput, phase: IndexPhase, kind: MainAct
   if (phase === "fullLoadRunning") return indexMessages.disabledFullLoadRunning;
   // Pedido de outro tipo em curso (nova tentativa, indexação automática, documento): a API recusaria outro.
   if (status.currentRequest !== null) return indexMessages.disabledRequestRunning;
-  if (kind === "retry" && status.counts.failed === 0) return indexMessages.disabledComplete;
+  if (kind === "retry" && status.counts.failed === 0) return noFailedReason(status);
   return null;
+}
+
+/**
+ * Sem falhos, a frase de índice completo só vale quando os números da API a sustentam: nada pendente, desatualizado nem
+ * em andamento (invariante de `http-index.md`: `eligible = indexed + failed + pending + in_progress + outdated`).
+ * Com documentos novos ou desatualizados depois da carga completa, o motivo diz só o que é verdade (FR-017).
+ */
+function noFailedReason(status: IndexStatus): string {
+  const { pending, outdated, inProgress } = status.counts;
+  return pending === 0 && outdated === 0 && inProgress === 0 ? indexMessages.disabledComplete : indexMessages.disabledNoFailed;
 }
 
 /**

@@ -35,7 +35,7 @@
     serviceNames,
     serviceStateLabels,
     stepNames,
-    stepStateLabels,
+    stepStateLabel,
     summaryText,
     workerExitReasonMessages,
   } from "../lib/messages";
@@ -173,7 +173,7 @@
         icon: "download",
         name: stepNames[step.step],
         tone: stepTone(step.state),
-        state: stepStateLabels[step.state],
+        state: stepStateLabel(step),
         detail: "",
       })),
     ];

@@ -19,7 +19,7 @@ Estado do worker de embeddings gerido pelo app; exposto em `InfraSnapshot.embedW
 | checkedAt | string ISO-8601 | yes | hora da última verificação (FR-001), pelo relógio de `stack/clock` |
 | startedAt | string ISO-8601 | no | início do processo atual |
 | device | string | no | `mps` ou `cpu`, lido da linha de modelos carregados (`cli.py:280-281`) |
-| exitReason | enum `EmbedExitReason` | no | só em `crashed` (research Decision 4) |
+| exitReason | enum `EmbedExitReason` | no | só em `crashed` (research Decision 4): `stopped`, `killed`, `usage`, `embeddingsExtraMissing`, `credentials`, `topology`, `modelsUnavailable`, `failure` e `unknown` (worker adotado que sumiu ou grupo que não esvaziou: sem código de saída) |
 | exitCode | int | no | só em `crashed` com código |
 | memoryWarning | bool | yes | aviso de memória visto desde o início (FR-009) |
 | lines | string[] (≤ 200) | yes | últimas linhas de `stderr`, mascaradas (FR-005) |
@@ -44,7 +44,7 @@ Mesmo formato e mesmas garantias de `worker-pool.json` (`pool.rs:124-133,147-181
 | schemaVersion | int | yes | = 1 |
 | pid | int | yes | > 0 |
 | pgid | int | yes | = pid (grupo próprio) |
-| startedAt | string | yes | hora de início do processo, conferida com `procinfo` |
+| startedAt | int | yes | início do processo líder em segundos Unix (`proc_pidinfo`), conferido com o processo vivo; mesmo tipo de `worker-pool.json` |
 | repoPath | string | yes | pasta do repositório no momento do início |
 
 Gravado ao iniciar (`on_spawn`) e apagado ao terminar. Na abertura, conferido como em `verify_orphan`

@@ -192,7 +192,7 @@ pub struct EmbedStartParams {
     pub repo: PathBuf,
     pub path_dirs: Vec<PathBuf>,
     pub rabbitmq_port: u16,
-    pub rabbitmq_user: String,
+    pub rabbitmq_user: Secret,
     pub rabbitmq_pass: Secret,
 }
 
@@ -206,7 +206,7 @@ pub fn embed_worker_spec(params: &EmbedStartParams) -> ExecSpec {
         .args(EMBED_ARGV)
         .current_dir(&params.repo)
         .path_dirs(params.path_dirs.clone())
-        .env("RABBITMQ_DEFAULT_USER", &params.rabbitmq_user)
+        .secret_env("RABBITMQ_DEFAULT_USER", params.rabbitmq_user.clone())
         .secret_env("RABBITMQ_DEFAULT_PASS", params.rabbitmq_pass.clone())
         .env("ARTIGO2MD_RABBITMQ_PORT", params.rabbitmq_port.to_string())
         // Defesa em profundidade: o filho de inferência já força o modo offline por conta própria.
@@ -217,6 +217,17 @@ pub fn embed_worker_spec(params: &EmbedStartParams) -> ExecSpec {
 /// indisponíveis")?
 fn is_unexpected_failure_line(line: &str) -> bool {
     line.starts_with(INFERENCE_NOT_STARTED_PREFIX) || line == INFERENCE_BAD_RESULT
+}
+
+/// Resultado de quando a observação do processo falha depois do lançamento: nenhum código de saída
+/// foi devolvido, então nenhum é inventado (FR-004, FR-013). Sem código nem sinal, a tradução cai
+/// em `failure` com `exitCode` nulo, que não descarta o registro de modelos.
+fn observation_failed_outcome() -> ExecOutcome {
+    ExecOutcome {
+        code: None,
+        signal: None,
+        timed_out: false,
+    }
 }
 
 /// Traduz o fim do processo `uv` (research Decision 4; `contracts/external-processes.md` §1).
@@ -440,6 +451,7 @@ impl EmbedWorkerManager {
         };
 
         let mut masker = Masker::new();
+        masker.register(&params.rabbitmq_user);
         masker.register(&params.rabbitmq_pass);
         let spec = embed_worker_spec(&params);
         let repo = params.repo.clone();
@@ -464,14 +476,8 @@ impl EmbedWorkerManager {
                     Err(e) if !spawned.get() => {
                         let _ = tx.send(Err(e));
                     }
-                    Err(_) => shared.on_exit(
-                        generation,
-                        &ExecOutcome {
-                            code: Some(1),
-                            signal: None,
-                            timed_out: false,
-                        },
-                    ),
+                    // A observação falhou depois do lançamento (ver `observation_failed_outcome`).
+                    Err(_) => shared.on_exit(generation, &observation_failed_outcome()),
                 }
             })
             .map_err(|e| {
@@ -943,6 +949,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     const PASSWORD: &str = "mq-Segredo-Muito-Longo-456";
+    const USER: &str = "usr-Sentinela-Longo-789";
     const LOADED_LINE: &str =
         "artigo2md 0.0.0 — worker de embeddings em mps; RabbitMQ em 127.0.0.1:5999";
     const EXTRA_MISSING_LINE: &str = "O worker de embeddings precisa das dependências de indexação. Instale com: uv sync --extra embeddings";
@@ -957,6 +964,7 @@ pwd > "$d/cwd.txt"
 echo run >> "$d/runs.txt"
 echo "artigo2md 0.0.0 — carregando os modelos de embeddings (sem rede: só o cache local)" >&2
 echo "senha=$RABBITMQ_DEFAULT_PASS" >&2
+echo "usuario=$RABBITMQ_DEFAULT_USER" >&2
 loaded() { echo "artigo2md 0.0.0 — worker de embeddings em mps; RabbitMQ em 127.0.0.1:5999" >&2; }
 mode=$(cat "$d/mode")
 case "$mode" in
@@ -1014,7 +1022,7 @@ esac
                 repo: self.repo.clone(),
                 path_dirs: vec![self.bin.clone()],
                 rabbitmq_port: 5999,
-                rabbitmq_user: "artigo2md".to_string(),
+                rabbitmq_user: Secret::new(USER),
                 rabbitmq_pass: Secret::new(PASSWORD),
             }
         }
@@ -1162,7 +1170,7 @@ esac
         let env = fs::read_to_string(fx.bin.join("env.txt")).unwrap();
         for line in [
             format!("RABBITMQ_DEFAULT_PASS={PASSWORD}"),
-            "RABBITMQ_DEFAULT_USER=artigo2md".to_string(),
+            format!("RABBITMQ_DEFAULT_USER={USER}"),
             "ARTIGO2MD_RABBITMQ_PORT=5999".to_string(),
             "HF_HUB_OFFLINE=1".to_string(),
             "UV_OFFLINE=1".to_string(),
@@ -1262,6 +1270,44 @@ esac
         );
         assert!(view.lines.iter().all(|l| !l.contains(PASSWORD)));
         assert!(!serde_json::to_string(&view).unwrap().contains(PASSWORD));
+        // O usuário também é segredo (FR-036): sai mascarado das linhas e do IPC.
+        assert!(
+            view.lines.iter().any(|l| l == "usuario=***"),
+            "{:?}",
+            view.lines
+        );
+        assert!(view.lines.iter().all(|l| !l.contains(USER)));
+        assert!(!serde_json::to_string(&view).unwrap().contains(USER));
+    }
+
+    #[test]
+    fn the_app_log_never_holds_the_sentinel_user_or_password() {
+        let fx = Fx::new();
+        let state = crate::state::AppState::new(fx.app.join("config"), fx.app.join("logs"));
+
+        // Recusa registrada pelo comando: o `uv` não existe e o caminho traz as duas sentinelas,
+        // então o texto técnico do erro as cita e só pode chegar ao registro mascarado.
+        let mgr = fx.manager(quick());
+        let mut params = fx.params();
+        params.uv = fx.bin.join(format!("{USER}-{PASSWORD}")).join("uv");
+        let refused = mgr.start(params);
+        assert!(refused.is_err());
+        let _ = state.logged(refused);
+
+        // Fluxo completo com o worker falso: linhas com as sentinelas, saída com falha e retrato.
+        fx.mode("after1");
+        let mgr = fx.manager(quick());
+        mgr.start(fx.params()).unwrap();
+        let view = wait_crashed(&mgr);
+        assert!(view.lines.iter().any(|l| l == "usuario=***"));
+
+        let log = fs::read_to_string(fx.app.join("logs").join("artigo2md.log")).unwrap();
+        assert!(
+            log.contains("***"),
+            "o registro deveria ter a recusa: {log}"
+        );
+        assert!(!log.contains(PASSWORD), "{log}");
+        assert!(!log.contains(USER), "{log}");
     }
 
     #[test]
@@ -1449,6 +1495,37 @@ esac
         // O aviso para a etapa voltar a "pendente" vale uma vez só.
         assert!(mgr.take_models_invalidated());
         assert!(!mgr.take_models_invalidated());
+    }
+
+    #[test]
+    fn a_failed_observation_invents_no_exit_code_and_keeps_the_models_record() {
+        let fx = Fx::new();
+        index_models::write_record(&fx.app, &models_record(&fx)).unwrap();
+        // O worker falso fica "carregando" (sem a linha de modelos): é o caso em que um código 1
+        // inventado viraria `modelsUnavailable`.
+        fx.mode("slow");
+        let mgr = fx.manager(quick());
+        mgr.start(fx.params()).unwrap();
+        let generation = mgr.shared.lock().generation;
+        mgr.shared
+            .on_exit(generation, &observation_failed_outcome());
+        let view = mgr.view();
+        assert_eq!(view.state, EmbedWorkerState::Crashed);
+        assert_eq!(view.exit_code, None);
+        assert_eq!(view.exit_reason, Some(EmbedExitReason::Failure));
+        assert!(!serde_json::to_string(&view)
+            .unwrap()
+            .contains("\"exitCode\":1"));
+        assert!(matches!(
+            index_models::read_record(&fx.app),
+            index_models::RecordState::Valid(_)
+        ));
+        assert!(!mgr.take_models_invalidated());
+        // Ao contrário do código 1 antes da linha de modelos, nada é presumido.
+        assert_eq!(
+            translate_embed_exit(&observation_failed_outcome(), false, None),
+            (None, EmbedExitReason::Failure)
+        );
     }
 
     #[test]

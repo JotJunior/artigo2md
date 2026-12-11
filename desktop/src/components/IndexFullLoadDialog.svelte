@@ -92,7 +92,7 @@
         <div class="notice notice-warning index-failure-warning" data-index-failure-warning>
           <p><strong>{indexFailureWarningText(sample.failureRate, sample.failed)}</strong></p>
           {#if failed.length > 0}
-            <h3>{indexMessages.sampleFailuresHeading}</h3>
+            <h3>{indexMessages.failedDocumentsHeading}</h3>
             <ul class="index-failed-list" data-index-failed-list>
               {#each failed as document (document.documentId)}
                 <li>{document.path}{#if document.message !== null && document.message !== ""} — {document.message}{/if}</li>

@@ -71,6 +71,22 @@ pub enum JsonRead<T> {
 /// Lê `dir/file` como JSON: só arquivo comum do dono atual, sem permissão para grupo/outros, aberto
 /// com `O_NOFOLLOW` e de até 64 KiB. Falha fechada: qualquer dúvida vira `Invalid`.
 pub fn read_private_json<T: serde::de::DeserializeOwned>(dir: &Path, file: &str) -> JsonRead<T> {
+    // SAFETY: `geteuid` não tem pré-condições.
+    let uid = unsafe { libc::geteuid() };
+    read_private_json_as(dir, file, uid)
+}
+
+/// Arquivo privado aceitável: comum, do `expected_uid` e sem permissão para grupo/outros. Função
+/// pura para provar a regra do dono sem privilégio (`chown` para outro uid só o root faz).
+fn private_file_ok(is_file: bool, file_uid: u32, mode: u32, expected_uid: u32) -> bool {
+    is_file && file_uid == expected_uid && mode & 0o077 == 0
+}
+
+fn read_private_json_as<T: serde::de::DeserializeOwned>(
+    dir: &Path,
+    file: &str,
+    expected_uid: u32,
+) -> JsonRead<T> {
     let mut handle = match OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
@@ -83,9 +99,7 @@ pub fn read_private_json<T: serde::de::DeserializeOwned>(dir: &Path, file: &str)
     let Ok(meta) = handle.metadata() else {
         return JsonRead::Invalid;
     };
-    // SAFETY: `geteuid` não tem pré-condições.
-    let uid = unsafe { libc::geteuid() };
-    if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
+    if !private_file_ok(meta.is_file(), meta.uid(), meta.mode(), expected_uid) {
         return JsonRead::Invalid;
     }
     let mut bytes = Vec::new();
@@ -125,11 +139,21 @@ pub fn write_private_json<T: Serialize>(dir: &Path, file: &str, value: &T) -> Ap
 
 /// Lê `dir/file`. Falha fechada: qualquer dúvida vira `Invalid`.
 pub fn read_record(dir: &Path, file: &str) -> RecordRead {
-    match read_private_json::<ProcessRecord>(dir, file) {
+    // SAFETY: `geteuid` não tem pré-condições.
+    let uid = unsafe { libc::geteuid() };
+    read_record_as(dir, file, uid)
+}
+
+/// O processo é líder do próprio grupo (`pgid = pid`, data-model.md): o app o lança com
+/// `process_group(0)`. Registro com outro `pgid` é descartado sem sinal.
+fn record_is_valid(r: &ProcessRecord) -> bool {
+    r.schema_version == RECORD_SCHEMA && r.pid > 1 && r.pgid > 1 && r.pgid == r.pid
+}
+
+fn read_record_as(dir: &Path, file: &str, expected_uid: u32) -> RecordRead {
+    match read_private_json_as::<ProcessRecord>(dir, file, expected_uid) {
         JsonRead::Absent => RecordRead::Absent,
-        JsonRead::Valid(r) if r.schema_version == RECORD_SCHEMA && r.pid > 1 && r.pgid > 1 => {
-            RecordRead::Valid(r)
-        }
+        JsonRead::Valid(r) if record_is_valid(&r) => RecordRead::Valid(r),
         _ => RecordRead::Invalid,
     }
 }
@@ -463,9 +487,38 @@ mod tests {
         assert_eq!(read_record(&dir, FILE), RecordRead::Absent);
     }
 
-    // Registro "de outro dono": exigiria `chown` para outro uid, o que só o root pode fazer; o
-    // ambiente de teste roda sem privilégio, então a regra `meta.uid() != uid` não é exercitada
-    // aqui (as demais condições da mesma guarda, arquivo comum e permissão, são).
+    #[test]
+    fn a_record_of_another_owner_is_discarded_without_privilege() {
+        // `chown` para outro uid só o root faz; a conferência do dono recebe o uid esperado, então
+        // um registro do dono atual é "de outro dono" para quem espera um uid diferente.
+        let (_tmp, dir) = private_dir();
+        write_record(&dir, FILE, &record(4242)).unwrap();
+        let mine = fs::metadata(dir.join(FILE)).unwrap().uid();
+        assert_eq!(
+            read_record_as(&dir, FILE, mine),
+            RecordRead::Valid(record(4242))
+        );
+        assert_eq!(read_record_as(&dir, FILE, mine + 1), RecordRead::Invalid);
+        // A regra pura, caso a caso: só arquivo comum, do dono esperado e sem acesso de terceiros.
+        assert!(private_file_ok(true, 501, 0o100600, 501));
+        assert!(!private_file_ok(true, 0, 0o100600, 501));
+        assert!(!private_file_ok(true, 502, 0o100600, 501));
+        assert!(!private_file_ok(false, 501, 0o040700, 501));
+        assert!(!private_file_ok(true, 501, 0o100640, 501));
+        assert!(!private_file_ok(true, 501, 0o100604, 501));
+    }
+
+    #[test]
+    fn a_record_whose_pgid_differs_from_its_pid_is_discarded() {
+        let (_tmp, dir) = private_dir();
+        let mut r = record(4242);
+        r.pgid = 4243;
+        write_record(&dir, FILE, &r).unwrap();
+        assert_eq!(read_record(&dir, FILE), RecordRead::Invalid);
+        r.pgid = 4242;
+        write_record(&dir, FILE, &r).unwrap();
+        assert_eq!(read_record(&dir, FILE), RecordRead::Valid(r));
+    }
 
     // --- conferência de grupo ---
 

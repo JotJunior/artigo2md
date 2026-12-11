@@ -514,7 +514,7 @@ Ref: 3.1 (3.1.3); contracts/external-processes.md §1 ("Ambiente acrescentado");
 
 O contrato e a subtarefa 3.1.3 pedem `RABBITMQ_DEFAULT_USER` e `RABBITMQ_DEFAULT_PASS` como `secret_env`, ambos registrados no `Masker`. Em `desktop/src-tauri/src/stack/embed_worker.rs`, `embed_worker_spec` passa o usuário com `.env("RABBITMQ_DEFAULT_USER", ...)` e só a senha é registrada (`masker.register(&params.rabbitmq_pass)`). Uma linha de `stderr` que cite o usuário sai sem máscara. O pool de conversão (`pool.rs`) faz o mesmo; corrigir aqui não exige mudar o pool, mas a decisão sobre o pool fica registrada.
 
-- [ ] 10.1.1 Corrigir `desktop/src-tauri/src/stack/embed_worker.rs` conforme 3.1.3: usuário como `secret_env` e registrado no `Masker`, com teste que injeta um usuário sentinela no fake e confere que ele não aparece nas linhas nem no IPC
+- [x] 10.1.1 Corrigir `desktop/src-tauri/src/stack/embed_worker.rs` conforme 3.1.3: usuário como `secret_env` e registrado no `Masker`, com teste que injeta um usuário sentinela no fake e confere que ele não aparece nas linhas nem no IPC — o pool de conversão (`pool.rs`) segue com `.env` do usuário: fora desta tarefa, ver Decisão da onda
 
 <!-- converge-key: e33d28f37882 -->
 
@@ -524,7 +524,7 @@ Ref: 3.2 (3.2.1, 3.2.2); 4.5 (4.5.2); spec.md FR-004, FR-013; constitution V · 
 
 Em `desktop/src-tauri/src/stack/embed_worker.rs`, quando `exec::run_observed` devolve erro depois de o processo já ter sido lançado, o código chama `on_exit` com `ExecOutcome { code: Some(1), .. }`, um código que nenhum processo devolveu. Antes da linha de modelos carregados isso vira `modelsUnavailable`, apaga `embedding-models.json` e devolve a etapa de modelos a "pendente". O `exitCode` enviado à interface pelo IPC também fica 1. FR-013 só manda descartar o registro quando o worker sai de fato com 1. Uma falha de observação deveria cair num motivo que não presume o código de saída.
 
-- [ ] 10.2.1 Corrigir `desktop/src-tauri/src/stack/embed_worker.rs` conforme 3.2/4.5: a falha de observação depois do lançamento não inventa código de saída, não vira `modelsUnavailable` e não apaga o registro de modelos; teste com a falha simulada
+- [x] 10.2.1 Corrigir `desktop/src-tauri/src/stack/embed_worker.rs` conforme 3.2/4.5: a falha de observação depois do lançamento não inventa código de saída, não vira `modelsUnavailable` e não apaga o registro de modelos; teste com a falha simulada
 
 <!-- converge-key: 74e221eaf171 -->
 
@@ -534,7 +534,7 @@ Ref: 4.3 (4.3.3); spec.md FR-012; research.md Decision 6; data-model.md IndexMod
 
 Em `desktop/src-tauri/src/stack/index_models.rs`, `prepare_index_models` faz `step.state = StepState::Downloading; step.touch();` antes de o processo escrever qualquer linha. `FirstRunList.svelte` mostra esse valor como "hora da última mensagem". FR-012 e 4.3.3 dizem que `updatedAt` só muda a partir das três linhas reconhecidas.
 
-- [ ] 10.3.1 Corrigir `desktop/src-tauri/src/stack/index_models.rs` conforme 4.3.3: `updatedAt` fica nulo até a primeira linha reconhecida, e a interface não mostra "última mensagem" sem mensagem; teste de tabela correspondente
+- [x] 10.3.1 Corrigir `desktop/src-tauri/src/stack/index_models.rs` conforme 4.3.3: `updatedAt` fica nulo até a primeira linha reconhecida, e a interface não mostra "última mensagem" sem mensagem; teste de tabela correspondente
 
 <!-- converge-key: ddbce7f3205a -->
 
@@ -544,7 +544,7 @@ Ref: 4.4 (4.4.2); contracts/tauri-commands.md (`prepare_index_models`: "`failure
 
 O contrato pede `required` e `free` no `FirstRunStep`. `desktop/src-tauri/src/stack/index_models.rs` só passa a falta (`total_bytes - free`) como `OperationResult.shortfallBytes`, e o `FirstRunStep` (Rust e `desktop/src/lib/types.ts`) não tem esses campos. O efeito visível do FR-015 ("avisar quanto falta") existe pela falta; o que diverge é a forma do contrato.
 
-- [ ] 10.4.1 Completar `desktop/src-tauri/src/stack/index_models.rs` conforme 4.4.2 (`required` e `free` no passo, espelhados em `types.ts`) OU, se a forma atual for a decisão, registrar a decisão e alinhar `contracts/tauri-commands.md` ao `shortfallBytes` implementado (só a documentação acompanha o código, sem inventar campo)
+- [x] 10.4.1 Completar `desktop/src-tauri/src/stack/index_models.rs` conforme 4.4.2 (`required` e `free` no passo, espelhados em `types.ts`) OU, se a forma atual for a decisão, registrar a decisão e alinhar `contracts/tauri-commands.md` ao `shortfallBytes` implementado (só a documentação acompanha o código, sem inventar campo) — decisão: a forma implementada (`OperationResult.shortfallBytes`, como em `prepare_images`/`prepare_models`) fica; `contracts/tauri-commands.md` alinhado, nenhum campo novo
 
 <!-- converge-key: ac0f3a7f320e -->
 
@@ -554,7 +554,7 @@ Ref: 3.3 (3.3.1, 3.3.3); data-model.md EmbedWorkerRecord · tipo: `partial` · s
 
 data-model.md fixa `pgid = pid (grupo próprio)` e `startedAt` como string. Em `desktop/src-tauri/src/stack/managed_process.rs`, a leitura só exige `r.pid > 1 && r.pgid > 1`, e `started_at` é `u64`. O mesmo data-model diz "mesmo formato de `worker-pool.json`", que já usa `u64`, então o próprio documento se contradiz quanto ao tipo. A conferência `pgid = pid` falta.
 
-- [ ] 10.5.1 Completar `desktop/src-tauri/src/stack/managed_process.rs` conforme 3.3: registro com `pgid != pid` é descartado sem sinal (com teste), e o tipo de `startedAt` em data-model.md é alinhado ao formato do pool já implementado
+- [x] 10.5.1 Completar `desktop/src-tauri/src/stack/managed_process.rs` conforme 3.3: registro com `pgid != pid` é descartado sem sinal (com teste), e o tipo de `startedAt` em data-model.md é alinhado ao formato do pool já implementado — `pgid = pid` conferido na leitura (vale também para `worker-pool.json`); `startedAt` do data-model alinhado a inteiro em segundos Unix
 
 <!-- converge-key: 4c07ade91f9e -->
 
@@ -564,7 +564,7 @@ Ref: 2.1 (2.1.4, 2.1.6) · tipo: `partial` · severidade: `MEDIUM`
 
 A subtarefa 2.1.6 pede testes do registro para "dono errado". `desktop/src-tauri/src/stack/managed_process.rs` tem a guarda `meta.uid() != uid`, mas o teste não existe: o comentário no módulo de testes diz que exigiria `chown` como root. A guarda pode ser testada sem privilégio se a conferência do dono for extraída para uma função pura que recebe o uid esperado.
 
-- [ ] 10.6.1 Completar `desktop/src-tauri/src/stack/managed_process.rs` conforme 2.1.6: teste sem privilégio que prova que um registro de outro dono é descartado sem sinal
+- [x] 10.6.1 Completar `desktop/src-tauri/src/stack/managed_process.rs` conforme 2.1.6: teste sem privilégio que prova que um registro de outro dono é descartado sem sinal
 
 <!-- converge-key: 7ef5c4ecf034 -->
 
@@ -574,7 +574,7 @@ Ref: 9.2 (9.2.2); spec.md FR-036, US8-4 · tipo: `partial` · severidade: `MEDIU
 
 9.2.2 pede um teste que falha se a senha sentinela aparecer em IPC, linhas do worker, registro do app ou argumentos de processo. Os testes de `desktop/src-tauri/src/stack/embed_worker.rs` (por exemplo `the_injected_password_never_reaches_the_lines_or_the_wire`) conferem linhas, IPC e argumentos, mas nenhum lê `logs/artigo2md.log` depois de os fakes rodarem com a sentinela.
 
-- [ ] 10.7.1 Completar os testes de `desktop/src-tauri/src/stack/embed_worker.rs` conforme 9.2.2: rodar o fluxo com a sentinela (inclusive uma recusa registrada pelo comando) e conferir que `artigo2md.log` não a contém
+- [x] 10.7.1 Completar os testes de `desktop/src-tauri/src/stack/embed_worker.rs` conforme 9.2.2: rodar o fluxo com a sentinela (inclusive uma recusa registrada pelo comando) e conferir que `artigo2md.log` não a contém
 
 <!-- converge-key: d9300ea72487 -->
 
@@ -584,7 +584,7 @@ Ref: 8.2 (8.2.1); spec.md FR-017, FR-027 · tipo: `contradicts` · severidade: `
 
 Em `desktop/src/lib/index-actions.ts`, na fase `complete` sem falhos, o motivo da ação desabilitada é sempre `indexMessages.disabledComplete` ("Todos os documentos aptos já foram indexados."), mesmo com `counts.pending` ou `counts.outdated` > 0 (documentos novos ou desatualizados depois da carga completa). A frase afirma um estado que os números da API não confirmam (FR-017, status honesto). O catálogo já tem `disabledNoFailed` ("Nenhum documento falhou.").
 
-- [ ] 10.8.1 Corrigir `desktop/src/lib/index-actions.ts` conforme 8.2.1/FR-017: a frase de índice completo só aparece quando os números da API a sustentam; nos demais casos, o motivo diz que nenhum documento falhou; teste para pendentes e desatualizados
+- [x] 10.8.1 Corrigir `desktop/src/lib/index-actions.ts` conforme 8.2.1/FR-017: a frase de índice completo só aparece quando os números da API a sustentam; nos demais casos, o motivo diz que nenhum documento falhou; teste para pendentes e desatualizados
 
 <!-- converge-key: a67da75265e2 -->
 
@@ -594,7 +594,7 @@ Ref: 7.2 (7.2.4); 6.2 (6.2.2); spec.md FR-013 · tipo: `partial` · severidade: 
 
 FR-013 manda a interface dizer que o estado "preparados" é o do último download concluído pelo app. Em `desktop/src/components/FirstRunList.svelte`, o rótulo do estado vem de `stepStateLabels` (`done: "concluída"`) e o texto `indexModelsMessages.done` ("Modelos de indexação preparados (último download concluído pelo app).") não é mostrado em lugar nenhum (só aparece no teste do catálogo). A nota mostrada fala de "preparados", um rótulo que a tela não exibe.
 
-- [ ] 10.9.1 Completar `desktop/src/components/FirstRunList.svelte` conforme 7.2.4/FR-013: a etapa `indexModels` concluída mostra o rótulo "preparados" do catálogo, com teste vitest
+- [x] 10.9.1 Completar `desktop/src/components/FirstRunList.svelte` conforme 7.2.4/FR-013: a etapa `indexModels` concluída mostra o rótulo "preparados" do catálogo, com teste vitest
 
 <!-- converge-key: f309ac683916 -->
 
@@ -604,7 +604,7 @@ Ref: 8.3 (8.3.1); spec.md FR-028, US5 · tipo: `contradicts` · severidade: `MED
 
 Em `desktop/src/components/IndexFullLoadDialog.svelte`, a lista vem de `listIndexDocuments(projectId, { state: "failed", ... })`, sem filtro pela amostra, mas o título é `sampleFailuresHeading` ("Documentos que falharam na amostra"). Falhos de uma amostra anterior ou de outro pedido entram na lista com esse título. Se a API não oferece como filtrar pela amostra (conferir em `http-index.md`, sem supor campo), o título deve dizer o que a lista de fato contém.
 
-- [ ] 10.10.1 Corrigir `desktop/src/components/IndexFullLoadDialog.svelte` conforme 8.3.1/FR-028: título e conteúdo da lista coerentes, usando só filtros que existam no contrato da API; teste vitest
+- [x] 10.10.1 Corrigir `desktop/src/components/IndexFullLoadDialog.svelte` conforme 8.3.1/FR-028: título e conteúdo da lista coerentes, usando só filtros que existam no contrato da API; teste vitest
 
 <!-- converge-key: fa2d80cecbe7 -->
 
@@ -614,7 +614,7 @@ Ref: 3.2 (3.2.1); contracts/external-processes.md §1; data-model.md EmbedExitRe
 
 `EmbedExitReason` em `desktop/src-tauri/src/stack/embed_worker.rs` tem a variante `Unknown`, usada quando um worker adotado some ou o grupo não esvazia depois do `SIGKILL`. O contrato e o data-model não listam esse valor.
 
-- [ ] 10.11.1 Revisar `desktop/src-tauri/src/stack/embed_worker.rs`: decidir manter (e documentar `unknown` no contrato e no data-model) ou remover
+- [x] 10.11.1 Revisar `desktop/src-tauri/src/stack/embed_worker.rs`: decidir manter (e documentar `unknown` no contrato e no data-model) ou remover — decisão: manter `unknown`; documentado em `contracts/external-processes.md` e `data-model.md`
 
 <!-- converge-key: c14b1559da9d -->
 
@@ -624,6 +624,6 @@ Ref: 8.1; spec.md FR-018 · tipo: `unrequested` · severidade: `LOW`
 
 `desktop/src/components/IndexPanel.svelte` tem um botão que chama `store.refresh()` (`indexMessages.refresh`). FR-018 só prevê leitura ao abrir, depois de cada ação e por consulta periódica.
 
-- [ ] 10.12.1 Revisar `desktop/src/components/IndexPanel.svelte`: decidir manter (e documentar em FR-018) ou remover
+- [x] 10.12.1 Revisar `desktop/src/components/IndexPanel.svelte`: decidir manter (e documentar em FR-018) ou remover — decisão: manter o botão "Atualizar" (repete a leitura de status; é o caminho de tentar de novo sem consulta periódica); documentado em FR-018
 
 <!-- converge-key: 842ef3cc0bd0 -->

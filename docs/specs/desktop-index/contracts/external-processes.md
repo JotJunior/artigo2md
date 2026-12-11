@@ -28,6 +28,8 @@ próprio (`exec.rs:443-450`), linhas mascaradas antes de qualquer uso (`exec.rs:
 **Códigos de saída** → `EmbedExitReason`: 0 `stopped` · sinal `killed` · 2 `usage` · 3 `embeddingsExtraMissing` · 4
 `credentials` · 5 `topology` · 1 antes da linha de modelos carregados (salvo as duas mensagens fixas de falha
 inesperada, `cli.py:275-279`, `model_process.py:82`) `modelsUnavailable` · demais `failure` (research Decision 4).
+Além dos códigos, `unknown` é o motivo de um worker adotado (de sessão anterior) que sumiu ou de um grupo que não
+esvazia depois do `SIGKILL`: não há código de saída para traduzir e nenhum é presumido (`exitCode` fica nulo).
 
 **Encerramento**: `SIGTERM` ao `uv`; o worker instala tratadores de `SIGINT`/`SIGTERM` em `run()` e sai com 0
 (`service.py:207-227`); `SIGKILL` ao grupo conferido depois do prazo (research Decision 13).

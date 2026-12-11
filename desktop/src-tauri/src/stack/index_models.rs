@@ -560,8 +560,9 @@ pub fn prepare(
 
     // 4. O registro anterior sai antes de lançar: um download interrompido nunca deixa "preparados".
     remove_record(app_dir);
+    // `updatedAt` só muda a partir das três linhas reconhecidas (FR-012): marcá-lo aqui diria
+    // "última mensagem" antes de o processo ter escrito qualquer coisa.
     step.state = StepState::Downloading;
-    step.touch();
     reporter.step(&step);
     reporter.stage(OperationStage::DownloadingModels);
 
@@ -1270,6 +1271,10 @@ exit 99
         );
         // Uma atualização por linha reconhecida (+ a inicial + a final): as outras não geram nada.
         assert_eq!(rec.steps.len(), 1 + 5 + 1);
+        assert!(
+            rec.steps[0].updated_at.is_none(),
+            "nenhuma linha lida ainda"
+        );
         assert!(rec.steps[1..].iter().all(|s| s.updated_at.is_some()));
         assert!(
             rec.lines.iter().any(|l| l == "ruído antes"),
@@ -1311,6 +1316,45 @@ exit 99
             .step
             .unwrap();
         assert_eq!(step.items_done, 1);
+    }
+
+    #[test]
+    fn updated_at_stays_null_until_the_first_recognized_line() {
+        // (saída do processo, quantas atualizações esperadas além da inicial)
+        let cases: [(&str, String, usize); 3] = [
+            (
+                "só ruído e linha de outro repositório",
+                format!("ruído\n{}\n", start_line("outro/modelo", REV_A)),
+                0,
+            ),
+            (
+                "começo de um modelo",
+                format!("{}\n", start_line(REPO_A, REV_A)),
+                1,
+            ),
+            (
+                "conferência de um modelo",
+                format!("{}\n", verified_line(REPO_A)),
+                1,
+            ),
+        ];
+        for (name, out, extra) in cases {
+            let fx = Fx::new();
+            fx.set("download.out", &out);
+            fx.set("download.code", "1");
+            let mut rec = Rec::default();
+            let _ = fx.prepare(true, 5000, &mut rec).unwrap_err();
+            assert_eq!(rec.steps.len(), 1 + extra, "{name}");
+            assert_eq!(rec.steps[0].state, StepState::Downloading, "{name}");
+            assert!(
+                rec.steps[0].updated_at.is_none(),
+                "{name}: inicial sem hora"
+            );
+            assert!(
+                rec.steps[1..].iter().all(|s| s.updated_at.is_some()),
+                "{name}: a primeira linha reconhecida marca a hora"
+            );
+        }
     }
 
     // ---- 4.4: prepare ----

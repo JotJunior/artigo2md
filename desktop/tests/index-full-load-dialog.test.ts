@@ -166,6 +166,9 @@ describe("IndexFullLoadDialog: taxa de falha (FR-028, US5-5)", () => {
     expect(warning.textContent).toContain("pasta/a.pdf");
     expect(warning.textContent).toContain("Falha ao gerar vetores.");
     expect(api.listIndexDocuments).toHaveBeenCalledWith(1, { state: "failed", limit: 20 });
+    // A API só filtra por estado: o título diz que a lista é dos falhos do projeto, não "da amostra" (10.10).
+    expect(warning.querySelector("h3")!.textContent).toBe(indexMessages.failedDocumentsHeading);
+    expect(warning.querySelector("h3")!.textContent).not.toContain("amostra");
     // vem antes do botão de confirmar no DOM
     expect(warning.compareDocumentPosition(confirmButton()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // não bloqueia: confirmar continua habilitado e funciona

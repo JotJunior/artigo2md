@@ -124,6 +124,19 @@ describe("mainAction e workerNeedsWarning (funções puras)", () => {
     expect(mainAction(input({ status: noFailed })).disabledReason).toBe(indexMessages.disabledComplete);
   });
 
+  it("a frase de índice completo só aparece quando os números a sustentam (FR-017)", () => {
+    const base = { fullLoadConfirmedAt: "x" };
+    const complete = status(base, { eligible: 10, indexed: 10, pending: 0 });
+    expect(mainAction(input({ status: complete })).disabledReason).toBe(indexMessages.disabledComplete);
+    // Documentos novos (pendentes), desatualizados ou em andamento depois da carga completa: nenhum falhou, mas o
+    // índice não está completo.
+    for (const counts of [{ indexed: 8, pending: 2 }, { indexed: 8, outdated: 2 }, { indexed: 8, inProgress: 2 }]) {
+      const reason = mainAction(input({ status: status(base, { eligible: 10, pending: 0, ...counts }) })).disabledReason;
+      expect(reason, JSON.stringify(counts)).toBe(indexMessages.disabledNoFailed);
+      expect(reason).not.toBe(indexMessages.disabledComplete);
+    }
+  });
+
   it("só running e adopted seguem sem aviso", () => {
     expect(workerNeedsWarning("running")).toBe(false);
     expect(workerNeedsWarning("adopted")).toBe(false);

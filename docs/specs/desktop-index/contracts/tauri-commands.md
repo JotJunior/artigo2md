@@ -47,8 +47,9 @@ confirmado por `killpg(pgid, 0)` = `ESRCH` (FR-003). Aceito em `starting`, `runn
 ou `false` → `confirmationRequired`). Em seguida, o diálogo nativo do Rust (`NativeConfirmer`, `commands.rs:587-604`)
 com o texto: internet só nesta etapa, tamanho aproximado (do registro), local `~/.cache/huggingface/hub` e que o estado
 "preparados" é o do último download concluído pelo app (FR-010, FR-013, FR-014). Ordem: lê o registro de integridade
-(falha → `FirstRunStep.failure = registryUnavailable`) → mede espaço livre (faltando → `failure = diskFull` com
-`required` e `free` no passo, sem processo, FR-015) → diálogo nativo → apaga `embedding-models.json` → lança o download.
+(falha → `FirstRunStep.failure = registryUnavailable`) → mede espaço livre (faltando → `failure = diskFull` no passo e
+`shortfallBytes` = o que falta (`required - free`) no `OperationResult` da operação, como em `prepare_images` e
+`prepare_models`, sem processo, FR-015) → diálogo nativo → apaga `embedding-models.json` → lança o download.
 **Response (ok)**: `FirstRunStep` final. Progresso em `InfraSnapshot.firstRun` (a interface já consulta a cada 1 s com
 operação em andamento, `infra.svelte.ts:21`). O download não é recusado com o worker de embeddings ativo: o worker já
 em execução usa os modelos que carregou e não relê o cache.

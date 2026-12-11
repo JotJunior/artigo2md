@@ -10,7 +10,7 @@
     messages,
     progressText,
     stepNames,
-    stepStateLabels,
+    stepStateLabel,
   } from "../lib/messages";
   import { stepFailureText } from "../lib/infra-announce";
   import { TONE_ICONS, stepTone } from "../lib/infra-tones";
@@ -66,7 +66,7 @@
       >
         <div class="infra-row">
           <strong>{stepNames[step.step]}</strong>
-          <span class="state-pill" data-state={step.state} role="status"><Icon name={TONE_ICONS[stepTone(step.state)]} />{stepStateLabels[step.state]}</span>
+          <span class="state-pill" data-state={step.state} role="status"><Icon name={TONE_ICONS[stepTone(step.state)]} />{stepStateLabel(step)}</span>
         </div>
         <div class="infra-muted">
           {#if step.approxSize !== ""}
@@ -107,6 +107,9 @@
           <p class="notice notice-error" role="status">{stepFailureText(step, store.snapshot)}</p>
         {/if}
 
+        {#if step.step === "indexModels" && step.state === "done"}
+          <p class="index-models-note">{indexModelsMessages.done}</p>
+        {/if}
         {#if step.step === "indexModels" && (step.state === "done" || step.state === "failed")}
           <p class="infra-muted index-models-note">{indexModelsMessages.doneNote}</p>
         {/if}

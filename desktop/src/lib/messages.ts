@@ -1360,6 +1360,8 @@ export const indexModelsMessages = {
   pending: "Os modelos de indexação ainda não foram preparados.",
   downloading: "Baixando os modelos de indexação…",
   verifying: "Conferindo os arquivos contra o registro de integridade…",
+  /** Rótulo do estado da etapa concluída (FR-013): no lugar de "concluída". */
+  doneLabel: "preparados",
   done: "Modelos de indexação preparados (último download concluído pelo app).",
   doneNote: "O app não confere o cache: “preparados” é o estado do último download que ele concluiu.",
   failed: "O download dos modelos de indexação falhou.",
@@ -1370,6 +1372,11 @@ export const indexModelsMessages = {
   announceDone: "Modelos de indexação preparados.",
   announceFailed: "O download dos modelos de indexação falhou.",
 } as const;
+
+/** Rótulo do estado da etapa: a de modelos de indexação concluída diz "preparados" (FR-013), as demais usam o comum. */
+export function stepStateLabel(step: Pick<FirstRunStep, "step" | "state">): string {
+  return step.step === "indexModels" && step.state === "done" ? indexModelsMessages.doneLabel : stepStateLabels[step.state];
+}
 
 export function indexModelsCurrentText(model: string): string {
   return `Baixando o modelo ${model}…`;
