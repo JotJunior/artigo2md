@@ -319,12 +319,12 @@ Ref: spec.md FR-016 a FR-018, FR-020, FR-021, FR-035, US1-1 a US1-5, US1-7, US1-
 
 Ref: spec.md FR-022 a FR-025, FR-027, US4-1 a US4-8; research.md Decision 12; `desktop/src/components/ConfirmDialog.svelte`. Requer: 1.2, 1.4, 6.3, 6.4, 8.1
 
-- [ ] 8.2.1 Implementar a ação principal única que reflete a fase (indexar amostra, indexar o restante, tentar de novo os que falharam), desabilitando com explicação em português as que a API recusaria (sem aptos, arquivado, amostra em curso, carga completa em curso)
-- [ ] 8.2.2 No fluxo de amostra, consultar a proposta, mostrar "amostra de `size` documentos entre `eligible` aptos" e só então pedir a amostra sem corpo; com `is_full_load = true`, explicar que todos os aptos serão indexados e não exibir o passo de confirmação
-- [ ] 8.2.3 Mostrar o resultado da amostra (documentos, indexados, falhos, taxa de falha, tempo, bytes, trechos) e a estimativa com o `label` da API como "estimativa, não garantia"; amostra com `finished = false` aparece em andamento sem resultado final
-- [ ] 8.2.4 Antes de amostra, nova tentativa ou carga completa, ler o estado do worker em `InfraStore`: `running`/`adopted` segue sem aviso; qualquer outro estado ou retrato indisponível abre `ConfirmDialog` "Indexar mesmo assim" com a orientação de iniciar o worker pelo painel; recusar não chama a API
-- [ ] 8.2.5 Tratar 409 como estado a exibir (`message` + recarrega status) e `index_queue_unavailable` com a orientação de iniciar a infraestrutura
-- [ ] 8.2.6 Testes vitest: recusar "Indexar mesmo assim" não chama `request_index_sample`; `is_full_load` não mostra confirmação; 409 recarrega; ação desabilitada traz o motivo; anúncios conforme 1.2
+- [x] 8.2.1 Implementar a ação principal única que reflete a fase (indexar amostra, indexar o restante, tentar de novo os que falharam), desabilitando com explicação em português as que a API recusaria (sem aptos, arquivado, amostra em curso, carga completa em curso)
+- [x] 8.2.2 No fluxo de amostra, consultar a proposta, mostrar "amostra de `size` documentos entre `eligible` aptos" e só então pedir a amostra sem corpo; com `is_full_load = true`, explicar que todos os aptos serão indexados e não exibir o passo de confirmação
+- [x] 8.2.3 Mostrar o resultado da amostra (documentos, indexados, falhos, taxa de falha, tempo, bytes, trechos) e a estimativa com o `label` da API como "estimativa, não garantia"; amostra com `finished = false` aparece em andamento sem resultado final
+- [x] 8.2.4 Antes de amostra, nova tentativa ou carga completa, ler o estado do worker em `InfraStore`: `running`/`adopted` segue sem aviso; qualquer outro estado ou retrato indisponível abre `ConfirmDialog` "Indexar mesmo assim" com a orientação de iniciar o worker pelo painel; recusar não chama a API
+- [x] 8.2.5 Tratar 409 como estado a exibir (`message` + recarrega status) e `index_queue_unavailable` com a orientação de iniciar a infraestrutura
+- [x] 8.2.6 Testes vitest: recusar "Indexar mesmo assim" não chama `request_index_sample`; `is_full_load` não mostra confirmação; 409 recarrega; ação desabilitada traz o motivo; anúncios conforme 1.2
 
 ### 8.3 Diálogo de confirmação da carga completa `[C]`
 

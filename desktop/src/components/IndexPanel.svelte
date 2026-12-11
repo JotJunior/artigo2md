@@ -16,9 +16,11 @@
     indexRequestProgressText,
   } from "../lib/index-messages";
   import { IndexStore } from "../lib/index.svelte";
+  import { infra } from "../lib/infra.svelte";
   import { formatDateTime } from "../lib/processing-messages";
   import { projectsState } from "../lib/projects.svelte";
-  import type { IndexCounts } from "../lib/types";
+  import type { IndexCounts, InfraSnapshot } from "../lib/types";
+  import IndexActions from "./IndexActions.svelte";
 
   interface Props {
     /** A aba "Índice" está selecionada com o painel aberto? Só então há consulta periódica (FR-018). */
@@ -27,9 +29,11 @@
     onGone: () => void;
     /** Relógio injetável para os anúncios (teste). */
     clock?: () => number;
+    /** Retrato da infraestrutura, de onde vem o estado do worker de embeddings (FR-022); injetável para teste. */
+    infraStore?: { snapshot: InfraSnapshot | null };
   }
 
-  let { visible, onGone, clock = () => Date.now() }: Props = $props();
+  let { visible, onGone, clock = () => Date.now(), infraStore = infra }: Props = $props();
 
   const store = new IndexStore({ onGone: () => onGone() });
 
@@ -48,6 +52,10 @@
     "absent",
     "total",
   ];
+
+  let workerState = $derived(infraStore.snapshot?.embedWorker.state ?? null);
+  /** Confirmação da carga completa aberta (8.3). */
+  let fullLoadOpen = $state(false);
 
   let status = $derived(store.status);
   let request = $derived(status?.currentRequest ?? null);
@@ -156,6 +164,10 @@
     </div>
   {:else if loading}
     <p class="tree-empty" data-index-loading>{indexMessages.loading}</p>
+  {/if}
+
+  {#if status !== null || archived}
+    <IndexActions {store} {workerState} onFullLoad={() => (fullLoadOpen = true)} onAnnounce={(text) => (polite = text)} />
   {/if}
 
   <div class="visually-hidden index-announcer" data-announcer="polite" role="status" aria-live="polite" aria-atomic="true">{polite}</div>

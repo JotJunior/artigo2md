@@ -224,9 +224,11 @@ describe("IndexPanel: projeto arquivado e erros (FR-020, FR-021)", () => {
     expect(h.target.querySelector("[data-index-archived]")!.textContent).toContain("O projeto está arquivado");
     expect(count("indexed")).toBe("4");
     expect(h.target.querySelector("[data-index-phase]")!.getAttribute("data-index-phase")).toBe("archived");
-    // nenhuma ação de indexação (só a leitura "Atualizar")
-    const labels = Array.from(h.target.querySelectorAll("button")).map((b) => b.textContent!.trim());
-    expect(labels).toEqual(["Atualizar"]);
+    // a ação de indexação existe, mas desabilitada com a explicação (a leitura "Atualizar" segue ativa)
+    const main = h.target.querySelector<HTMLButtonElement>("[data-index-main-action]")!;
+    expect(main.disabled).toBe(true);
+    expect(h.target.querySelector("[data-index-action-reason]")!.textContent).toContain("O projeto está arquivado.");
+    expect(h.button("Atualizar")!.disabled).toBe(false);
   });
 
   it.each([
