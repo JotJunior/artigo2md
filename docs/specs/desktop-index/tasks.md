@@ -25,40 +25,40 @@ Os itens `{auto}` abertos dos checklists (ux CHK008, ux CHK024, api CHK016) e a 
 
 Ref: checklists/ux.md CHK008; spec.md FR-005, US2-9; research.md Decision 1 (`MAX_LINES = 200`, `pool.rs:32`); data-model.md EmbedWorker.lines. Requer: nenhuma. Requerida por: 3.1
 
-- [ ] 1.1.1 Reconferir na fonte o valor herdado: `MAX_LINES = 200` em `desktop/src-tauri/src/stack/pool.rs` e que o buffer guarda só `stderr` mascarado (citar arquivo e linha encontrados, sem copiar de memória)
-- [ ] 1.1.2 Reescrever FR-005 em `spec.md` com o número ("as últimas 200 linhas, descartando as mais antigas"), citando a fonte do valor herdado do pool de conversão e marcando-o como parâmetro de desenho, não como requisito do worker
-- [ ] 1.1.3 Alinhar US2-9 (cenário de detalhes do worker) e a entidade "Worker de embeddings" da spec com o mesmo número, e conferir que `data-model.md` (`lines`, ≤ 200) e `plan.md` dizem o mesmo
-- [ ] 1.1.4 Definir o critério de teste do FR-005 (a 201ª linha descarta a mais antiga; nenhuma linha traz credencial) para uso em 3.1
-- [ ] 1.1.5 Marcar ux CHK008 como resolvido com a citação nova
+- [x] 1.1.1 Reconferir na fonte o valor herdado: `MAX_LINES = 200` em `desktop/src-tauri/src/stack/pool.rs` e que o buffer guarda só `stderr` mascarado (citar arquivo e linha encontrados, sem copiar de memória)
+- [x] 1.1.2 Reescrever FR-005 em `spec.md` com o número ("as últimas 200 linhas, descartando as mais antigas"), citando a fonte do valor herdado do pool de conversão e marcando-o como parâmetro de desenho, não como requisito do worker
+- [x] 1.1.3 Alinhar US2-9 (cenário de detalhes do worker) e a entidade "Worker de embeddings" da spec com o mesmo número, e conferir que `data-model.md` (`lines`, ≤ 200) e `plan.md` dizem o mesmo
+- [x] 1.1.4 Definir o critério de teste do FR-005 (a 201ª linha descarta a mais antiga; nenhuma linha traz credencial) para uso em 3.1
+- [x] 1.1.5 Marcar ux CHK008 como resolvido com a citação nova
 
 ### 1.2 Especificar o anúncio de mudanças dinâmicas a leitor de tela no FR-035 (ux CHK024) `[A]`
 
 Ref: checklists/ux.md CHK024; spec.md FR-035, US8-6, SC-011, FR-018; research.md Decisions 10 e 11. Requer: nenhuma. Requerida por: 7.1, 7.2, 8.1, 8.2, 8.4, 9.3
 
-- [ ] 1.2.1 Enumerar em `spec.md` FR-035 as mudanças dinâmicas desta feature que o leitor de tela MUST anunciar: estado do worker de embeddings, andamento e conclusão do pedido de indexação (`done` de `total`, atualizado por consulta periódica), "sem resposta" e retomada, passos do download dos modelos (modelo em download, modelo conferido, concluído, falhou) e resultado de cada ação (sucesso ou erro)
-- [ ] 1.2.2 Definir a política de anúncio como `[PROPOSTA]` de desenho: região ao vivo educada para estado e progresso, região de alerta para erros, e progresso anunciado só em mudança de estado do pedido, em marcos e na conclusão, nunca a cada consulta de 2 s; o intervalo mínimo entre anúncios de progresso fica registrado como parâmetro `[PROPOSTA]` a validar na verificação manual
-- [ ] 1.2.3 Acrescentar o critério verificável a US8-6 e a SC-011 (a verificação com VoiceOver inclui ouvir o anúncio das mudanças dinâmicas em português) e refletir a política em research.md Decision 10 e na linha FR-033/FR-035 do mapa de requisitos de `plan.md`
-- [ ] 1.2.4 Definir os testes vitest que comprovam a política (região ao vivo presente com `aria-live` e `role` esperados, texto em português, progresso não reanunciado a cada consulta) para uso em 7.1, 7.2, 8.1, 8.2 e 8.4
-- [ ] 1.2.5 Marcar ux CHK024 como resolvido com a citação nova
+- [x] 1.2.1 Enumerar em `spec.md` FR-035 as mudanças dinâmicas desta feature que o leitor de tela MUST anunciar: estado do worker de embeddings, andamento e conclusão do pedido de indexação (`done` de `total`, atualizado por consulta periódica), "sem resposta" e retomada, passos do download dos modelos (modelo em download, modelo conferido, concluído, falhou) e resultado de cada ação (sucesso ou erro)
+- [x] 1.2.2 Definir a política de anúncio como `[PROPOSTA]` de desenho: região ao vivo educada para estado e progresso, região de alerta para erros, e progresso anunciado só em mudança de estado do pedido, em marcos e na conclusão, nunca a cada consulta de 2 s; o intervalo mínimo entre anúncios de progresso fica registrado como parâmetro `[PROPOSTA]` a validar na verificação manual
+- [x] 1.2.3 Acrescentar o critério verificável a US8-6 e a SC-011 (a verificação com VoiceOver inclui ouvir o anúncio das mudanças dinâmicas em português) e refletir a política em research.md Decision 10 e na linha FR-033/FR-035 do mapa de requisitos de `plan.md`
+- [x] 1.2.4 Definir os testes vitest que comprovam a política (região ao vivo presente com `aria-live` e `role` esperados, texto em português, progresso não reanunciado a cada consulta) para uso em 7.1, 7.2, 8.1, 8.2 e 8.4
+- [x] 1.2.5 Marcar ux CHK024 como resolvido com a citação nova
 
 ### 1.3 Reconciliar o texto residual do FR-034 com o FR-013 e a Clarificação (api CHK016) `[M]`
 
 Ref: checklists/api.md CHK016; spec.md FR-034, FR-013, Clarifications 2026-12-10 (opção A, dec-009). Requer: nenhuma. Requerida por: 9.1
 
-- [ ] 1.3.1 Remover de FR-034 a ressalva "(exceto o que FR-013 decidir, se a opção B for escolhida)", deixando a regra categórica: nenhuma alteração de rota, mensagem de erro, contrato de fila nem comportamento de `convert`, `serve`, `doctor`, `worker` e `embed-worker`
-- [ ] 1.3.2 Conferir FR-013, a Clarificação e a seção "Lacunas conhecidas" da spec, além de plan.md, research.md Decision 5 e contracts/, em busca de qualquer outra menção residual à opção B ou a um verbo novo de consulta na CLI; corrigir as que existirem
-- [ ] 1.3.3 Definir o critério de teste do FR-034 usado em 9.1 (nenhum arquivo sob `src/artigo2md/` alterado pela feature; testes existentes da CLI e da API passam sem mudança)
-- [ ] 1.3.4 Marcar api CHK016 como resolvido com a citação nova
+- [x] 1.3.1 Remover de FR-034 a ressalva "(exceto o que FR-013 decidir, se a opção B for escolhida)", deixando a regra categórica: nenhuma alteração de rota, mensagem de erro, contrato de fila nem comportamento de `convert`, `serve`, `doctor`, `worker` e `embed-worker`
+- [x] 1.3.2 Conferir FR-013, a Clarificação e a seção "Lacunas conhecidas" da spec, além de plan.md, research.md Decision 5 e contracts/, em busca de qualquer outra menção residual à opção B ou a um verbo novo de consulta na CLI; corrigir as que existirem
+- [x] 1.3.3 Definir o critério de teste do FR-034 usado em 9.1 (nenhum arquivo sob `src/artigo2md/` alterado pela feature; testes existentes da CLI e da API passam sem mudança)
+- [x] 1.3.4 Marcar api CHK016 como resolvido com a citação nova
 
 ### 1.4 Corrigir o FR-027 e os trechos da spec que falam em 409 para a troca de amostra (api CHK015, research Decision 9) `[A]`
 
 Ref: spec.md FR-027, FR-026, FR-031, US5-6, tabela "Contratos consumidos" (linhas full-load e "Erros relevantes"); research.md Decision 9; contracts/index-api-usage.md (full-load); `docs/specs/document-index/contracts/http-index.md` (linhas 298 e 312-313); `src/artigo2md/api/routes/index.py` (linhas 330-331). Requer: nenhuma. Requerida por: 6.3, 8.2, 8.3
 
-- [ ] 1.4.1 Reconferir na fonte que a confirmação da carga completa com `sample_request_id` diferente da amostra corrente responde 422 `validation_failed` (e não 409), citando a linha lida em `http-index.md` e em `api/routes/index.py`
-- [ ] 1.4.2 Reescrever FR-027 em `spec.md`: o 409 vale para os recusos de estado (`invalid_transition`, `index_sample_required`, `project_archived`); acrescentar que a troca de amostra na confirmação é 422 `validation_failed` e segue o tratamento de US5-6 (recarregar a amostra e pedir nova confirmação), sem inventar mensagem
-- [ ] 1.4.3 Completar a linha full-load e a linha "Erros relevantes" da tabela "Contratos consumidos" com o 422 `validation_failed` já presente em `http-index.md`, e conferir que US5-6 e FR-026 não prometem 409 para esse caso
-- [ ] 1.4.4 Conferir que research.md Decision 9, contracts/index-api-usage.md e quickstart.md (cenário 6) já dizem 422 e não repetem a divergência
-- [ ] 1.4.5 Atualizar a nota de divergência na tabela Constitution Check (princípio V) de `plan.md` para "corrigida em spec.md" e marcar api CHK015 com a citação nova
+- [x] 1.4.1 Reconferir na fonte que a confirmação da carga completa com `sample_request_id` diferente da amostra corrente responde 422 `validation_failed` (e não 409), citando a linha lida em `http-index.md` e em `api/routes/index.py`
+- [x] 1.4.2 Reescrever FR-027 em `spec.md`: o 409 vale para os recusos de estado (`invalid_transition`, `index_sample_required`, `project_archived`); acrescentar que a troca de amostra na confirmação é 422 `validation_failed` e segue o tratamento de US5-6 (recarregar a amostra e pedir nova confirmação), sem inventar mensagem
+- [x] 1.4.3 Completar a linha full-load e a linha "Erros relevantes" da tabela "Contratos consumidos" com o 422 `validation_failed` já presente em `http-index.md`, e conferir que US5-6 e FR-026 não prometem 409 para esse caso
+- [x] 1.4.4 Conferir que research.md Decision 9, contracts/index-api-usage.md e quickstart.md (cenário 6) já dizem 422 e não repetem a divergência
+- [x] 1.4.5 Atualizar a nota de divergência na tabela Constitution Check (princípio V) de `plan.md` para "corrigida em spec.md" e marcar api CHK015 com a citação nova
 
 ---
 

@@ -43,7 +43,7 @@ sem broker e sem modelos; mensagens em português; sem alterar CLI/rotas (FR-034
 | II. Dependências com Licença Permissiva | PASS | Nenhuma dependência nova (research Decision 14). |
 | III. Mensagens ao Usuário em Português | PASS | Todo texto novo no catálogo `messages.ts`; mensagens da API exibidas pela `message` em português; códigos de saída traduzidos no catálogo. |
 | IV. Testes Antes do Commit | PASS | Testes Rust/vitest/pytest sem Docker; roundtrip e testes com modelos reais opt-in (`ARTIGO2MD_STACK=1`, `ARTIGO2MD_SLOW=1`) em projeto Compose isolado. |
-| V. Veracidade de Dados — Zero Fabricação | PASS | Rotas, campos e códigos só de `http-index.md` e `api/routes/index.py`; linhas, códigos e caminhos do worker só de `cli.py`/`embedding/`; tamanho dos modelos lido do registro em tempo de execução; valores de desenho marcados `[PROPOSTA]`. Divergência spec↔código registrada: troca de amostra na confirmação = 422, não 409 (research Decision 9). |
+| V. Veracidade de Dados — Zero Fabricação | PASS | Rotas, campos e códigos só de `http-index.md` e `api/routes/index.py`; linhas, códigos e caminhos do worker só de `cli.py`/`embedding/`; tamanho dos modelos lido do registro em tempo de execução; valores de desenho marcados `[PROPOSTA]`. Divergência spec↔código: troca de amostra na confirmação = 422, não 409 (research Decision 9) — corrigida em spec.md (FR-027, US5-6, tabela de contratos). |
 
 ## Project Structure
 
@@ -118,7 +118,7 @@ no painel do projeto e uma linha no painel de infraestrutura. Nenhum arquivo em 
 | FR-016 a FR-021 | `index_commands.rs`, `api_client/index.rs`, `index.svelte.ts`, `IndexPanel.svelte`, `IndexDocumentList.svelte` |
 | FR-022 a FR-031 | `IndexPanel.svelte`, `IndexFullLoadDialog.svelte`, `ConfirmDialog.svelte`, `index-errors.ts` |
 | FR-032, FR-036 | `ApiClient` loopback; `exec.rs` env/máscara; log só com código/status |
-| FR-033, FR-035 | `messages.ts`; abas ARIA, `dialog-focus.ts`, estados com texto (não só cor) |
+| FR-033, FR-035 | `messages.ts`; abas ARIA, `dialog-focus.ts`, estados com texto (não só cor); regiões ao vivo: `role="status"`/`aria-live="polite"` para estado e progresso (só em mudança de estado, marcos e conclusão), `role="alert"` para erros (research Decision 10) |
 | FR-034, FR-037 | nenhum arquivo Python de produção alterado; testes com fakes; roundtrip opt-in |
 
 ## Convencoes de Borda

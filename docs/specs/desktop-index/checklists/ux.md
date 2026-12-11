@@ -13,7 +13,7 @@
 - [x] CHK005 - O comportamento da tela quando a consulta periódica falha está definido (último valor conhecido não apresentado como atual)? [Cobertura de Edge Cases, Spec §FR-018, Edge Cases "API indisponível no meio do acompanhamento"] {auto}
 - [x] CHK006 - "Atualiza sozinha" está quantificado com um limite de tempo? [Mensurabilidade, Spec §FR-018, SC-003: 5 s, marcado `[PROPOSTA]`] {auto}
 - [ ] CHK007 - O limite de 5 s de atualização (meta `[PROPOSTA]`, sem intervalo de consulta fixado pela API) reflete o apetite do produto entre responsividade e carga na API local? [Assumption, Spec §FR-018] {humano}
-- [ ] CHK008 - "Quantidade finita de linhas" das últimas mensagens do worker está quantificada na spec? [Ambiguity, Spec §FR-005: sem número; o valor (200 linhas) só aparece em research.md Decision de buffer — decidir se a spec deve citá-lo] {auto}
+- [x] CHK008 - "Quantidade finita de linhas" das últimas mensagens do worker está quantificada na spec? [Ambiguity, Spec §FR-005: sem número; o valor (200 linhas) só aparece em research.md Decision de buffer — decidir se a spec deve citá-lo] {auto} — Resolvido (tarefa 1.1): FR-005 diz "últimas 200 linhas", citando `MAX_LINES` em `pool.rs:32` como parâmetro de desenho.
 
 ## Fluxos de confirmação e ações
 
@@ -35,7 +35,7 @@
 - [x] CHK021 - O requisito de idioma cobre mensagens traduzidas de códigos de saída e de estados da API, e é verificável? [Clareza, Spec §FR-033, SC-008, US8 cenário 2] {auto}
 - [x] CHK022 - Os requisitos de acessibilidade definem rótulo em português, operação só por teclado e não depender só de cor? [Completude, Spec §FR-035, US8 cenário 6] {auto}
 - [x] CHK023 - O critério de verificação de acessibilidade é mensurável (100% dos controles e estados anunciados, VoiceOver)? [Mensurabilidade, Spec §SC-011] {auto}
-- [ ] CHK024 - Os requisitos de acessibilidade especificam o anúncio de mudanças dinâmicas (progresso atualizado por consulta periódica, estado do worker) para leitor de tela, e não só rótulos estáticos? [Gap, Spec §FR-035: cita "controles, estados e contagens" mas não regiões ao vivo/atualizações] {auto}
+- [x] CHK024 - Os requisitos de acessibilidade especificam o anúncio de mudanças dinâmicas (progresso atualizado por consulta periódica, estado do worker) para leitor de tela, e não só rótulos estáticos? [Gap, Spec §FR-035: cita "controles, estados e contagens" mas não regiões ao vivo/atualizações] {auto} — Resolvido (tarefa 1.2): FR-035 enumera as mudanças dinâmicas e a política `[PROPOSTA]` de regiões ao vivo (spec FR-035, US8-6, SC-011; research Decision 10).
 - [ ] CHK025 - A profundidade de acessibilidade exigida (verificação manual com VoiceOver apenas, sem critério automatizado) é adequada ao apetite de qualidade do produto? [Assumption, Spec §SC-011] {humano}
 
 ## Notes

@@ -240,6 +240,8 @@ geração/ticket de `projects.svelte.ts:76-83` para descartar respostas atrasada
 e depois de cada ação. Falha de consulta: mantém o último valor, marca "sem resposta" com a hora da última leitura bem
 sucedida e tenta de novo no próximo ciclo; o valor antigo nunca é apresentado como atual.
 
+**Anúncio a leitor de tela** `[PROPOSTA]` (FR-035, tarefa 1.2): o progresso lido por consulta NÃO é reanunciado a cada ciclo de 2 s. Região ao vivo educada (`role="status"`, `aria-live="polite"`) recebe texto só em mudança de estado do pedido, em marcos de 25% e na conclusão, com intervalo mínimo de 10 s entre anúncios de progresso; "sem resposta" e retomada entram na mesma região; erros vão a `role="alert"`. Os valores 25% e 10 s são parâmetros de desenho a validar na verificação manual com VoiceOver (SC-011).
+
 **Rationale**: 2 s + até 2 s de prazo de conexão (`API_CONNECT_TIMEOUT_MS`) ficam abaixo da meta de 5 s de FR-018/SC-003.
 O app não usa a API de visibilidade do documento em nenhum lugar (não há `visibilitychange` em `desktop/src`); "visível"
 é a aba selecionada no painel aberto, como o resto do app.
