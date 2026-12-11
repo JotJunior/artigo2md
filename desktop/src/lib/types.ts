@@ -588,6 +588,134 @@ export interface InfraSnapshot {
   embedWorker: EmbedWorker;
 }
 
+// ---- desktop-index: tipos do índice do projeto (data-model.md; contracts/tauri-commands.md, index-api-usage.md) ----
+// Espelham, em camelCase, os DTOs de `src-tauri/src/index_types.rs` (fonte: `http-index.md` e
+// `src/artigo2md/api/routes/index.py`). `kind`, `state` e `reason` ficam como texto para tolerar valor novo da API.
+
+/** Estados de documento aceitos pelo filtro `state` de `list_index_documents` (`http-index.md`). */
+export const INDEX_DOCUMENT_STATES = ["indexed", "failed", "pending", "in_progress", "outdated", "not_eligible", "absent"] as const;
+export type IndexDocumentState = (typeof INDEX_DOCUMENT_STATES)[number];
+
+/** Tipos de pedido da fila do índice (`current_request.kind`); valor fora da lista é tratado como pedido genérico. */
+export const INDEX_REQUEST_KINDS = ["sample", "full_load", "document", "retry", "auto", "rebuild"] as const;
+export type IndexRequestKind = (typeof INDEX_REQUEST_KINDS)[number];
+
+export interface EmbeddingModelInfo {
+  name: string;
+  revision: string;
+  dimension: number;
+}
+
+export interface IndexCounts {
+  total: number;
+  eligible: number;
+  indexed: number;
+  failed: number;
+  pending: number;
+  inProgress: number;
+  outdated: number;
+  notEligible: number;
+  absent: number;
+}
+
+export interface IndexCurrentRequest {
+  id: number;
+  kind: string;
+  done: number;
+  total: number;
+}
+
+/** `GET /index` e a resposta de `PATCH /index/settings`. Os números são exibidos como vieram (FR-016). */
+export interface IndexStatus {
+  projectId: number;
+  embeddingModel: EmbeddingModelInfo;
+  counts: IndexCounts;
+  searchableChunks: number;
+  autoIndex: boolean;
+  fullLoadConfirmedAt: string | null;
+  currentRequest: IndexCurrentRequest | null;
+}
+
+export interface IndexDocument {
+  documentId: number;
+  path: string;
+  state: string;
+  reason: string | null;
+  message: string | null;
+  attempts: number;
+  failedAt: string | null;
+  indexedJobId: number | null;
+  chunkCount: number;
+}
+
+export interface IndexDocumentPage {
+  documents: IndexDocument[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface SampleProposal {
+  documentIds: number[];
+  size: number;
+  eligible: number;
+  isFullLoad: boolean;
+}
+
+export interface SampleRequested {
+  requestId: number;
+  kind: string;
+  documentCount: number;
+  isFullLoad: boolean;
+}
+
+export interface SampleMeasured {
+  seconds: number;
+  bytes: number;
+  chunks: number;
+}
+
+export interface FullLoadEstimate {
+  label: string;
+  documents: number;
+  seconds: number;
+  bytes: number;
+}
+
+/** `GET /index/sample`; 404 (nenhuma amostra pedida) chega como `AppError` `apiError`, nunca como este tipo. */
+export interface SampleResult {
+  requestId: number;
+  finished: boolean;
+  documents: number;
+  indexed: number;
+  failed: number;
+  failureRate: number;
+  measured: SampleMeasured;
+  fullLoadEstimate: FullLoadEstimate;
+}
+
+export interface FullLoadRequested {
+  requestId: number;
+  kind: string;
+  documentCount: number;
+}
+
+export interface RetryRequested {
+  requestId: number;
+  documentCount: number;
+}
+
+/** Fase do índice do projeto derivada só de campos da API (data-model.md, `IndexSectionState.phase`). */
+export const INDEX_PHASES = ["noEligible", "sampleReady", "sampleRunning", "fullLoadReady", "fullLoadRunning", "complete", "archived"] as const;
+export type IndexPhase = (typeof INDEX_PHASES)[number];
+
+/** Ação de `resolve_previous_embed_worker`. */
+export type PreviousEmbedAction = "stop" | "keep";
+
+/** Limites conferidos também no núcleo Rust (`api_client/index.rs`; contracts/tauri-commands.md). */
+export const INDEX_LIST_LIMIT_MAX = 500;
+export const INDEX_RETRY_IDS_MAX = 100;
+
 // ---- desktop-sharing: tipos da área "Compartilhamento" (data-model.md e contracts/tauri-commands.md) ----
 
 export const EXIT_POLICIES = ["ask", "stopAndExit", "exitWithoutStopping"] as const;
@@ -809,4 +937,17 @@ export const CONTRACT_KEYS = {
   StackPorts: ["postgres", "rabbitmq", "api"],
   StackSettingsResponse: ["settings", "ports"],
   LifecycleOutcome: ["alreadyInState"],
+  EmbeddingModelInfo: ["name", "revision", "dimension"],
+  IndexCounts: ["total", "eligible", "indexed", "failed", "pending", "inProgress", "outdated", "notEligible", "absent"],
+  IndexCurrentRequest: ["id", "kind", "done", "total"],
+  IndexStatus: ["projectId", "embeddingModel", "counts", "searchableChunks", "autoIndex", "fullLoadConfirmedAt", "currentRequest"],
+  IndexDocument: ["documentId", "path", "state", "reason", "message", "attempts", "failedAt", "indexedJobId", "chunkCount"],
+  IndexDocumentPage: ["documents", "total", "limit", "offset"],
+  SampleProposal: ["documentIds", "size", "eligible", "isFullLoad"],
+  SampleRequested: ["requestId", "kind", "documentCount", "isFullLoad"],
+  SampleMeasured: ["seconds", "bytes", "chunks"],
+  FullLoadEstimate: ["label", "documents", "seconds", "bytes"],
+  SampleResult: ["requestId", "finished", "documents", "indexed", "failed", "failureRate", "measured", "fullLoadEstimate"],
+  FullLoadRequested: ["requestId", "kind", "documentCount"],
+  RetryRequested: ["requestId", "documentCount"],
 } as const satisfies Record<string, readonly string[]>;

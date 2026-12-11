@@ -9,11 +9,15 @@ import { describe, expect, it } from "vitest";
 import { CHAT_EVENT_KINDS, MAX_CONTENT_CHARS, MAX_TITLE_CHARS } from "../src/lib/chat";
 import chatEventsRs from "../src-tauri/src/chat/events.rs?raw";
 import chatTypesRs from "../src-tauri/src/chat/types.rs?raw";
+import indexTypesRs from "../src-tauri/src/index_types.rs?raw";
 import chatFixtures from "./fixtures/chat-contract.json";
 import {
   APPEARANCES,
+  CONTRACT_KEYS,
   ERROR_CODES,
   FONT_SIZES,
+  INDEX_DOCUMENT_STATES,
+  INDEX_REQUEST_KINDS,
   type AddOutcome,
   type ApiStatus,
   type DragDropSignal,
@@ -392,5 +396,154 @@ describe.skipIf(Object.keys(realFound).length === 0)("contrato do chat: exemplos
     expect(Object.keys(proposal).sort()).toEqual(
       ["conversation_id", "created_at", "decided_at", "document_id", "document_name", "engine", "failure", "id", "job", "kind", "message_id", "project_id", "reason", "status"],
     );
+  });
+});
+
+// Tarefa 6.1.3 (desktop-index): tipos do índice x núcleo Rust x contrato. Três fontes, todas sem rede:
+// (1) as `struct` de `index_types.rs` (lidas do código-fonte) têm as mesmas chaves camelCase de `CONTRACT_KEYS`;
+// (2) os exemplos literais de `docs/specs/document-index/contracts/http-index.md`, na forma camelCase do IPC, têm
+//     exatamente essas chaves; (3) os exemplos REAIS recebidos pelo Rust da API em container, gravados por
+//     `tests/test_index_desktop_roundtrip.py` (ARTIGO2MD_STACK=1) em `src-tauri/target/index-roundtrip-samples.json`,
+//     quando o arquivo existir (senão o bloco é pulado).
+function snakeToCamel(name: string): string {
+  return name.replace(/_([a-z0-9])/g, (_m, c: string) => c.toUpperCase());
+}
+
+function indexStruct(name: string): string[] {
+  const match = new RegExp(`pub struct ${name} \\{([\\s\\S]*?)\\n\\}`).exec(indexTypesRs);
+  if (!match) throw new Error(`struct ${name} não encontrada em index_types.rs`);
+  return [...match[1]!.matchAll(/^\s*pub (\w+):/gm)].map((m) => snakeToCamel(m[1]!));
+}
+
+type IndexKeyName = Extract<keyof typeof CONTRACT_KEYS, `Index${string}` | "EmbeddingModelInfo" | `Sample${string}` | "FullLoadEstimate" | "FullLoadRequested" | "RetryRequested">;
+
+describe("contrato do índice: tipos x núcleo Rust x http-index.md (6.1.3)", () => {
+  const STRUCTS: Array<[string, IndexKeyName]> = [
+    ["EmbeddingModel", "EmbeddingModelInfo"],
+    ["IndexCounts", "IndexCounts"],
+    ["CurrentRequest", "IndexCurrentRequest"],
+    ["IndexStatus", "IndexStatus"],
+    ["IndexDocument", "IndexDocument"],
+    ["IndexDocumentPage", "IndexDocumentPage"],
+    ["SampleProposal", "SampleProposal"],
+    ["SampleRequested", "SampleRequested"],
+    ["SampleMeasured", "SampleMeasured"],
+    ["FullLoadEstimate", "FullLoadEstimate"],
+    ["SampleResult", "SampleResult"],
+    ["FullLoadRequested", "FullLoadRequested"],
+    ["RetryRequested", "RetryRequested"],
+  ];
+  for (const [rustName, key] of STRUCTS) {
+    it(`struct ${rustName}: mesmas chaves camelCase no Rust e em CONTRACT_KEYS`, () => {
+      expect(indexStruct(rustName)).toEqual([...CONTRACT_KEYS[key]]);
+    });
+  }
+
+  const same = (value: object, name: IndexKeyName): void => expect(keys(value), name).toEqual([...CONTRACT_KEYS[name]].sort());
+
+  // Exemplos de `http-index.md` (GET /index, GET /index/documents, GET /index/sample-proposal, POST /index/sample,
+  // GET /index/sample, POST /index/full-load, POST /index/retry) em camelCase; nenhum campo foi acrescentado.
+  const literal = {
+    status: {
+      projectId: 1,
+      embeddingModel: { name: "string", revision: "string", dimension: 768 },
+      counts: { total: 0, eligible: 0, indexed: 0, failed: 0, pending: 0, inProgress: 0, outdated: 0, notEligible: 0, absent: 0 },
+      searchableChunks: 0,
+      autoIndex: true,
+      fullLoadConfirmedAt: null,
+      currentRequest: { id: 0, kind: "sample", done: 0, total: 0 },
+    },
+    document: {
+      documentId: 1,
+      path: "string",
+      state: "not_eligible",
+      reason: "no_result",
+      message: "O documento ainda não tem uma conversão concluída; converta-o para poder indexá-lo.",
+      attempts: 0,
+      failedAt: null,
+      indexedJobId: null,
+      chunkCount: 0,
+    },
+    proposal: { documentIds: [1], size: 5, eligible: 1, isFullLoad: true },
+    sampleRequested: { requestId: 0, kind: "sample", documentCount: 0, isFullLoad: true },
+    sample: {
+      requestId: 0,
+      finished: true,
+      documents: 0,
+      indexed: 0,
+      failed: 0,
+      failureRate: 0.0,
+      measured: { seconds: 0.0, bytes: 0, chunks: 0 },
+      fullLoadEstimate: { label: "estimativa derivada do medido", documents: 0, seconds: 0.0, bytes: 0 },
+    },
+    fullLoad: { requestId: 0, kind: "full_load", documentCount: 0 },
+    retry: { requestId: 0, documentCount: 0 },
+  };
+
+  it("os exemplos literais do contrato têm exatamente as chaves dos tipos", () => {
+    same(literal.status, "IndexStatus");
+    same(literal.status.embeddingModel, "EmbeddingModelInfo");
+    same(literal.status.counts, "IndexCounts");
+    same(literal.status.currentRequest, "IndexCurrentRequest");
+    same(literal.document, "IndexDocument");
+    same({ documents: [literal.document], total: 1, limit: 100, offset: 0 }, "IndexDocumentPage");
+    same(literal.proposal, "SampleProposal");
+    same(literal.sampleRequested, "SampleRequested");
+    same(literal.sample, "SampleResult");
+    same(literal.sample.measured, "SampleMeasured");
+    same(literal.sample.fullLoadEstimate, "FullLoadEstimate");
+    same(literal.fullLoad, "FullLoadRequested");
+    same(literal.retry, "RetryRequested");
+  });
+
+  it("os valores de `state` e `kind` do contrato estão nas listas da interface", () => {
+    expect([...INDEX_DOCUMENT_STATES]).toEqual(["indexed", "failed", "pending", "in_progress", "outdated", "not_eligible", "absent"]);
+    expect([...INDEX_REQUEST_KINDS]).toEqual(["sample", "full_load", "document", "retry", "auto", "rebuild"]);
+    expect(INDEX_DOCUMENT_STATES).toContain(literal.document.state);
+    expect(INDEX_REQUEST_KINDS).toContain(literal.status.currentRequest.kind);
+  });
+
+  it("a lista de estados e os tetos de `limit` e `document_ids` batem com o código da API e do núcleo Rust", () => {
+    const indexPy = readFileSync("../src/artigo2md/api/routes/index.py", "utf8");
+    for (const state of INDEX_DOCUMENT_STATES) expect(indexPy).toContain(`"${state}"`);
+    const clientRs = readFileSync("src-tauri/src/api_client/index.rs", "utf8");
+    expect(clientRs).toContain("pub const MAX_LIMIT: u64 = 500;");
+    expect(clientRs).toContain("pub const MAX_DOCUMENT_IDS: usize = 100;");
+  });
+});
+
+const indexRealFound = import.meta.glob("../src-tauri/target/index-roundtrip-samples.json", { eager: true, import: "default" });
+const indexReal = (Object.values(indexRealFound)[0] ?? {}) as Record<string, any>;
+
+describe.skipIf(Object.keys(indexRealFound).length === 0)("contrato do índice: exemplos reais da API em container (6.1.3)", () => {
+  const same = (value: object, name: keyof typeof CONTRACT_KEYS): void => expect(keys(value), name).toEqual([...CONTRACT_KEYS[name]].sort());
+
+  it("status do índice, antes e depois da amostra", () => {
+    for (const status of [indexReal.indexStatus, indexReal.indexStatusAfterSample]) {
+      same(status, "IndexStatus");
+      same(status.embeddingModel, "EmbeddingModelInfo");
+      same(status.counts, "IndexCounts");
+      if (status.currentRequest !== null) same(status.currentRequest, "IndexCurrentRequest");
+      expect(typeof status.autoIndex).toBe("boolean");
+      expect(status.fullLoadConfirmedAt === null || typeof status.fullLoadConfirmedAt === "string").toBe(true);
+    }
+  });
+
+  it("página de documentos e cada documento", () => {
+    same(indexReal.indexDocumentPage, "IndexDocumentPage");
+    expect(indexReal.indexDocumentPage.documents.length).toBeGreaterThan(0);
+    for (const document of indexReal.indexDocumentPage.documents) {
+      same(document, "IndexDocument");
+      expect(INDEX_DOCUMENT_STATES as readonly string[]).toContain(document.state);
+    }
+  });
+
+  it("proposta, pedido de amostra e resultado da amostra", () => {
+    same(indexReal.sampleProposal, "SampleProposal");
+    same(indexReal.sampleRequested, "SampleRequested");
+    same(indexReal.sampleResult, "SampleResult");
+    same(indexReal.sampleResult.measured, "SampleMeasured");
+    same(indexReal.sampleResult.fullLoadEstimate, "FullLoadEstimate");
+    expect(typeof indexReal.sampleResult.finished).toBe("boolean");
   });
 });

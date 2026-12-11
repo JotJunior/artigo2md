@@ -11,6 +11,8 @@ import type {
   DataDirCheck,
   DataDirStatus,
   DownloadFailure,
+  EmbedExitReason,
+  EmbedWorkerState,
   ErrorCode,
   ExitPolicy,
   FirstRunStep,
@@ -1269,8 +1271,99 @@ export const downloadFailureMessages: Record<DownloadFailure, string> = {
   endpointRefused: "O endereço de download dos modelos foi alterado no ambiente e o app recusou o download.",
   offlineRefused: "O modo offline do Hugging Face está ligado no ambiente e o app recusou o download.",
   embeddingsExtraMissing: "Faltam as dependências de indexação no repositório. Rode `uv sync --extra embeddings` e tente de novo.",
-  registryUnavailable: "Não foi possível ler o registro de integridade dos modelos. O download não foi oferecido.",
+  registryUnavailable:
+    "Não foi possível ler o registro de integridade dos modelos. Confira a pasta do repositório em Configurações; o download não foi oferecido.",
 };
+
+/**
+ * Motivo da falha de um download; `diskFull` cita quanto falta quando o resultado da operação o traz (FR-015).
+ * Sem o valor, cai no texto genérico de `downloadFailureMessages`.
+ */
+export function downloadFailureText(failure: DownloadFailure, shortfallBytes: number | null = null): string {
+  if (failure === "diskFull" && shortfallBytes !== null && shortfallBytes > 0) {
+    return `Faltam cerca de ${formatBytes(shortfallBytes)} de espaço livre em disco para baixar os modelos. Libere espaço e tente de novo.`;
+  }
+  return downloadFailureMessages[failure];
+}
+
+// ---- desktop-index: worker de embeddings e etapa de modelos de indexação (FR-004, FR-008, FR-012 a FR-015) ----
+
+/** Comando mostrado como texto copiável quando faltam as dependências de indexação (FR-008); o app nunca o executa. */
+export const EMBEDDINGS_EXTRA_COMMAND = "uv sync --extra embeddings";
+
+export const embedWorkerStateLabels: Record<EmbedWorkerState, string> = {
+  stopped: "parado",
+  starting: "iniciando",
+  running: "em execução",
+  stopping: "encerrando",
+  crashed: "parado de forma inesperada",
+  orphanFound: "worker de uma sessão anterior encontrado",
+  adopted: "em execução (iniciado numa sessão anterior)",
+};
+
+export const embedExitReasonMessages: Record<EmbedExitReason, string> = {
+  stopped: "O worker de embeddings foi encerrado normalmente.",
+  killed: "O worker de embeddings foi encerrado à força pelo sistema.",
+  usage: "O worker de embeddings recusou as opções recebidas. Confira se a pasta do repositório está atualizada.",
+  embeddingsExtraMissing: `Faltam as dependências de indexação no ambiente do repositório. Rode \`${EMBEDDINGS_EXTRA_COMMAND}\` fora do app e reinicie o worker.`,
+  credentials:
+    "O RabbitMQ recusou as credenciais do worker de embeddings, ou elas estão ausentes. Confira o arquivo de parâmetros da infraestrutura.",
+  topology: "A configuração das filas do índice é incompatível com a versão do worker. Atualize o repositório e tente de novo.",
+  modelsUnavailable:
+    "Modelos indisponíveis: os modelos de indexação estão ausentes, foram alterados ou não constam do registro de integridade. Prepare-os de novo na lista da primeira execução.",
+  failure: "O worker de embeddings terminou por uma falha. Veja as últimas mensagens do worker.",
+  unknown: "O worker de embeddings de uma sessão anterior não está mais em execução.",
+};
+
+export function embedWorkerAriaLabel(state: EmbedWorkerState): string {
+  return `Worker de embeddings: ${embedWorkerStateLabels[state]}`;
+}
+
+/** Anúncio ao leitor de tela de uma mudança de estado do worker de embeddings (FR-035a). */
+export function embedWorkerAnnouncement(state: EmbedWorkerState): string {
+  return `Worker de embeddings ${embedWorkerStateLabels[state]}.`;
+}
+
+export const embedWorkerMessages = {
+  title: "Worker de embeddings",
+  hint: "Processo que transforma os documentos em vetores para a busca. Iniciado e encerrado por este app.",
+  memoryWarning: "A memória livre está baixa para os modelos de indexação. O worker segue em execução e pode ficar lento.",
+  start: "Iniciar",
+  restart: "Reiniciar",
+  stop: "Parar",
+  keepOrphan: "Continuar usando",
+  stopOrphan: "Parar",
+  orphanFound: "Um worker de embeddings de uma sessão anterior continua em execução. Escolha continuar usando ou parar.",
+  deviceLabel: "Dispositivo",
+  copyCommand: "Copiar comando",
+  commandLabel: "Comando para instalar as dependências de indexação",
+  lastLines: "Últimas mensagens do worker de embeddings",
+} as const;
+
+/** Etapa "Modelos de indexação" da primeira execução (FR-010 a FR-015). */
+export const indexModelsMessages = {
+  pending: "Os modelos de indexação ainda não foram preparados.",
+  downloading: "Baixando os modelos de indexação…",
+  verifying: "Conferindo os arquivos contra o registro de integridade…",
+  done: "Modelos de indexação preparados (último download concluído pelo app).",
+  doneNote: "O app não confere o cache: “preparados” é o estado do último download que ele concluiu.",
+  failed: "O download dos modelos de indexação falhou.",
+  prepare: "Preparar modelos de indexação",
+  retry: "Tentar de novo",
+} as const;
+
+export function indexModelsCurrentText(model: string): string {
+  return `Baixando o modelo ${model}…`;
+}
+
+export function indexModelsVerifiedText(model: string): string {
+  return `Modelo ${model} conferido.`;
+}
+
+/** Quantos modelos já foram conferidos, no mesmo molde de `progressText` para a etapa. */
+export function indexModelsProgressText(step: FirstRunStep): string {
+  return `${step.itemsDone} de ${step.itemsTotal} modelos conferidos`;
+}
 
 export const operationKindLabels: Record<OperationKind, string> = {
   startStack: "Iniciando a infraestrutura",

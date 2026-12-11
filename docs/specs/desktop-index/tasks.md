@@ -229,7 +229,7 @@ Ref: spec.md FR-016 a FR-021, FR-023, FR-026, FR-029, FR-030, FR-036; contracts/
 Ref: quickstart.md cenário 7; spec.md FR-037; `tests/stack_isolation.py`. Requer: 5.2, 5.3
 
 - [x] 5.4.1 Criar `desktop/src-tauri/tests/index_roundtrip.rs` que, só com `ARTIGO2MD_STACK=1`, chama pelo `ApiClient` real as rotas de leitura e a amostra sem corpo e confere o conjunto de chaves de cada objeto contra `src/artigo2md/api/routes/index.py`
-- [x] 5.4.2 Gravar os exemplos reais em `desktop/src-tauri/target/index-roundtrip-samples.json` para conferência pelos tipos da interface
+- [x] 5.4.2 Gravar os exemplos reais em `desktop/src-tauri/target/index-roundtrip-samples.json` para conferência pelos tipos da interface (evidência: `ARTIGO2MD_STACK=1 uv run pytest tests/test_index_desktop_roundtrip.py` → 1 passed em 2026-12-11; arquivo gerado, 2337 bytes, com `indexStatus`, `indexDocumentPage`, `sampleProposal`, `sampleRequested`, `sampleResult`)
 - [x] 5.4.3 Criar `tests/test_index_desktop_roundtrip.py` opt-in que sobe o projeto Compose isolado `artigo2md-it-<hex>` pela guarda de `tests/stack_isolation.py` (nunca `stack/up.sh`/`down.sh`, a imagem `artigo2md-api:local` nem as portas 5432, 5672, 8778 e 15672) e roda o teste Rust
 - [x] 5.4.4 Confirmar que, sem `ARTIGO2MD_STACK=1`, ambos os testes são pulados e `uv run pytest` e `cargo test --locked` passam sem Docker
 
@@ -241,38 +241,38 @@ Ref: quickstart.md cenário 7; spec.md FR-037; `tests/stack_isolation.py`. Reque
 
 Ref: contracts/tauri-commands.md; plan.md Convenções de Borda; `desktop/src/lib/api.ts`, `desktop/src/lib/types.ts`. Requer: 3.5, 4.3, 5.3
 
-- [ ] 6.1.1 Espelhar em `desktop/src/lib/types.ts` os tipos camelCase de `EmbedWorker`, `FirstRunStep` ampliado (`indexModels`), `IndexStatus`, `IndexDocument`, `SampleProposal`, `SampleResult` e `InfraSnapshot.embedWorker`
-- [ ] 6.1.2 Acrescentar a `desktop/src/lib/api.ts` (único ponto de `invoke()`) as funções dos comandos novos, com validação leve do formato
-- [ ] 6.1.3 Estender `desktop/tests/contract.test.ts` para conferir os exemplos reais do roundtrip (quando existirem) e os exemplos literais do contrato contra os tipos
-- [ ] 6.1.4 Rodar `npm test` em `desktop/` e `npx svelte-check` (ou o equivalente já usado no projeto) sem erros
+- [x] 6.1.1 Espelhar em `desktop/src/lib/types.ts` os tipos camelCase de `EmbedWorker`, `FirstRunStep` ampliado (`indexModels`), `IndexStatus`, `IndexDocument`, `SampleProposal`, `SampleResult` e `InfraSnapshot.embedWorker`
+- [x] 6.1.2 Acrescentar a `desktop/src/lib/api.ts` (único ponto de `invoke()`) as funções dos comandos novos, com validação leve do formato
+- [x] 6.1.3 Estender `desktop/tests/contract.test.ts` para conferir os exemplos reais do roundtrip (quando existirem) e os exemplos literais do contrato contra os tipos
+- [x] 6.1.4 Rodar `npm test` em `desktop/` e `npx svelte-check` (ou o equivalente já usado no projeto) sem erros (npm test: 68 arquivos, 1377 passaram; svelte-check: os 2 erros introduzidos por esta feature em `tests/infra-components.test.ts` e `tests/sharing-view.test.ts` foram corrigidos; restam 3 erros preexistentes de outras features, fora do escopo: `ProjectDetail.svelte:486`, `chat-proposals.test.ts:344`, `infra-components.test.ts:220`)
 
 ### 6.2 Catálogo de mensagens em português `[A]`
 
 Ref: spec.md FR-033, FR-008, FR-004; research.md Decisions 4 e 6; `desktop/src/lib/messages.ts`. Requer: nenhuma
 
-- [ ] 6.2.1 Acrescentar a `messages.ts` os rótulos de estado do worker de embeddings (parado, iniciando, em execução, parado de forma inesperada) e `embedExitReasonMessages` para cada `EmbedExitReason`, incluindo o comando `uv sync --extra embeddings` como texto copiável
-- [ ] 6.2.2 Acrescentar os textos da etapa de modelos (pendente, baixando, conferido, preparados "(último download concluído pelo app)", falhou) e as mensagens de cada `DownloadFailure` nova, incluindo `diskFull` com o quanto falta
-- [ ] 6.2.3 Acrescentar os textos da aba Índice (frases de status, fases, motivos de ação desabilitada, avisos de amostra e de carga completa, "estimativa, não garantia", "projeto arquivado", "sem resposta") sem nenhum texto em inglês visível
-- [ ] 6.2.4 Escrever teste que percorre o catálogo novo e falha se alguma chave estiver vazia ou contiver termo técnico em inglês na lista de proibidos já usada pelos outros testes de mensagens
+- [x] 6.2.1 Acrescentar a `messages.ts` os rótulos de estado do worker de embeddings (parado, iniciando, em execução, parado de forma inesperada) e `embedExitReasonMessages` para cada `EmbedExitReason`, incluindo o comando `uv sync --extra embeddings` como texto copiável
+- [x] 6.2.2 Acrescentar os textos da etapa de modelos (pendente, baixando, conferido, preparados "(último download concluído pelo app)", falhou) e as mensagens de cada `DownloadFailure` nova, incluindo `diskFull` com o quanto falta
+- [x] 6.2.3 Acrescentar os textos da aba Índice (frases de status, fases, motivos de ação desabilitada, avisos de amostra e de carga completa, "estimativa, não garantia", "projeto arquivado", "sem resposta") sem nenhum texto em inglês visível
+- [x] 6.2.4 Escrever teste que percorre o catálogo novo e falha se alguma chave estiver vazia ou contiver termo técnico em inglês na lista de proibidos já usada pelos outros testes de mensagens
 
 ### 6.3 `describeIndexError` `[A]`
 
 Ref: spec.md FR-027, FR-031, US5-6; research.md Decision 9; contracts/index-api-usage.md; `desktop/src/lib/processing-errors.ts`, `api-errors.ts`. Requer: 1.4
 
-- [ ] 6.3.1 Criar `desktop/src/lib/index-errors.ts` no molde de `describeProcessingError`: mostra a `message` da API para os códigos do contrato (`project_archived`, `index_sample_required`, `invalid_transition`, `validation_failed`, `not_found`, `index_queue_unavailable`, `index_test_scope`, `database_unavailable`) e cai no texto genérico para os demais
-- [ ] 6.3.2 Fazer `index_queue_unavailable` acrescentar a orientação de iniciar a infraestrutura pelo painel, e o 404 de projeto usar `isProjectGone`
-- [ ] 6.3.3 Tratar 422 `validation_failed` em resposta a `full-load` como "a amostra mudou" (sinal para recarregar a amostra e reabrir a confirmação), distinto de qualquer outro 422
-- [ ] 6.3.4 Testes de tabela por código, incluindo o 422 da troca de amostra e `apiUnavailable`
+- [x] 6.3.1 Criar `desktop/src/lib/index-errors.ts` no molde de `describeProcessingError`: mostra a `message` da API para os códigos do contrato (`project_archived`, `index_sample_required`, `invalid_transition`, `validation_failed`, `not_found`, `index_queue_unavailable`, `index_test_scope`, `database_unavailable`) e cai no texto genérico para os demais
+- [x] 6.3.2 Fazer `index_queue_unavailable` acrescentar a orientação de iniciar a infraestrutura pelo painel, e o 404 de projeto usar `isProjectGone`
+- [x] 6.3.3 Tratar 422 `validation_failed` em resposta a `full-load` como "a amostra mudou" (sinal para recarregar a amostra e reabrir a confirmação), distinto de qualquer outro 422
+- [x] 6.3.4 Testes de tabela por código, incluindo o 422 da troca de amostra e `apiUnavailable`
 
 ### 6.4 Store `index.svelte.ts` com consulta periódica e fase derivada `[A]`
 
 Ref: spec.md FR-017, FR-018, FR-020, FR-027; research.md Decision 10; data-model.md IndexSectionState; `desktop/src/lib/infra.svelte.ts`, `projects.svelte.ts`. Requer: 6.1, 6.3
 
-- [ ] 6.4.1 Criar `desktop/src/lib/index.svelte.ts` com `status`, `lastOkAt`, `noResponse`, `sample`, `phase`, `error`, `busy` e `ticket` conforme data-model.md
-- [ ] 6.4.2 Derivar `phase` só de campos da API (`archived`, `noEligible`, `sampleRunning`, `fullLoadRunning`, `sampleReady`, `fullLoadReady`, `complete`) sem recalcular contagens (FR-016)
-- [ ] 6.4.3 Implementar o laço `setTimeout` de 2 s `[PROPOSTA]` enquanto `current_request` não é nulo e a aba Índice está selecionada com o painel aberto, prazo de leitura de 5 s e guarda de geração (`ticket`) para descartar respostas atrasadas
-- [ ] 6.4.4 Falha de consulta marca `noResponse`, mantém o último valor sem apresentá-lo como atual e tenta de novo no ciclo seguinte; sem pedido em curso, lê ao abrir e depois de cada ação
-- [ ] 6.4.5 Testes com `api` simulado e relógio falso: progresso refletido em até 5 s, resposta atrasada descartada, "sem resposta" preserva o valor antigo, fases derivadas corretas para cada combinação de `counts`, `current_request`, amostra e `full_load_confirmed_at`
+- [x] 6.4.1 Criar `desktop/src/lib/index.svelte.ts` com `status`, `lastOkAt`, `noResponse`, `sample`, `phase`, `error`, `busy` e `ticket` conforme data-model.md
+- [x] 6.4.2 Derivar `phase` só de campos da API (`archived`, `noEligible`, `sampleRunning`, `fullLoadRunning`, `sampleReady`, `fullLoadReady`, `complete`) sem recalcular contagens (FR-016)
+- [x] 6.4.3 Implementar o laço `setTimeout` de 2 s `[PROPOSTA]` enquanto `current_request` não é nulo e a aba Índice está selecionada com o painel aberto, prazo de leitura de 5 s e guarda de geração (`ticket`) para descartar respostas atrasadas
+- [x] 6.4.4 Falha de consulta marca `noResponse`, mantém o último valor sem apresentá-lo como atual e tenta de novo no ciclo seguinte; sem pedido em curso, lê ao abrir e depois de cada ação
+- [x] 6.4.5 Testes com `api` simulado e relógio falso: progresso refletido em até 5 s, resposta atrasada descartada, "sem resposta" preserva o valor antigo, fases derivadas corretas para cada combinação de `counts`, `current_request`, amostra e `full_load_confirmed_at`
 
 ---
 

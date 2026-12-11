@@ -129,6 +129,7 @@ function snap(over: Partial<InfraSnapshot> = {}): InfraSnapshot {
       checkedAt: null,
       config: { tokenFile: null, status: "notConfigured", wideMode: false },
     },
+    embedWorker: { state: "stopped", checkedAt: "2026-12-10T12:00:00Z", startedAt: null, device: null, exitReason: null, exitCode: null, memoryWarning: false, lines: [] },
     ...over,
   };
 }

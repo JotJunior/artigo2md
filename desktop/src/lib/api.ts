@@ -5,6 +5,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import {
   ERROR_CODES,
+  INDEX_DOCUMENT_STATES,
+  INDEX_LIST_LIMIT_MAX,
+  INDEX_RETRY_IDS_MAX,
   type AddMode,
   type AddOutcome,
   type AddedSource,
@@ -17,13 +20,18 @@ import {
   type EnqueueProjectOutcome,
   type ErrorCode,
   type FirstRunStep,
+  type FullLoadRequested,
   type GuideProgress,
+  type EmbedWorker,
+  type IndexDocumentPage,
+  type IndexStatus,
   type InfraSnapshot,
   type LifecycleOutcome,
   type ListDirResult,
   type MarkdownDocument,
   type OpenFolderResult,
   type OperationLog,
+  type PreviousEmbedAction,
   type PreviousPoolAction,
   type OperationProgress,
   type ProjectListResponse,
@@ -33,6 +41,10 @@ import {
   type SelectionInfo,
   type SelectionKind,
   type ResolveLinkResult,
+  type RetryRequested,
+  type SampleProposal,
+  type SampleRequested,
+  type SampleResult,
   type StackPorts,
   type StackSettings,
   type StackSettingsResponse,
@@ -254,6 +266,25 @@ export function prepareModels(confirmed: boolean): Promise<FirstRunStep> {
   return call<FirstRunStep>("prepare_models", { confirmed });
 }
 
+// --- Worker de embeddings e modelos de indexação (desktop-index; contracts/tauri-commands.md). ---
+
+export function startEmbedWorker(): Promise<LifecycleOutcome> {
+  return call<LifecycleOutcome>("start_embed_worker");
+}
+
+export function stopEmbedWorker(): Promise<LifecycleOutcome> {
+  return call<LifecycleOutcome>("stop_embed_worker");
+}
+
+export function resolvePreviousEmbedWorker(action: PreviousEmbedAction): Promise<EmbedWorker> {
+  return call<EmbedWorker>("resolve_previous_embed_worker", { action });
+}
+
+/** `confirmed` é só UX: o controle real do download é o diálogo nativo aberto pelo Rust (como `prepareModels`). */
+export function prepareIndexModels(confirmed: boolean): Promise<FirstRunStep> {
+  return call<FirstRunStep>("prepare_index_models", { confirmed });
+}
+
 export function getStackSettings(): Promise<StackSettingsResponse> {
   return call<StackSettingsResponse>("get_stack_settings");
 }
@@ -341,4 +372,117 @@ export function closeProjectEvents(): Promise<boolean> {
 
 export function exportProjectMarkdown(projectId: number): Promise<ExportOutcome> {
   return call<ExportOutcome>("export_project_markdown", { projectId });
+}
+
+// --- Índice do projeto (desktop-index; contracts/tauri-commands.md, "Índice do projeto"). Só ids inteiros, limites e
+// textos de uma lista fechada saem daqui; o núcleo Rust repete a conferência e é quem fala com a API. A validação é
+// leve: recusa o óbvio antes do IPC (`invalidParams`) e confere só as chaves de que a interface depende na resposta.
+
+function invalidParams(): AppError {
+  return { code: "invalidParams", detail: null };
+}
+
+function isPositiveInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+function requireProjectId(projectId: number): void {
+  if (!isPositiveInt(projectId)) throw invalidParams();
+}
+
+/** Resposta sem as chaves esperadas (formato inesperado do núcleo) vira `io`, nunca um objeto pela metade. */
+function requireKeys<T>(value: unknown, keys: readonly string[]): T {
+  if (typeof value !== "object" || value === null || keys.some((key) => !(key in value))) {
+    throw { code: "io", detail: null } satisfies AppError;
+  }
+  return value as T;
+}
+
+export async function getIndexStatus(projectId: number): Promise<IndexStatus> {
+  requireProjectId(projectId);
+  const raw = await call<unknown>("get_index_status", { projectId });
+  return requireKeys<IndexStatus>(raw, ["projectId", "counts", "autoIndex", "fullLoadConfirmedAt", "currentRequest"]);
+}
+
+export interface ListIndexDocumentsOptions {
+  /** Filtro por estado (`INDEX_DOCUMENT_STATES`); ausente = todos. */
+  state?: string;
+  /** 1 a 500; ausente = o padrão da API (100). */
+  limit?: number;
+  /** >= 0. */
+  offset?: number;
+}
+
+export async function listIndexDocuments(
+  projectId: number,
+  options: ListIndexDocumentsOptions = {},
+): Promise<IndexDocumentPage> {
+  requireProjectId(projectId);
+  const { state, limit, offset } = options;
+  if (state !== undefined && !(INDEX_DOCUMENT_STATES as readonly string[]).includes(state)) throw invalidParams();
+  if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= INDEX_LIST_LIMIT_MAX)) {
+    throw invalidParams();
+  }
+  if (offset !== undefined && !(Number.isInteger(offset) && offset >= 0)) throw invalidParams();
+  const raw = await call<unknown>("list_index_documents", {
+    projectId,
+    ...(state === undefined ? {} : { state }),
+    ...(limit === undefined ? {} : { limit }),
+    ...(offset === undefined ? {} : { offset }),
+  });
+  return requireKeys<IndexDocumentPage>(raw, ["documents", "total", "limit", "offset"]);
+}
+
+export async function getIndexSampleProposal(projectId: number): Promise<SampleProposal> {
+  requireProjectId(projectId);
+  const raw = await call<unknown>("get_index_sample_proposal", { projectId });
+  return requireKeys<SampleProposal>(raw, ["size", "eligible", "isFullLoad"]);
+}
+
+/** Sem corpo: pede a amostra proposta (FR-023). */
+export async function requestIndexSample(projectId: number): Promise<SampleRequested> {
+  requireProjectId(projectId);
+  const raw = await call<unknown>("request_index_sample", { projectId });
+  return requireKeys<SampleRequested>(raw, ["requestId", "documentCount", "isFullLoad"]);
+}
+
+/** 404 `not_found` (nenhuma amostra pedida) chega como `AppError` `apiError`; quem chama decide (index-api-usage.md). */
+export async function getIndexSample(projectId: number): Promise<SampleResult> {
+  requireProjectId(projectId);
+  const raw = await call<unknown>("get_index_sample", { projectId });
+  return requireKeys<SampleResult>(raw, ["requestId", "finished", "documents", "indexed", "failed", "failureRate", "measured", "fullLoadEstimate"]);
+}
+
+/** `confirmed` é só UX: sem `true` o núcleo recusa com `confirmationRequired` antes de qualquer chamada à API. */
+export async function confirmIndexFullLoad(
+  projectId: number,
+  sampleRequestId: number,
+  confirmed: boolean,
+): Promise<FullLoadRequested> {
+  requireProjectId(projectId);
+  if (!isPositiveInt(sampleRequestId)) throw invalidParams();
+  const raw = await call<unknown>("confirm_index_full_load", { projectId, sampleRequestId, confirmed });
+  return requireKeys<FullLoadRequested>(raw, ["requestId", "documentCount"]);
+}
+
+/** Sem `documentIds` = todos os documentos com falha; com lista, de 1 a 100 ids (FR-029). */
+export async function retryIndexDocuments(projectId: number, documentIds?: number[]): Promise<RetryRequested> {
+  requireProjectId(projectId);
+  if (documentIds !== undefined) {
+    if (documentIds.length < 1 || documentIds.length > INDEX_RETRY_IDS_MAX || !documentIds.every(isPositiveInt)) {
+      throw invalidParams();
+    }
+  }
+  const raw = await call<unknown>("retry_index_documents", {
+    projectId,
+    ...(documentIds === undefined ? {} : { documentIds }),
+  });
+  return requireKeys<RetryRequested>(raw, ["requestId", "documentCount"]);
+}
+
+/** Devolve o status completo (FR-030): ele substitui o que a interface exibia. */
+export async function setIndexAuto(projectId: number, autoIndex: boolean): Promise<IndexStatus> {
+  requireProjectId(projectId);
+  const raw = await call<unknown>("set_index_auto", { projectId, autoIndex });
+  return requireKeys<IndexStatus>(raw, ["projectId", "counts", "autoIndex", "fullLoadConfirmedAt", "currentRequest"]);
 }
