@@ -34,3 +34,30 @@
 .attempt p { margin: 2px 0; }
 .attempt-accepted[data-accepted="false"] { color: var(--notice-warning-fg); }
 .timeline li { padding: 2px 0; overflow-wrap: anywhere; }
+
+/* Aba "Índice" (desktop-index): status honesto do índice do projeto. */
+.index-panel { display: flex; flex-direction: column; gap: 4px; }
+.index-panel h2 { margin: 4px 0; font-size: 13px; }
+.index-panel p { margin: 4px 0; overflow-wrap: anywhere; }
+.index-panel > .notice { margin: 4px 0; }
+.index-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 4px 16px; margin: 8px 0; }
+.index-count { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-top: 1px solid var(--border); }
+.index-count dt { color: var(--fg-muted); }
+.index-count dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
+.index-status[data-index-stale="true"] { opacity: 0.7; }
+.index-request { padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; }
+.index-full-load-dialog { max-height: 90vh; overflow-y: auto; }
+.index-failure-warning { margin: 8px 0; border: 1px solid var(--notice-warning-fg); }
+.index-failure-warning p { margin: 0 0 4px; }
+.index-failed-list { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.index-proposal { margin: 4px 0; }
+.index-documents { margin-top: 12px; }
+.index-documents h3 { margin: 4px 0; font-size: 13px; }
+.index-documents-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
+.index-document-list { list-style: none; margin: 4px 0; padding: 0; }
+.index-document { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 6px; border-top: 1px solid var(--border); }
+.index-document-path { overflow-wrap: anywhere; flex: 1 1 220px; }
+.index-document-meta, .index-document-message { color: var(--fg-muted); overflow-wrap: anywhere; }
+.index-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.index-auto { margin: 8px 0; }
+.index-auto label { display: inline-flex; align-items: center; gap: 6px; }

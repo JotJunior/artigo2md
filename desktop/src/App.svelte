@@ -9,6 +9,7 @@
   import type { AppError, GuideProgress, OpenFolderInfo, RuntimeKind, View, Warning } from "./lib/types";
   import AssistantView from "./components/AssistantView.svelte";
   import FilesView from "./components/FilesView.svelte";
+  import InfraAnnouncer from "./components/InfraAnnouncer.svelte";
   import InfraPanel from "./components/InfraPanel.svelte";
   import InstallGuide from "./components/InstallGuide.svelte";
   import ProjectsView from "./components/ProjectsView.svelte";
@@ -192,6 +193,7 @@
       </main>
     </div>
     <StatusBar {context} snapshot={infra.snapshot} onOpenInfra={() => (view = "infra")} onCut={() => (cutOpen = true)} />
+    <InfraAnnouncer snapshot={infra.snapshot} />
   </div>
   {#if cutOpen}
     <CutAccessDialog snapshot={infra.snapshot} onClose={() => (cutOpen = false)} onResult={afterCut} />

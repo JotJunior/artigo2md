@@ -19,6 +19,8 @@ use crate::stack::clock;
 pub enum StepKind {
     Images,
     Models,
+    /// Modelos de indexação (embeddings e reordenação; feature `desktop-index`, `index_models.rs`).
+    IndexModels,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -38,6 +40,17 @@ pub enum DownloadFailure {
     DiskFull,
     Interrupted,
     Other,
+    // Etapa `indexModels` (research Decision 6): `--download-models` do `embed-worker`.
+    /// Os arquivos baixados não conferem com o registro de integridade (saída 1).
+    Integrity,
+    /// `HF_ENDPOINT` diferente do padrão: o comando recusa (saída 2).
+    EndpointRefused,
+    /// Modo offline do Hugging Face ligado: o comando recusa (saída 2).
+    OfflineRefused,
+    /// Dependências do extra `embeddings` ausentes (saída 3).
+    EmbeddingsExtraMissing,
+    /// O registro de integridade dos modelos não pôde ser lido (programa fixo falhou).
+    RegistryUnavailable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -55,6 +68,12 @@ pub struct FirstRunStep {
     pub failure: Option<DownloadFailure>,
     pub approx_size: String,
     pub location: String,
+    /// Só da etapa `indexModels`: repositório do modelo em download (FR-012).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current_model: Option<String>,
+    /// Só da etapa `indexModels`: repositórios já conferidos pelo comando (FR-012).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub verified_models: Vec<String>,
 }
 
 /// Tamanho aproximado das imagens: soma das imagens locais medidas (research Decision 8,
@@ -66,12 +85,17 @@ pub const IMAGES_LOCATION: &str = "disco do runtime Docker";
 /// Tamanho aproximado dos modelos (`README.md:34`, research Decision 9).
 pub const MODELS_APPROX_TEXT: &str = "cerca de 3 GB livres";
 pub const MODELS_LOCATION: &str = "cache do Hugging Face";
+/// Local do cache dos modelos de indexação (research Decision 7), como mostrado à pessoa.
+pub const INDEX_MODELS_LOCATION: &str = "~/.cache/huggingface/hub";
 
 impl FirstRunStep {
     pub fn new(kind: StepKind) -> Self {
+        // O tamanho da etapa `indexModels` nunca é digitado aqui: vem do registro de integridade
+        // (FR-010) e fica vazio até ser lido.
         let (approx, location) = match kind {
             StepKind::Images => (IMAGES_APPROX_TEXT, IMAGES_LOCATION),
             StepKind::Models => (MODELS_APPROX_TEXT, MODELS_LOCATION),
+            StepKind::IndexModels => ("", INDEX_MODELS_LOCATION),
         };
         Self {
             step: kind,
@@ -84,6 +108,8 @@ impl FirstRunStep {
             failure: None,
             approx_size: approx.to_string(),
             location: location.to_string(),
+            current_model: None,
+            verified_models: Vec::new(),
         }
     }
 

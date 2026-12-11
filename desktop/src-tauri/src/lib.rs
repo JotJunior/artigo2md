@@ -14,6 +14,8 @@ pub mod document;
 pub mod error;
 pub mod fs_tree;
 pub mod image;
+pub mod index_commands;
+pub mod index_types;
 pub mod limits;
 pub mod link;
 pub mod live_stream;
@@ -269,6 +271,8 @@ pub fn run() {
                 let ctx = handle.state::<stack::config::StackContext>();
                 let infra = handle.state::<stack::InfraState>();
                 let _ = stack::ops::detect_previous_pool(&ctx, &infra);
+                // Worker de embeddings deixado pela sessão anterior (feature desktop-index, FR-007).
+                let _ = stack::ops::detect_previous_embed_worker(&ctx, &infra);
             });
 
             // A janela principal é criada aqui (e não pela config) para poder restringir a
@@ -310,8 +314,12 @@ pub fn run() {
             commands::start_workers,
             commands::stop_workers,
             commands::resolve_previous_pool,
+            commands::start_embed_worker,
+            commands::stop_embed_worker,
+            commands::resolve_previous_embed_worker,
             commands::prepare_images,
             commands::prepare_models,
+            commands::prepare_index_models,
             project_commands::check_api,
             project_commands::list_projects,
             project_commands::create_project,
@@ -340,6 +348,14 @@ pub fn run() {
             processing_commands::retry_document,
             processing_commands::reprocess_document,
             processing_commands::export_project_markdown,
+            index_commands::get_index_status,
+            index_commands::list_index_documents,
+            index_commands::get_index_sample_proposal,
+            index_commands::request_index_sample,
+            index_commands::get_index_sample,
+            index_commands::confirm_index_full_load,
+            index_commands::retry_index_documents,
+            index_commands::set_index_auto,
             assistant::commands::assistant_key_save,
             assistant::commands::assistant_key_remove,
             assistant::commands::assistant_key_status,

@@ -5,14 +5,17 @@
 pub mod clock;
 pub mod config;
 pub mod data_dir;
+pub mod embed_worker;
 pub mod env_file;
 pub mod exec;
 pub mod first_run;
 pub mod health;
 pub mod images;
+pub mod index_models;
 pub mod instance_lock;
 pub mod lifecycle;
 pub mod locate;
+pub mod managed_process;
 pub mod models;
 pub mod ops;
 pub mod pool;
@@ -41,6 +44,7 @@ use crate::error::ErrorCode;
 use crate::sharing::{self, ProbeOutcome, TunnelConfig, TunnelReason, TunnelState, TunnelStatus};
 use crate::stack::config::{Ports, StackContext};
 use crate::stack::data_dir::DataDirCheck;
+use crate::stack::embed_worker::{EmbedWorker, EmbedWorkerManager};
 use crate::stack::env_file::{
     DEFAULT_API_PORT, DEFAULT_POSTGRES_PORT, DEFAULT_RABBITMQ_PORT, KEY_API_PORT,
     KEY_POSTGRES_PORT, KEY_RABBITMQ_PORT,
@@ -51,6 +55,7 @@ use crate::stack::health::{ServiceState, ServiceStatus};
 use crate::stack::instance_lock::OperationKind;
 use crate::stack::lifecycle::{OperationStage, Reporter};
 use crate::stack::locate::{Located, Retry};
+use crate::stack::index_models::IndexModelsEnv;
 use crate::stack::models::{ModelsCheck, ModelsEnv};
 use crate::stack::pool::{PoolManager, WorkerPool, WorkerPoolState};
 use crate::stack::repo::{RepoCheck, RepoStatus};
@@ -165,6 +170,9 @@ pub struct InfraSnapshot {
     pub consumer_connected: Option<bool>,
     /// Estado do túnel externo (feature `desktop-sharing`, FR-001; data-model `TunnelStatus`).
     pub tunnel: TunnelStatus,
+    /// Worker de embeddings do índice (feature `desktop-index`, FR-001; data-model `EmbedWorker`).
+    /// Fora de `compute_summary`: o worker parado não rebaixa o indicador da barra lateral.
+    pub embed_worker: EmbedWorker,
 }
 
 /// Quais verificações uma rodada faz.
@@ -182,6 +190,9 @@ struct Cache {
     runtime: Option<(Instant, Arc<Located>, RuntimeReport)>,
     repo: Option<(Option<String>, RepoCheck)>,
     first_run: [FirstRunStep; 2],
+    /// Etapa "modelos de indexação" (desktop-index): guardada à parte das duas etapas existentes
+    /// até a interface a mostrar (`InfraState::index_models_step`).
+    index_models: FirstRunStep,
     first_run_checked: bool,
     models_unsupported: bool,
 }
@@ -198,6 +209,8 @@ pub struct InfraState {
     guide_open: AtomicBool,
     /// Pool de workers: estado exibido e processo (FASE 8).
     pub pool: PoolManager,
+    /// Worker de embeddings: estado exibido e processo (feature `desktop-index`, FASE 3).
+    pub embed: EmbedWorkerManager,
     /// Grupos de processos das operações em andamento (parar tudo ao fechar o app).
     pub groups: Arc<GroupRegistry>,
 }
@@ -209,7 +222,10 @@ impl Default for InfraState {
 }
 
 fn is_models(kind: OperationKind) -> bool {
-    kind == OperationKind::PrepareModels
+    matches!(
+        kind,
+        OperationKind::PrepareModels | OperationKind::PrepareIndexModels
+    )
 }
 
 impl InfraState {
@@ -219,10 +235,17 @@ impl InfraState {
 
     /// Com o registro do pool (`worker-pool.json`) gravado em `app_data_dir`.
     pub fn with_record_dir(dir: PathBuf) -> Self {
-        Self::with_pool(PoolManager::new(Some(dir)))
+        Self::with_managers(
+            PoolManager::new(Some(dir.clone())),
+            EmbedWorkerManager::new(Some(dir)),
+        )
     }
 
     pub fn with_pool(pool: PoolManager) -> Self {
+        Self::with_managers(pool, EmbedWorkerManager::default())
+    }
+
+    pub fn with_managers(pool: PoolManager, embed: EmbedWorkerManager) -> Self {
         Self {
             snapshot: RwLock::new(None),
             cache: Mutex::new(Cache {
@@ -232,6 +255,7 @@ impl InfraState {
                     FirstRunStep::new(StepKind::Images),
                     FirstRunStep::new(StepKind::Models),
                 ],
+                index_models: FirstRunStep::new(StepKind::IndexModels),
                 first_run_checked: false,
                 models_unsupported: false,
             }),
@@ -240,6 +264,7 @@ impl InfraState {
             verify: Mutex::new(()),
             guide_open: AtomicBool::new(false),
             pool,
+            embed,
             groups: Arc::new(GroupRegistry::default()),
         }
     }
@@ -281,8 +306,37 @@ impl InfraState {
         let index = match step.step {
             StepKind::Images => 0,
             StepKind::Models => 1,
+            StepKind::IndexModels => {
+                cache.index_models = step.clone();
+                return;
+            }
         };
         cache.first_run[index] = step.clone();
+    }
+
+    /// Etapa "modelos de indexação" (FR-010 a FR-013): recalculada a cada abertura e a cada
+    /// "Verificar novamente", atualizada por `prepare_index_models` e devolvida a "pendente" quando o
+    /// worker sai com `modelsUnavailable` (FR-013).
+    pub fn index_models_step(&self) -> FirstRunStep {
+        self.apply_models_invalidation();
+        self.cache
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .index_models
+            .clone()
+    }
+
+    /// O worker de embeddings saiu com `modelsUnavailable` e descartou o registro: a etapa volta a
+    /// "pendente", mantendo o tamanho já lido do registro de integridade.
+    fn apply_models_invalidation(&self) {
+        if !self.embed.take_models_invalidated() {
+            return;
+        }
+        let mut cache = self.cache.lock().unwrap_or_else(|p| p.into_inner());
+        let mut step = FirstRunStep::new(StepKind::IndexModels);
+        step.approx_size = cache.index_models.approx_size.clone();
+        step.items_total = cache.index_models.items_total;
+        cache.index_models = step;
     }
 
     /// Há uma operação desse tipo em andamento (sem resultado)?
@@ -550,6 +604,14 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
                 .unwrap_or_else(|p| p.into_inner())
                 .models_unsupported = unsupported;
         }
+        if !infra.operation_active(OperationKind::PrepareIndexModels) {
+            let env = repo_path
+                .as_deref()
+                .filter(|_| repo_check.is_ok())
+                .and_then(|repo| IndexModelsEnv::from_located(&located, repo));
+            let step = index_models::check(infra.embed.record_dir().as_deref(), env.as_ref());
+            infra.set_step(&step);
+        }
         infra
             .cache
             .lock()
@@ -559,9 +621,14 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
 
     // Pool adotado de sessão anterior: confere se ainda tem membros válidos (a cada rodada, 2 s).
     infra.pool.poll_adopted();
+    infra.embed.poll_adopted();
+    infra.apply_models_invalidation();
     let (first_run, models_unsupported) = {
         let cache = infra.cache.lock().unwrap_or_else(|p| p.into_inner());
-        (cache.first_run.to_vec(), cache.models_unsupported)
+        // A etapa "modelos de indexação" fecha a lista (contracts/tauri-commands.md, `get_infra_snapshot`).
+        let mut steps = cache.first_run.to_vec();
+        steps.push(cache.index_models.clone());
+        (steps, cache.models_unsupported)
     };
     let mut pool = infra.pool.view();
     if models_unsupported && repo_check.is_ok() {
@@ -622,6 +689,7 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
         summary,
         consumer_connected: probe.consumer_connected,
         tunnel,
+        embed_worker: infra.embed.view(),
     }
 }
 
@@ -669,6 +737,7 @@ pub fn initial_snapshot(ctx: &StackContext) -> InfraSnapshot {
         first_run: vec![
             FirstRunStep::new(StepKind::Images),
             FirstRunStep::new(StepKind::Models),
+            FirstRunStep::new(StepKind::IndexModels),
         ],
         operations: Vec::new(),
         summary,
@@ -679,6 +748,7 @@ pub fn initial_snapshot(ctx: &StackContext) -> InfraSnapshot {
             TunnelConfig::not_configured(),
             None,
         ),
+        embed_worker: EmbedWorker::stopped(),
     }
 }
 
@@ -721,6 +791,7 @@ mod infra_tests {
     use super::*;
     use crate::sharing::token_file::TokenFileStatus;
     use crate::stack::data_dir::DataDirStatus;
+    use crate::stack::embed_worker::{EmbedExitReason, EmbedWorkerState};
     use crate::stack::health::ServiceName;
     use crate::stack::instance_lock::{self, InstanceGate, LockOutcome};
     use crate::stack::locate::{FakeTools, Tool};
@@ -758,6 +829,7 @@ d=$(dirname "$0")
 case " $* " in
   *" artigo2md --version "*) echo "artigo2md 0.1"; exit 0;;
   *" models status --json "*) cat "$d/models.out" 2>/dev/null; exit $(cat "$d/models.code" 2>/dev/null || echo 0);;
+  *" python -I -c "*) cat "$d/probe.out" 2>/dev/null; exit $(cat "$d/probe.code" 2>/dev/null || echo 0);;
 esac
 exit 99
 "#;
@@ -975,6 +1047,49 @@ exit 99
         }
     }
 
+    // FR-001, US2-12: o worker de embeddings não entra no indicador da barra lateral.
+    #[test]
+    fn the_embed_worker_never_downgrades_the_summary() {
+        use ServiceState::Healthy;
+        // Tudo saudável: o indicador é "saudável" qualquer que seja o worker de embeddings, que nem é
+        // parâmetro de `compute_summary`.
+        assert_eq!(
+            compute_summary(
+                &runtime_with(RuntimeOverall::Ready),
+                &services_in([Healthy; 3]),
+                &pool_in(WorkerPoolState::Running)
+            ),
+            Summary::Healthy
+        );
+        let fx = Fx::new();
+        fx.set("running.txt", "postgres\nrabbitmq\napi\n");
+        for state in [
+            EmbedWorkerState::Stopped,
+            EmbedWorkerState::Starting,
+            EmbedWorkerState::Running,
+            EmbedWorkerState::Stopping,
+            EmbedWorkerState::Crashed,
+            EmbedWorkerState::OrphanFound,
+            EmbedWorkerState::Adopted,
+        ] {
+            let mut view = EmbedWorker::stopped();
+            view.state = state;
+            if state == EmbedWorkerState::Crashed {
+                view.exit_reason = Some(EmbedExitReason::Failure);
+            }
+            fx.infra.embed.set_view(view);
+            let snap = tick(&fx.ctx, &fx.infra).unwrap();
+            assert_eq!(snap.embed_worker.state, state);
+            assert!(!snap.embed_worker.checked_at.is_empty());
+            // O resumo é o mesmo que se calcula sem olhar o worker de embeddings.
+            assert_eq!(
+                snap.summary,
+                compute_summary(&snap.runtime, &snap.services, &snap.pool),
+                "{state:?}"
+            );
+        }
+    }
+
     #[test]
     fn full_refresh_composes_the_whole_snapshot_from_the_fakes() {
         let fx = Fx::new();
@@ -985,8 +1100,12 @@ exit 99
         assert_eq!(snap.runtime.overall, RuntimeOverall::Ready);
         assert_eq!(snap.repo.status, RepoStatus::Ok);
         assert_eq!(snap.data_dir.status, DataDirStatus::Ok);
-        assert_eq!(snap.first_run.len(), 2);
-        assert!(snap.first_run.iter().all(|s| s.state == StepState::Done));
+        // Imagens e modelos de conversão, mais a etapa "modelos de indexação" (a última).
+        assert_eq!(snap.first_run.len(), 3);
+        assert_eq!(snap.first_run[2].step, StepKind::IndexModels);
+        assert!(snap.first_run[..2]
+            .iter()
+            .all(|s| s.state == StepState::Done));
         // Compose lista os serviços em execução, mas nada responde nas portas de teste.
         assert_eq!(snap.services.len(), 3);
         assert!(snap
@@ -996,9 +1115,102 @@ exit 99
         assert_eq!(snap.summary, Summary::Partial);
         assert_eq!(snap.consumer_connected, None);
         assert_eq!(snap.pool.state, WorkerPoolState::Stopped);
+        assert_eq!(snap.embed_worker.state, EmbedWorkerState::Stopped);
         assert!(snap.operations.is_empty());
         // O retrato guardado é o mesmo que a interface lê.
         assert_eq!(fx.infra.snapshot().unwrap().summary, Summary::Partial);
+    }
+
+    const IDX_PROBE: &str = "{\"models\":[{\"repo_id\":\"org/embedder\",\"revision\":\"aaaaaaaaaaaaaaaa\",\"bytes\":600},{\"repo_id\":\"org/reranker\",\"revision\":\"bbbbbbbbbbbbbbbb\",\"bytes\":400}],\"total_bytes\":1000}\n";
+
+    /// Gravar o registro do último download concluído, como `prepare_index_models` faz.
+    fn write_models_record(app: &Path, repo: &Path) {
+        let pin = |repo_id: &str, revision: &str| index_models::ModelPin {
+            repo_id: repo_id.to_string(),
+            revision: revision.to_string(),
+        };
+        index_models::write_record(
+            app,
+            &index_models::IndexModelsRecord {
+                schema_version: 1,
+                completed_at: "2026-12-10T10:00:00Z".to_string(),
+                repo_path: repo.to_string_lossy().into_owned(),
+                models: vec![
+                    pin("org/embedder", "aaaaaaaaaaaaaaaa"),
+                    pin("org/reranker", "bbbbbbbbbbbbbbbb"),
+                ],
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_index_models_step_follows_the_record_on_each_open_and_closes_the_first_run_list() {
+        let mut fx = Fx::new();
+        let app = fx.repo.parent().unwrap().join("app-data");
+        fx.infra = InfraState::with_record_dir(app.clone());
+        // Antes de qualquer verificação: pendente, sem tamanho (nunca digitado).
+        assert_eq!(fx.infra.index_models_step().state, StepState::Pending);
+        assert!(fx.infra.index_models_step().approx_size.is_empty());
+
+        // Registro de integridade lido, sem registro de download: pendente com o tamanho derivado.
+        fx.set("probe.out", IDX_PROBE);
+        let snap = refresh_infra(&fx.ctx, &fx.infra);
+        let step = fx.infra.index_models_step();
+        assert_eq!(step.state, StepState::Pending);
+        assert_eq!(step.approx_size, "menos de 1 MB");
+        assert_eq!((step.items_done, step.items_total), (0, 2));
+        // O retrato traz as duas etapas existentes e, por último, a etapa de modelos de indexação.
+        assert_eq!(snap.first_run.len(), 3);
+        assert_eq!(snap.first_run[2], step);
+        assert_eq!(snap.first_run[2].step, StepKind::IndexModels);
+
+        // Registro de download válido: "preparados" na abertura seguinte, sem baixar nada.
+        write_models_record(&app, &fx.repo);
+        refresh_infra(&fx.ctx, &fx.infra);
+        assert_eq!(fx.infra.index_models_step().state, StepState::Done);
+
+        // Leitura do registro de integridade falha: "falhou" com o motivo, sem tamanho inventado.
+        fx.set("probe.code", "1");
+        refresh_infra(&fx.ctx, &fx.infra);
+        let step = fx.infra.index_models_step();
+        assert_eq!(step.state, StepState::Failed);
+        assert_eq!(step.failure, Some(DownloadFailure::RegistryUnavailable));
+        assert!(step.approx_size.is_empty());
+    }
+
+    #[test]
+    fn the_worker_exiting_with_models_unavailable_returns_the_step_to_pending() {
+        let mut fx = Fx::new();
+        let app = fx.repo.parent().unwrap().join("app-data");
+        fx.infra = InfraState::with_record_dir(app.clone());
+        fx.set("probe.out", IDX_PROBE);
+        write_models_record(&app, &fx.repo);
+        refresh_infra(&fx.ctx, &fx.infra);
+        assert_eq!(fx.infra.index_models_step().state, StepState::Done);
+
+        // O gerente do worker descartou o registro e avisou (`modelsUnavailable`).
+        index_models::remove_record(&app);
+        fx.infra.embed.flag_models_invalidated_for_test();
+        let step = fx.infra.index_models_step();
+        assert_eq!(step.state, StepState::Pending);
+        assert_eq!(step.approx_size, "menos de 1 MB", "mantém o tamanho já lido");
+        assert!(step.verified_models.is_empty() && step.failure.is_none());
+        // O aviso vale uma vez; uma nova abertura confere o registro (ausente: continua pendente).
+        refresh_infra(&fx.ctx, &fx.infra);
+        assert_eq!(fx.infra.index_models_step().state, StepState::Pending);
+    }
+
+    #[test]
+    fn prepare_index_models_kind_shares_the_models_exclusion_group() {
+        let infra = InfraState::new();
+        infra.begin_operation(OperationKind::PrepareModels, OperationStage::CheckingDisk);
+        infra.begin_operation(
+            OperationKind::PrepareIndexModels,
+            OperationStage::CheckingDisk,
+        );
+        let kinds: Vec<_> = infra.operations().iter().map(|o| o.kind).collect();
+        assert_eq!(kinds, [OperationKind::PrepareIndexModels]);
     }
 
     #[test]
@@ -1787,7 +1999,7 @@ exit 99
         assert_eq!(snap.runtime.checked_at, "");
         assert_eq!(snap.runtime.overall, RuntimeOverall::NoRuntime);
         assert_eq!(snap.summary, Summary::Stopped);
-        assert_eq!(snap.first_run.len(), 2);
+        assert_eq!(snap.first_run.len(), 3);
         assert!(snap
             .services
             .iter()
@@ -1867,6 +2079,16 @@ exit 99
                     wide_mode: false,
                 },
             },
+            embed_worker: EmbedWorker {
+                state: EmbedWorkerState::Crashed,
+                checked_at: "2026-11-26T12:00:04Z".to_string(),
+                started_at: Some("2026-11-26T11:58:00Z".to_string()),
+                device: Some("mps".to_string()),
+                exit_reason: Some(EmbedExitReason::ModelsUnavailable),
+                exit_code: Some(1),
+                memory_warning: true,
+                lines: vec!["linha do worker de embeddings".to_string()],
+            },
         }
     }
 
@@ -1901,6 +2123,7 @@ exit 99
             "summary",
             "consumerConnected",
             "tunnel",
+            "embedWorker",
         ] {
             assert!(value.get(key).is_some(), "{key}");
         }

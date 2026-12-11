@@ -36,6 +36,12 @@ Pastas, Primeira execução e Detalhes técnicos) e controla, sem terminal, a in
 - na primeira execução, lista o que será baixado (imagens e modelos de conversão) e só baixa depois da sua
   confirmação; cria o `stack/.env` com senhas geradas (as senhas nunca aparecem na tela nem no registro do app);
 - inicia e para o pool de workers e encerra os workers ao fechar o app.
+- inicia, para e reinicia o **worker de embeddings** do índice (`artigo2md embed-worker`, na aba Workers), com estado,
+  últimas linhas de saída, aviso de memória insuficiente e oferta de parar ou manter um worker órfão de uma sessão
+  anterior; ele depende das dependências de indexação do repositório (`uv sync --extra embeddings`, feito fora do app) e
+  é encerrado, junto com o grupo de processos de inferência, ao fechar o app;
+- na lista da primeira execução, tem a etapa **Modelos de indexação** (`artigo2md embed-worker --download-models`): mostra
+  o que será baixado e só baixa depois da sua confirmação; o worker roda depois sempre offline, só com o cache local.
 
 Pré-requisitos desta tela, além dos do app: o repositório do artigo2md clonado (indique a pasta em
 **Configurações > Pasta do repositório**), `uv` (https://docs.astral.sh/uv/) e Docker com o plugin `docker compose`.
@@ -50,6 +56,29 @@ arquivo PDF a um projeto (indicando no lugar ou copiando para `<pasta de dados>/
 `ARTIGO2MD_DATA_DIR`, e `ARTIGO2MD_API_PORT` do `stack/.env`; não há configuração própria); ver a árvore dos documentos com o status de cada um; abrir o Markdown do resultado
 vigente; e acionar "Processar" no projeto ou em um documento (sempre com o motor `auto`). O app não tem comando de
 exclusão, de escolha de motor, de cancelamento nem de acompanhamento de fila.
+
+## Aba "Índice" do projeto (spec `docs/specs/desktop-index/`)
+
+No painel de processamento do projeto aberto, a aba **Índice** mostra o índice do acervo como a API o devolve (sem
+recalcular nada): aptos, indexados, com falha, pendentes, em andamento, desatualizados, não aptos, ausentes, total,
+trechos pesquisáveis e o modelo vigente (nome e revisão). Enquanto há pedido em curso e a aba está visível, o status é
+relido a cada 2 s `[PROPOSTA]`; se a API não responder, o app diz "Sem resposta" e não apresenta o último valor como
+atual. Em projeto arquivado, o status continua legível e as ações ficam desabilitadas com a explicação.
+
+- **Indexar amostra**: o app consulta a proposta da API ("amostra de N documentos entre M aptos"), pede a amostra sem
+  corpo e mostra o resultado e a estimativa da carga completa como "estimativa, não garantia". Projeto pequeno
+  (`is_full_load`) indexa tudo sem o passo de confirmação.
+- **Indexar o restante**: abre a confirmação explícita com o resumo da amostra, a estimativa e, havendo falha, a taxa e os
+  documentos falhos; cancelar ou fechar não envia nada.
+- **Tentar de novo os que falharam**: para todos ou para até 100 selecionados na lista de documentos (com filtro por
+  estado e paginação).
+- **Indexar automaticamente os documentos novos**: grava a escolha pela API e mostra o valor devolvido por ela.
+- Com o worker de embeddings do app parado, o app avisa que não há como confirmar um consumidor da fila e só envia o pedido
+  depois de "Indexar mesmo assim". O caminho dos documentos aparece só na tela, nunca no registro do app.
+
+Mudanças dinâmicas (estado do worker, andamento do pedido, "sem resposta", download dos modelos, resultado das ações) são
+anunciadas ao leitor de tela em português; a verificação com VoiceOver é manual (`docs/specs/desktop-index/quickstart.md`,
+cenário 9).
 
 ## Assistente local (spec `docs/specs/llm-providers/`)
 

@@ -47,6 +47,11 @@ describe("catálogo de mensagens (SC-006)", () => {
     }
   });
 
+  it("indexModelsMissing tem texto genérico em português (desktop-index 2.2.3)", () => {
+    expect(errorMessage("indexModelsMissing")).toBe(messages.infraError_indexModelsMissing);
+    expect(errorMessage("indexModelsMissing")).toContain("modelos de indexação");
+  });
+
   it("escolhe o texto pelo contexto (imagem x documento x link)", () => {
     expect(errorMessage("notFound", "image")).toBe(messages.imageNotFound);
     expect(errorMessage("notFound", "document")).toBe(messages.fileNotFound);

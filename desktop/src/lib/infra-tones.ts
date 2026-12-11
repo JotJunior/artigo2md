@@ -6,6 +6,7 @@ import type { IconName } from "./icons";
 import { messages } from "./messages";
 import type {
   DataDirStatus,
+  EmbedWorkerState,
   FirstRunStep,
   InfraSnapshot,
   RepoStatus,
@@ -57,6 +58,23 @@ export function serviceTone(state: ServiceState): Tone {
 export function poolTone(state: WorkerPoolState): Tone {
   switch (state) {
     case "running":
+      return "ok";
+    case "starting":
+    case "stopping":
+      return "warn";
+    case "crashed":
+    case "orphanFound":
+      return "bad";
+    case "stopped":
+      return "idle";
+  }
+}
+
+/** Worker de embeddings: mesmo critério do pool; o tom nunca entra no indicador resumido (FR-001). */
+export function embedWorkerTone(state: EmbedWorkerState): Tone {
+  switch (state) {
+    case "running":
+    case "adopted":
       return "ok";
     case "starting":
     case "stopping":

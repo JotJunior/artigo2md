@@ -209,7 +209,7 @@ describe("painel de processamento no detalhe do projeto (5.1)", () => {
     const tabs = () => Array.from(h.target.querySelectorAll<HTMLElement>('.processing-panel [role="tab"]'));
     const shown = () =>
       Array.from(h.target.querySelectorAll<HTMLElement>('.processing-panel [role="tabpanel"]')).filter((p) => !p.hidden).map((p) => p.id);
-    expect(tabs().map((tab) => tab.textContent!.trim().replace(/\d+$/, ""))).toEqual(["Fila", "Histórico do documento", "Exportar"]);
+    expect(tabs().map((tab) => tab.textContent!.trim().replace(/\d+$/, ""))).toEqual(["Fila", "Histórico do documento", "Exportar", "Índice"]);
     expect(tabs()[0].getAttribute("aria-selected")).toBe("true");
     expect(tabs()[0].tabIndex).toBe(0);
     expect(tabs()[1].tabIndex).toBe(-1);

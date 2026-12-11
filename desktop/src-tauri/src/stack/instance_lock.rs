@@ -107,6 +107,9 @@ pub enum OperationKind {
     StopWorkers,
     PrepareImages,
     PrepareModels,
+    /// Modelos de indexação (desktop-index, FR-011): mesma exclusão de `prepareModels`, nunca junto
+    /// com ele nem com outra operação de download.
+    PrepareIndexModels,
     // desktop-sharing (FR-033, research D8): no mesmo gate da stack; gestão de tokens não passa por aqui.
     StartTunnel,
     StopTunnel,
@@ -114,9 +117,12 @@ pub enum OperationKind {
 }
 
 impl OperationKind {
-    /// `prepareModels` não usa a stack: tem exclusão própria.
+    /// `prepareModels` e `prepareIndexModels` não usam a stack: têm exclusão própria.
     fn is_models(self) -> bool {
-        self == OperationKind::PrepareModels
+        matches!(
+            self,
+            OperationKind::PrepareModels | OperationKind::PrepareIndexModels
+        )
     }
 }
 
@@ -390,6 +396,7 @@ mod tests {
             OperationKind::StopWorkers,
             OperationKind::PrepareImages,
             OperationKind::PrepareModels,
+            OperationKind::PrepareIndexModels,
         ] {
             assert_eq!(
                 second.begin(kind).unwrap_err().code,
@@ -409,6 +416,10 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&OperationKind::PrepareModels).unwrap(),
             "\"prepareModels\""
+        );
+        assert_eq!(
+            serde_json::to_string(&OperationKind::PrepareIndexModels).unwrap(),
+            "\"prepareIndexModels\""
         );
         assert_eq!(
             serde_json::from_str::<OperationKind>("\"startWorkers\"").unwrap(),
@@ -505,6 +516,7 @@ mod tests {
                 | OperationKind::StopWorkers
                 | OperationKind::PrepareImages
                 | OperationKind::PrepareModels
+                | OperationKind::PrepareIndexModels
                 | OperationKind::StartTunnel
                 | OperationKind::StopTunnel
                 | OperationKind::CutAccess => true,

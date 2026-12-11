@@ -507,7 +507,7 @@ button:disabled { opacity: .5; cursor: default; }
 .overview-alert-body { flex: 1 1 240px; min-width: 0; }
 .overview-alert-body p { margin: 2px 0 0; }
 .state-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-.state-pill[data-state="healthy"], .state-pill[data-state="running"], .state-pill[data-state="done"] { color: var(--state-ok); }
+.state-pill[data-state="healthy"], .state-pill[data-state="running"], .state-pill[data-state="done"], .state-pill[data-state="adopted"] { color: var(--state-ok); }
 .state-pill[data-state="starting"], .state-pill[data-state="stopping"], .state-pill[data-state="downloading"] { color: var(--state-warn); }
 .state-pill[data-state="stopped"], .state-pill[data-state="pending"] { color: var(--state-stop); }
 .state-pill[data-state="unhealthy"], .state-pill[data-state="crashed"], .state-pill[data-state="failed"], .state-pill[data-state="orphanFound"] { color: var(--state-bad); }
@@ -516,6 +516,10 @@ button:disabled { opacity: .5; cursor: default; }
   overflow: auto; max-height: 24em; font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap;
 }
 .worker-lines { min-height: 12em; }
+.embed-command { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.embed-command-text { padding: 4px 8px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; font-family: var(--font-mono); user-select: all; }
+.embed-details { margin-top: 8px; }
+.embed-details > summary { cursor: pointer; }
 .step-attention { outline: 2px solid var(--state-warn); outline-offset: 2px; }
 .confirm-box { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin: 8px 0; background: var(--raised); }
 progress.download { width: 100%; }

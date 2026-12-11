@@ -128,5 +128,17 @@
       "status": "ok",
       "wideMode": false
     }
+  },
+  "embedWorker": {
+    "state": "crashed",
+    "checkedAt": "2026-11-26T12:00:04Z",
+    "startedAt": "2026-11-26T11:58:00Z",
+    "device": "mps",
+    "exitReason": "modelsUnavailable",
+    "exitCode": 1,
+    "memoryWarning": true,
+    "lines": [
+      "linha do worker de embeddings"
+    ]
   }
 }

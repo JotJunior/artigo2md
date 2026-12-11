@@ -280,6 +280,7 @@ function snap(state: TunnelState, over: Partial<InfraSnapshot> = {}): InfraSnaps
       { service: "api", state: "healthy", address: "127.0.0.1:8778", checkedAt: "2026-12-10T12:00:00Z" },
     ],
     pool: { state: "stopped", workers: 4, minFreeMemoryMb: 4822, exitCode: null, reason: null, lines: [], memoryWarning: false, adopted: false },
+    embedWorker: { state: "stopped", checkedAt: "2026-12-10T12:00:00Z", startedAt: null, device: null, exitReason: null, exitCode: null, memoryWarning: false, lines: [] },
     firstRun: [],
     operations: [],
     summary: "healthy",

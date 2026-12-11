@@ -1,6 +1,7 @@
 <script lang="ts">
   import "../styles/processing.css";
   import { untrack } from "svelte";
+  import { indexMessages } from "../lib/index-messages";
   import { messages } from "../lib/messages";
   import { processingMessages as t } from "../lib/processing-messages";
   import { exportState, historyState, processingState } from "../lib/processing.svelte";
@@ -10,6 +11,7 @@
   import DocumentHistory from "./DocumentHistory.svelte";
   import ExportButton from "./ExportButton.svelte";
   import Icon from "./Icon.svelte";
+  import IndexPanel from "./IndexPanel.svelte";
   import QueueMonitor from "./QueueMonitor.svelte";
 
   interface Props {
@@ -32,11 +34,12 @@
 
   let { selectedNode, selectedDocumentId, onSelect, onOpenMarkdown, onRefreshTree, onCollapse, onGone, port }: Props = $props();
 
-  /** Abas do painel: a fila do projeto, o histórico do documento selecionado e a exportação. */
+  /** Abas do painel: a fila do projeto, o histórico do documento selecionado, a exportação e o índice (desktop-index). */
   const TABS = [
     { id: "queue", label: messages.queueTab },
     { id: "history", label: t.historyTitle },
     { id: "export", label: messages.exportTab },
+    { id: "index", label: indexMessages.tabIndex },
   ] as const;
   type PanelTab = (typeof TABS)[number]["id"];
   const TAB_IDS = TABS.map((item) => item.id);
@@ -155,6 +158,9 @@
     </div>
     <div class="processing-tabpanel" role="tabpanel" id="processing-panel-export" aria-labelledby="processing-tab-export" hidden={tab !== "export"}>
       <ExportButton projectId={project.id} {port} />
+    </div>
+    <div class="processing-tabpanel" role="tabpanel" id="processing-panel-index" aria-labelledby="processing-tab-index" hidden={tab !== "index"}>
+      <IndexPanel visible={tab === "index"} {onGone} />
     </div>
   </div>
 </div>

@@ -43,6 +43,8 @@ import {
   CONTRACT_KEYS,
   DATA_DIR_STATUSES,
   DOWNLOAD_FAILURES,
+  EMBED_EXIT_REASONS,
+  EMBED_WORKER_STATES,
   ERROR_CODES,
   OPERATION_KINDS,
   OPERATION_STAGES,
@@ -133,6 +135,17 @@ function snapshot(over: Partial<InfraSnapshot> = {}): InfraSnapshot {
       gatewayHealthy: null,
       checkedAt: "2026-11-27T12:00:00Z",
       config: { tokenFile: null, status: "notConfigured", wideMode: false },
+    },
+    // `desktop-index`: o retrato passou a trazer o worker de embeddings (sempre presente).
+    embedWorker: {
+      state: "stopped",
+      checkedAt: "2026-11-27T12:00:00Z",
+      startedAt: null,
+      device: null,
+      exitReason: null,
+      exitCode: null,
+      memoryWarning: false,
+      lines: [],
     },
     ...over,
   };
@@ -589,6 +602,8 @@ describe("paridade Rust ↔ TypeScript (9.3.1 a 9.3.3)", () => {
     ["stack/health.rs", "ServiceState", SERVICE_STATES],
     ["stack/pool.rs", "WorkerPoolState", WORKER_POOL_STATES],
     ["stack/pool.rs", "WorkerExitReason", WORKER_EXIT_REASONS],
+    ["stack/embed_worker.rs", "EmbedWorkerState", EMBED_WORKER_STATES],
+    ["stack/embed_worker.rs", "EmbedExitReason", EMBED_EXIT_REASONS],
     ["stack/first_run.rs", "StepKind", STEP_KINDS],
     ["stack/first_run.rs", "StepState", STEP_STATES],
     ["stack/first_run.rs", "DownloadFailure", DOWNLOAD_FAILURES],
@@ -615,6 +630,7 @@ describe("paridade Rust ↔ TypeScript (9.3.1 a 9.3.3)", () => {
     ["stack/data_dir.rs", "DataDirCheck", "DataDirCheck"],
     ["stack/health.rs", "ServiceStatus", "ServiceStatus"],
     ["stack/pool.rs", "WorkerPool", "WorkerPool"],
+    ["stack/embed_worker.rs", "EmbedWorker", "EmbedWorker"],
     ["stack/first_run.rs", "FirstRunStep", "FirstRunStep"],
     ["stack/mod.rs", "Operation", "Operation"],
     ["sharing/mod.rs", "TunnelStatus", "TunnelStatus"],
@@ -646,12 +662,19 @@ describe("paridade Rust ↔ TypeScript (9.3.1 a 9.3.3)", () => {
     same(snap.dataDir, "DataDirCheck");
     snap.services.forEach((service) => same(service, "ServiceStatus"));
     same(snap.pool, "WorkerPool");
+    same(snap.embedWorker, "EmbedWorker");
     same(snap.tunnel, "TunnelStatus");
     same(snap.tunnel.config, "TunnelConfig");
     expect(TUNNEL_STATES).toContain(snap.tunnel.state);
     if (snap.tunnel.reason !== null) expect(TUNNEL_REASONS).toContain(snap.tunnel.reason);
     expect(TOKEN_FILE_STATUSES).toContain(snap.tunnel.config.status);
-    snap.firstRun.forEach((entry) => same(entry, "FirstRunStep"));
+    // `currentModel` e `verifiedModels` só existem na etapa `indexModels` (o Rust os omite nas demais).
+    const indexOnly = new Set(["currentModel", "verifiedModels"]);
+    snap.firstRun.forEach((entry) =>
+      expect(keys(entry), "FirstRunStep").toEqual(
+        [...CONTRACT_KEYS.FirstRunStep].filter((key) => !indexOnly.has(key)).sort(),
+      ),
+    );
     snap.operations.forEach((operation) => {
       same(operation, "Operation");
       if (operation.result) same(operation.result, "OperationResult");
@@ -664,6 +687,8 @@ describe("paridade Rust ↔ TypeScript (9.3.1 a 9.3.3)", () => {
     expect(SUMMARIES).toContain(snap.summary);
     expect(WORKER_POOL_STATES).toContain(snap.pool.state);
     if (snap.pool.reason !== null) expect(WORKER_EXIT_REASONS).toContain(snap.pool.reason);
+    expect(EMBED_WORKER_STATES).toContain(snap.embedWorker.state);
+    if (snap.embedWorker.exitReason !== null) expect(EMBED_EXIT_REASONS).toContain(snap.embedWorker.exitReason);
     snap.runtime.runtimes.forEach((entry) => {
       expect(RUNTIME_KINDS).toContain(entry.kind);
       expect(RUNTIME_STATES).toContain(entry.state);
