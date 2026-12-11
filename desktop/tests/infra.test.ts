@@ -668,7 +668,13 @@ describe("paridade Rust ↔ TypeScript (9.3.1 a 9.3.3)", () => {
     expect(TUNNEL_STATES).toContain(snap.tunnel.state);
     if (snap.tunnel.reason !== null) expect(TUNNEL_REASONS).toContain(snap.tunnel.reason);
     expect(TOKEN_FILE_STATUSES).toContain(snap.tunnel.config.status);
-    snap.firstRun.forEach((entry) => same(entry, "FirstRunStep"));
+    // `currentModel` e `verifiedModels` só existem na etapa `indexModels` (o Rust os omite nas demais).
+    const indexOnly = new Set(["currentModel", "verifiedModels"]);
+    snap.firstRun.forEach((entry) =>
+      expect(keys(entry), "FirstRunStep").toEqual(
+        [...CONTRACT_KEYS.FirstRunStep].filter((key) => !indexOnly.has(key)).sort(),
+      ),
+    );
     snap.operations.forEach((operation) => {
       same(operation, "Operation");
       if (operation.result) same(operation.result, "OperationResult");

@@ -442,13 +442,23 @@ export interface WorkerPool {
   adopted: boolean;
 }
 
-export const STEP_KINDS = ["images", "models"] as const;
+export const STEP_KINDS = ["images", "models", "indexModels"] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 
 export const STEP_STATES = ["pending", "downloading", "done", "failed"] as const;
 export type StepState = (typeof STEP_STATES)[number];
 
-export const DOWNLOAD_FAILURES = ["noNetwork", "diskFull", "interrupted", "other"] as const;
+export const DOWNLOAD_FAILURES = [
+  "noNetwork",
+  "diskFull",
+  "interrupted",
+  "other",
+  "integrity",
+  "endpointRefused",
+  "offlineRefused",
+  "embeddingsExtraMissing",
+  "registryUnavailable",
+] as const;
 export type DownloadFailure = (typeof DOWNLOAD_FAILURES)[number];
 
 export interface FirstRunStep {
@@ -462,6 +472,10 @@ export interface FirstRunStep {
   failure: DownloadFailure | null;
   approxSize: string;
   location: string;
+  /** Só da etapa `indexModels` (omitido nas demais). */
+  currentModel?: string;
+  /** Só da etapa `indexModels`; omitido quando vazio. */
+  verifiedModels?: string[];
 }
 
 export const OPERATION_KINDS = [
@@ -471,6 +485,7 @@ export const OPERATION_KINDS = [
   "stopWorkers",
   "prepareImages",
   "prepareModels",
+  "prepareIndexModels",
   "startTunnel",
   "stopTunnel",
   "cutAccess",
@@ -784,7 +799,7 @@ export const CONTRACT_KEYS = {
   ServiceStatus: ["service", "state", "address", "checkedAt"],
   WorkerPool: ["state", "workers", "minFreeMemoryMb", "exitCode", "reason", "lines", "memoryWarning", "adopted"],
   EmbedWorker: ["state", "checkedAt", "startedAt", "device", "exitReason", "exitCode", "memoryWarning", "lines"],
-  FirstRunStep: ["step", "state", "downloadedBytes", "totalBytes", "itemsDone", "itemsTotal", "updatedAt", "failure", "approxSize", "location"],
+  FirstRunStep: ["step", "state", "downloadedBytes", "totalBytes", "itemsDone", "itemsTotal", "updatedAt", "failure", "approxSize", "location", "currentModel", "verifiedModels"],
   Operation: ["kind", "stage", "startedAt", "result"],
   TunnelStatus: ["state", "reason", "containerState", "gatewayHealthy", "checkedAt", "config"],
   TunnelConfig: ["tokenFile", "status", "wideMode"],

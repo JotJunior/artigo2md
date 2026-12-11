@@ -22,9 +22,12 @@ use crate::stack::data_dir::{self, DataDirCheck};
 use crate::stack::embed_worker::{EmbedStartParams, EmbedWorker};
 use crate::stack::env_file::{self, KEY_RABBITMQ_PASS, KEY_RABBITMQ_PORT, KEY_RABBITMQ_USER};
 use crate::stack::exec;
-use crate::stack::first_run::{self, Confirmer, DownloadFailure, FirstRunStep, PrepareError};
+use crate::stack::first_run::{
+    self, Confirmer, DownloadFailure, FirstRunStep, PrepareError, StepState,
+};
 use crate::stack::health;
 use crate::stack::images;
+use crate::stack::index_models::{self, IndexModelsEnv};
 use crate::stack::instance_lock::OperationKind;
 use crate::stack::lifecycle::{self, LifecycleError, LifecycleOutcome, OperationStage, Reporter};
 use crate::stack::locate::Located;
@@ -449,6 +452,52 @@ pub fn prepare_models(
     )
 }
 
+/// `prepare_index_models` (FR-010 a FR-015; contracts/tauri-commands.md): lê o registro de integridade,
+/// mede o espaço livre do cache, mostra o diálogo nativo (`confirmer`, o controle real) e só então
+/// lança `embed-worker --download-models` (o único processo da feature que acessa a rede). Roda numa
+/// operação própria, com os grupos registrados em `infra.groups` (o fechamento do app os encerra), e
+/// NÃO é recusada por haver worker de embeddings ativo: o worker em execução já carregou os modelos.
+pub fn prepare_index_models(
+    ctx: &StackContext,
+    infra: &InfraState,
+    confirmer: &dyn Confirmer,
+) -> AppResult<FirstRunStep> {
+    run_op(
+        ctx,
+        infra,
+        OperationKind::PrepareIndexModels,
+        OperationStage::CheckingRepo,
+        |reporter| {
+            let f = fresh(ctx);
+            if !f.repo_check.is_ok() {
+                return Err(AppError::new(
+                    ErrorCode::RepoInvalid,
+                    "a pasta do repositório não está pronta",
+                )
+                .into());
+            }
+            let repo = f.settings.repo_path.as_deref().map(Path::new);
+            let env = repo
+                .and_then(|r| IndexModelsEnv::from_located(&f.located, r))
+                .ok_or_else(|| {
+                    AppError::new(ErrorCode::RepoInvalid, "uv ou repositório ausente")
+                })?;
+            let app_dir = infra.embed.record_dir().ok_or_else(|| {
+                AppError::new(ErrorCode::Io, "a pasta de dados do app não está disponível")
+            })?;
+            let result = index_models::prepare(
+                &env,
+                &app_dir,
+                &index_models::cache_dir(&ctx.home),
+                &first_run::free_bytes,
+                confirmer,
+                reporter,
+            );
+            finish_step(infra, result)
+        },
+    )
+}
+
 /// Guarda a etapa final (ou a etapa com falha) no retrato e converte o erro.
 fn finish_step(
     infra: &InfraState,
@@ -723,11 +772,33 @@ pub struct EmbedStartChecks<'a> {
     /// Compose lista `rabbitmq`, a sonda AMQP passa e o dono do socket confere
     /// (`dockerNotReady` / `stackNotRunning`), ver `check_rabbitmq_ready`.
     pub stack: &'a dyn Fn() -> AppResult<()>,
-    /// Ponto de extensão da pré-condição de modelos de indexação preparados (`indexModelsMissing`):
-    /// ligado na tarefa 4.5 do `desktop-index`. Hoje o chamador real passa `Ok(())`.
+    /// Modelos de indexação preparados (`indexModelsMissing`): registro de download presente e igual
+    /// ao registro de integridade atual (research Decision 5), ver `check_index_models_ready`. Nunca
+    /// baixa nada.
     pub index_models: &'a dyn Fn() -> AppResult<()>,
     /// Nenhuma operação de stack ou de download em curso (`operationInProgress`).
     pub operation_idle: &'a dyn Fn() -> AppResult<()>,
+}
+
+/// Pré-condição de modelos de indexação de `start_embed_worker` (FR-002, FR-013): a etapa só vale se
+/// o registro do último download concluído existe, é válido e bate com o registro de integridade
+/// atual. Sem registro, registro diferente ou registro de integridade ilegível (não dá para
+/// confirmar), `indexModelsMissing`: sem processo e sem baixar nada (FR-014).
+pub fn check_index_models_ready(
+    app_dir: Option<&Path>,
+    env: Option<&IndexModelsEnv>,
+) -> AppResult<()> {
+    let step = index_models::check(app_dir, env);
+    if step.state == StepState::Done {
+        return Ok(());
+    }
+    Err(AppError::new(
+        ErrorCode::IndexModelsMissing,
+        match step.failure {
+            Some(_) => "não foi possível ler o registro de integridade dos modelos de indexação",
+            None => "os modelos de indexação ainda não foram preparados",
+        },
+    ))
 }
 
 pub fn check_embed_start_preconditions(checks: &EmbedStartChecks<'_>) -> AppResult<()> {
@@ -843,8 +914,12 @@ pub fn start_embed_worker(ctx: &StackContext, infra: &InfraState) -> AppResult<L
                 &|| socket_owner::probe(port, in_use),
             )
         },
-        // Tarefa 4.5: aqui entra `indexModelsMissing` (registro de modelos ausente ou diferente).
-        index_models: &|| Ok(()),
+        index_models: &|| {
+            let env = repo
+                .as_deref()
+                .and_then(|r| IndexModelsEnv::from_located(&f.located, r));
+            check_index_models_ready(infra.embed.record_dir().as_deref(), env.as_ref())
+        },
         operation_idle: &|| ctx.gate.ensure_idle(),
     })?;
 
@@ -2331,5 +2406,228 @@ mod tests {
         while c.infra.embed.is_active() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    // ---- desktop-index 4.4 e 4.5: modelos de indexação ----
+
+    const IDX_PROBE: &str = "{\"models\":[{\"repo_id\":\"org/embedder\",\"revision\":\"aaaaaaaaaaaaaaaa\",\"bytes\":600},{\"repo_id\":\"org/reranker\",\"revision\":\"bbbbbbbbbbbbbbbb\",\"bytes\":400}],\"total_bytes\":1000}\n";
+    const IDX_DOWNLOAD: &str = "Baixando org/embedder (revisão aaaaaaaaaaaa); só os arquivos registrados serão transferidos.\n\
+        org/embedder: 3 arquivos conferidos contra o registro de integridade.\n\
+        Baixando org/reranker (revisão bbbbbbbbbbbb); só os arquivos registrados serão transferidos.\n\
+        org/reranker: 2 arquivos conferidos contra o registro de integridade.\n\
+        Os modelos de embeddings estão no cache local e conferidos.\n";
+
+    /// Repositório de teste com um `uv` falso que responde ao programa fixo e ao download.
+    fn fx_with_index_repo() -> (Fx, PathBuf, PathBuf) {
+        let (mut fx, bin) = fx_with_models_repo(MODELS_MISSING);
+        let uv = "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$1 $2 $3 $4 $5 $6 $7\" >> \"$d/uv-calls.log\"\n\
+                  case \" $* \" in\n  *\" artigo2md --version \"*) echo artigo2md 0.1; exit 0;;\n  \
+                  *\" models status --json \"*) cat \"$d/models.out\"; exit 0;;\n  \
+                  *\" python -I -c \"*) cat \"$d/probe.out\"; exit 0;;\n  \
+                  *\" embed-worker --download-models \"*)\n    \
+                  if [ -e \"$d/hang\" ]; then echo \"Baixando org/embedder (revisão aaaaaaaaaaaa); só os arquivos registrados serão transferidos.\"; \
+                  while :; do sleep 0.1; done; fi\n    \
+                  cat \"$d/download.out\"; exit $(cat \"$d/download.code\" 2>/dev/null || echo 0);;\nesac\nexit 99\n";
+        fs::write(bin.join("uv"), uv).unwrap();
+        fs::write(bin.join("probe.out"), IDX_PROBE).unwrap();
+        fs::write(bin.join("download.out"), IDX_DOWNLOAD).unwrap();
+        let app = fx.root.join("appdata-index");
+        fx.infra = InfraState::with_record_dir(app.clone());
+        (fx, bin, app)
+    }
+
+    fn download_calls(bin: &Path) -> usize {
+        fs::read_to_string(bin.join("uv-calls.log"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| l.ends_with("--download-models"))
+            .count()
+    }
+
+    #[test]
+    fn pending_index_models_refuse_the_start_before_the_operation_check_and_launch_nothing() {
+        let (fx, bin, app) = fx_with_index_repo();
+        let repo = fx.root.join("repo");
+        let located = fx.ctx.located();
+        let env = IndexModelsEnv::from_located(&located, &repo);
+        let operation_checked = Cell::new(false);
+        let err = check_embed_start_preconditions(&EmbedStartChecks {
+            repo: &|| Ok(()),
+            stack: &|| Ok(()),
+            index_models: &|| check_index_models_ready(Some(&app), env.as_ref()),
+            operation_idle: &|| {
+                operation_checked.set(true);
+                Ok(())
+            },
+        })
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::IndexModelsMissing);
+        assert!(!operation_checked.get(), "a de operação em curso vem depois");
+        // Nenhum worker, nenhum download: o `uv` só leu o registro de integridade.
+        assert_eq!(fx.infra.embed.view().state, EmbedWorkerState::Stopped);
+        assert!(fx.infra.embed.live_ids().is_none());
+        let calls = fs::read_to_string(bin.join("uv-calls.log")).unwrap_or_default();
+        assert!(!calls.contains("embed-worker"), "chamadas: {calls}");
+        assert_eq!(download_calls(&bin), 0);
+        assert!(!app.join(index_models::RECORD_FILE).exists());
+    }
+
+    #[test]
+    fn index_models_ready_needs_a_matching_record_and_never_downloads() {
+        let (fx, bin, app) = fx_with_index_repo();
+        let repo = fx.root.join("repo");
+        let located = fx.ctx.located();
+        let env = IndexModelsEnv::from_located(&located, &repo).unwrap();
+        // Sem repositório, sem pasta de dados ou sem registro: ausente.
+        for (dir, env) in [(None, Some(&env)), (Some(app.as_path()), None), (Some(app.as_path()), Some(&env))] {
+            assert_eq!(
+                check_index_models_ready(dir, env).unwrap_err().code,
+                ErrorCode::IndexModelsMissing
+            );
+        }
+        // Registro igual ao registro de integridade atual: pronto.
+        let pin = |repo_id: &str, revision: &str| index_models::ModelPin {
+            repo_id: repo_id.to_string(),
+            revision: revision.to_string(),
+        };
+        let record = |rev_b: &str| index_models::IndexModelsRecord {
+            schema_version: 1,
+            completed_at: "2026-12-10T10:00:00Z".to_string(),
+            repo_path: repo.to_string_lossy().into_owned(),
+            models: vec![pin("org/embedder", "aaaaaaaaaaaaaaaa"), pin("org/reranker", rev_b)],
+        };
+        index_models::write_record(&app, &record("bbbbbbbbbbbbbbbb")).unwrap();
+        assert!(check_index_models_ready(Some(&app), Some(&env)).is_ok());
+        // Revisão diferente: ausente de novo.
+        index_models::write_record(&app, &record("cccccccccccccccc")).unwrap();
+        assert_eq!(
+            check_index_models_ready(Some(&app), Some(&env)).unwrap_err().code,
+            ErrorCode::IndexModelsMissing
+        );
+        // Registro de integridade ilegível: não dá para confirmar, recusa.
+        index_models::write_record(&app, &record("bbbbbbbbbbbbbbbb")).unwrap();
+        fs::write(bin.join("probe.out"), "lixo\n").unwrap();
+        assert_eq!(
+            check_index_models_ready(Some(&app), Some(&env)).unwrap_err().code,
+            ErrorCode::IndexModelsMissing
+        );
+        assert_eq!(download_calls(&bin), 0);
+    }
+
+    #[test]
+    fn prepare_index_models_downloads_once_records_and_reopening_asks_nothing() {
+        let (fx, bin, app) = fx_with_index_repo();
+        let accept = Fixed(true, Cell::new(0));
+        let step = prepare_index_models(&fx.ctx, &fx.infra, &accept).unwrap();
+        assert_eq!(step.step, StepKind::IndexModels);
+        assert_eq!(step.state, StepState::Done);
+        assert_eq!(accept.1.get(), 1, "um diálogo nativo");
+        assert_eq!(download_calls(&bin), 1);
+        // O retrato guarda a etapa pronta e a operação terminou com sucesso.
+        assert_eq!(fx.infra.index_models_step().state, StepState::Done);
+        assert!(!fx.infra.operation_active(OperationKind::PrepareIndexModels));
+        // Reabertura: recalcula pelo registro, sem baixar de novo, e o worker pode iniciar.
+        let env = IndexModelsEnv::from_located(&fx.ctx.located(), &fx.root.join("repo")).unwrap();
+        assert!(check_index_models_ready(Some(&app), Some(&env)).is_ok());
+        assert_eq!(download_calls(&bin), 1);
+    }
+
+    #[test]
+    fn prepare_index_models_without_the_dialog_confirmation_launches_nothing() {
+        let (fx, bin, app) = fx_with_index_repo();
+        let decline = Fixed(false, Cell::new(0));
+        let err = prepare_index_models(&fx.ctx, &fx.infra, &decline).unwrap_err();
+        assert_eq!(err.code, ErrorCode::ConfirmationRequired);
+        assert_eq!(download_calls(&bin), 0);
+        assert!(!app.join(index_models::RECORD_FILE).exists());
+        assert!(!fx.infra.operation_active(OperationKind::PrepareIndexModels));
+    }
+
+    #[test]
+    fn prepare_index_models_is_not_refused_by_an_active_embed_worker() {
+        let (fx, bin, _app) = fx_with_index_repo();
+        let mut view = EmbedWorker::stopped();
+        view.state = EmbedWorkerState::Running;
+        fx.infra.embed.set_view(view);
+        let step = prepare_index_models(&fx.ctx, &fx.infra, &Fixed(true, Cell::new(0))).unwrap();
+        assert_eq!(step.state, StepState::Done);
+        assert_eq!(download_calls(&bin), 1);
+        // O worker em execução continua como estava.
+        assert_eq!(fx.infra.embed.view().state, EmbedWorkerState::Running);
+    }
+
+    #[test]
+    fn prepare_index_models_is_refused_during_another_download_or_in_the_other_instance() {
+        let (fx, bin, _app) = fx_with_index_repo();
+        let held = fx.ctx.gate.begin(OperationKind::PrepareModels).unwrap();
+        assert_eq!(
+            prepare_index_models(&fx.ctx, &fx.infra, &Fixed(true, Cell::new(0)))
+                .unwrap_err()
+                .code,
+            ErrorCode::OperationInProgress
+        );
+        drop(held);
+        assert_eq!(download_calls(&bin), 0);
+        let other = Fx::with_lock(true);
+        assert_eq!(
+            prepare_index_models(&other.ctx, &other.infra, &Fixed(true, Cell::new(0)))
+                .unwrap_err()
+                .code,
+            ErrorCode::AnotherInstance
+        );
+    }
+
+    #[test]
+    fn prepare_index_models_with_an_invalid_repository_is_refused_before_any_process() {
+        let fx = Fx::new();
+        let accept = Fixed(true, Cell::new(0));
+        let err = prepare_index_models(&fx.ctx, &fx.infra, &accept).unwrap_err();
+        assert_eq!(err.code, ErrorCode::RepoInvalid);
+        assert_eq!(accept.1.get(), 0);
+    }
+
+    #[test]
+    fn a_failed_download_shows_failed_in_the_snapshot_step_and_never_records() {
+        let (fx, bin, app) = fx_with_index_repo();
+        fs::write(bin.join("download.out"), "").unwrap();
+        fs::write(bin.join("download.code"), "130").unwrap();
+        let err = prepare_index_models(&fx.ctx, &fx.infra, &Fixed(true, Cell::new(0))).unwrap_err();
+        assert_eq!(err.code, ErrorCode::DownloadFailed);
+        let step = fx.infra.index_models_step();
+        assert_eq!(step.state, StepState::Failed);
+        assert_eq!(step.failure, Some(DownloadFailure::Interrupted));
+        assert!(!app.join(index_models::RECORD_FILE).exists());
+        let result = fx
+            .infra
+            .snapshot()
+            .map(|s| s.operations)
+            .unwrap_or_default();
+        assert!(result.iter().all(|o| o.kind != OperationKind::PrepareIndexModels || o.result.is_some()));
+    }
+
+    #[test]
+    fn closing_the_app_during_the_download_ends_the_group_and_records_nothing() {
+        let (fx, bin, app) = fx_with_index_repo();
+        fs::write(bin.join("hang"), "").unwrap();
+        let fx = Arc::new(fx);
+        let runner = {
+            let fx = Arc::clone(&fx);
+            thread::spawn(move || {
+                prepare_index_models(&fx.ctx, &fx.infra, &Fixed(true, Cell::new(0)))
+            })
+        };
+        let deadline = Instant::now() + Duration::from_secs(15);
+        // O grupo do programa fixo (que termina sozinho) não conta: espera o do download.
+        while (download_calls(&bin) == 0 || fx.infra.groups.is_empty()) && Instant::now() < deadline
+        {
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert_eq!(fx.infra.groups.ids().len(), 1, "o grupo do download está registrado");
+        fx.infra.groups.terminate_all(Duration::from_secs(5));
+        let err = runner.join().unwrap().unwrap_err();
+        assert_eq!(err.code, ErrorCode::DownloadFailed);
+        assert!(fx.infra.groups.is_empty());
+        assert!(!app.join(index_models::RECORD_FILE).exists());
+        assert_eq!(fx.infra.index_models_step().state, StepState::Failed);
     }
 }

@@ -605,6 +605,26 @@ impl Confirmer for NativeConfirmer {
     }
 }
 
+/// `prepare_index_models` (feature desktop-index, FR-010 a FR-015): `confirmed` chega como `Value` e é
+/// conferido à mão; mesmo com `true`, o diálogo nativo é mostrado e é ele o controle real do download.
+#[tauri::command]
+pub async fn prepare_index_models(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    confirmed: Option<serde_json::Value>,
+) -> Result<FirstRunStep, AppError> {
+    if let Err(e) = ops::require_confirmed(confirmed.as_ref()) {
+        return state.logged(Err(e));
+    }
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::prepare_index_models(&stack, &infra, &NativeConfirmer { app: app.clone() })
+    })
+    .await;
+    state.logged(result)
+}
+
 /// `start_stack`: a operação roda em segundo plano e o progresso aparece em `InfraSnapshot.operations`.
 #[tauri::command]
 pub async fn start_stack(

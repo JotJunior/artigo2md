@@ -156,41 +156,41 @@ Ref: spec.md FR-010; research.md Decision 5; contracts/external-processes.md §3
 
 Ref: spec.md FR-010, FR-013; Clarifications (opção A, dec-009); research.md Decision 5; data-model.md IndexModelsRecord, EmbedRegistryInfo. Requer: 4.1
 
-- [ ] 4.2.1 Criar `desktop/src-tauri/src/stack/index_models.rs` que executa o programa fixo (`<uv> run --no-sync --project <repo> python -I -c <programa embutido por include_str!>`, prazo 30 s `[PROPOSTA]`) e desserializa a saída com `deny_unknown_fields`
-- [ ] 4.2.2 Tratar saída ≠ 0, JSON inválido ou prazo estourado como `registryUnavailable`, sem tamanho inventado e sem oferecer o download
-- [ ] 4.2.3 Implementar `embedding-models.json` (`schemaVersion`, `completedAt`, `repoPath`, `models [{repoId, revision}]`) com as mesmas garantias de arquivo do pool; a etapa é "preparados" só se o registro existe, é válido e caminho e revisões batem com a leitura atual
-- [ ] 4.2.4 Nunca conferir o cache nem afirmar integridade dos arquivos; apagar o registro ao iniciar um download e quando o worker sair com `modelsUnavailable`
-- [ ] 4.2.5 Testes: registro válido → `done`; revisão diferente → `pending`; repositório diferente → `pending`; arquivo adulterado → descartado; `registryUnavailable` não oferece download
+- [x] 4.2.1 Criar `desktop/src-tauri/src/stack/index_models.rs` que executa o programa fixo (`<uv> run --no-sync --project <repo> python -I -c <programa embutido por include_str!>`, prazo 30 s `[PROPOSTA]`) e desserializa a saída com `deny_unknown_fields`
+- [x] 4.2.2 Tratar saída ≠ 0, JSON inválido ou prazo estourado como `registryUnavailable`, sem tamanho inventado e sem oferecer o download
+- [x] 4.2.3 Implementar `embedding-models.json` (`schemaVersion`, `completedAt`, `repoPath`, `models [{repoId, revision}]`) com as mesmas garantias de arquivo do pool; a etapa é "preparados" só se o registro existe, é válido e caminho e revisões batem com a leitura atual
+- [x] 4.2.4 Nunca conferir o cache nem afirmar integridade dos arquivos; apagar o registro ao iniciar um download e quando o worker sair com `modelsUnavailable`
+- [x] 4.2.5 Testes: registro válido → `done`; revisão diferente → `pending`; repositório diferente → `pending`; arquivo adulterado → descartado; `registryUnavailable` não oferece download
 
 ### 4.3 Etapa `indexModels` em `first_run.rs` e reconhecimento das linhas do download `[A]`
 
 Ref: spec.md FR-010, FR-011, FR-012, US3-1, US3-3, US3-5, US3-6; research.md Decision 6; data-model.md IndexModelsStep; `desktop/src-tauri/src/stack/first_run.rs`. Requer: 4.2
 
-- [ ] 4.3.1 Acrescentar `StepKind::IndexModels` e ampliar `DownloadFailure` com `integrity`, `endpointRefused`, `offlineRefused`, `embeddingsExtraMissing` e `registryUnavailable`, preservando as variantes existentes
-- [ ] 4.3.2 Acrescentar os campos opcionais desta etapa (`currentModel`, `verifiedModels`, `approxSize`, `location`) mantendo `downloadedBytes`/`totalBytes` sempre `null` (nenhum percentual, FR-012)
-- [ ] 4.3.3 Reconhecer as três linhas de `stdout` (`Baixando {repo} (revisão …)`, `{repo}: {n} arquivos conferidos…`, `Os modelos de embeddings estão no cache local e conferidos.`) e atualizar modelo corrente, `itemsDone`/`itemsTotal` e `updatedAt` só a partir delas
-- [ ] 4.3.4 Mapear saída e mensagem fixa de `stderr` para a falha (1 + `Sem acesso à internet:` → `noNetwork`; 1 + `Espaço em disco insuficiente…` → `diskFull`; 1 + `Os arquivos baixados de ` → `integrity`; 1 outra → `other`; 130 ou sinal → `interrupted`; 2 + `HF_ENDPOINT aponta…` → `endpointRefused`; 2 + `O modo offline do Hugging Face` → `offlineRefused`; 3 → `embeddingsExtraMissing`)
-- [ ] 4.3.5 Testes de tabela para cada linha e cada mapeamento, mais um teste de que nenhuma linha desconhecida gera progresso
+- [x] 4.3.1 Acrescentar `StepKind::IndexModels` e ampliar `DownloadFailure` com `integrity`, `endpointRefused`, `offlineRefused`, `embeddingsExtraMissing` e `registryUnavailable`, preservando as variantes existentes
+- [x] 4.3.2 Acrescentar os campos opcionais desta etapa (`currentModel`, `verifiedModels`, `approxSize`, `location`) mantendo `downloadedBytes`/`totalBytes` sempre `null` (nenhum percentual, FR-012)
+- [x] 4.3.3 Reconhecer as três linhas de `stdout` (`Baixando {repo} (revisão …)`, `{repo}: {n} arquivos conferidos…`, `Os modelos de embeddings estão no cache local e conferidos.`) e atualizar modelo corrente, `itemsDone`/`itemsTotal` e `updatedAt` só a partir delas
+- [x] 4.3.4 Mapear saída e mensagem fixa de `stderr` para a falha (1 + `Sem acesso à internet:` → `noNetwork`; 1 + `Espaço em disco insuficiente…` → `diskFull`; 1 + `Os arquivos baixados de ` → `integrity`; 1 outra → `other`; 130 ou sinal → `interrupted`; 2 + `HF_ENDPOINT aponta…` → `endpointRefused`; 2 + `O modo offline do Hugging Face` → `offlineRefused`; 3 → `embeddingsExtraMissing`)
+- [x] 4.3.5 Testes de tabela para cada linha e cada mapeamento, mais um teste de que nenhuma linha desconhecida gera progresso
 
 ### 4.4 Comando `prepare_index_models` com espaço livre, diálogo nativo e registro `[C]`
 
 Ref: spec.md FR-011, FR-013, FR-014, FR-015, US3-2, US3-4, US3-8; research.md Decisions 6 e 7; contracts/tauri-commands.md (`prepare_index_models`); Constitution I. Requer: 2.2, 4.2, 4.3
 
-- [ ] 4.4.1 Implementar `prepare_index_models` desserializando `confirmed` como `serde_json::Value` e conferindo à mão (ausente, não booleano ou `false` → `confirmationRequired`)
-- [ ] 4.4.2 Implementar a ordem: ler registro de integridade (falha → `registryUnavailable`) → medir espaço livre com `free_bytes` no ancestral existente do cache `~/.cache/huggingface/hub` (faltando → `diskFull` com `required` e `free`, sem processo, FR-015) → diálogo nativo (`NativeConfirmer`) com o texto de internet só nesta etapa, tamanho do registro, local e "preparados é o último download concluído pelo app" → apagar `embedding-models.json` → lançar o download
-- [ ] 4.4.3 Lançar `<uv> run --no-sync --project <repo> artigo2md embed-worker --download-models` com `for_uv()` sem `HF_HUB_OFFLINE` e sem credenciais, num grupo registrado em `groups` (entra em `terminate_all` do fechamento), prazo de 4 h
-- [ ] 4.4.4 Gravar `embedding-models.json` só com saída 0 e a linha de conclusão lida; falha, interrupção ou fechamento do app nunca gravam registro
-- [ ] 4.4.5 Garantir que nada é baixado ao abrir o app, ao iniciar o worker nem ao pedir indexação (FR-014) e que o download não é recusado por haver worker de embeddings ativo
-- [ ] 4.4.6 Testes: sem confirmação nada executa; espaço insuficiente (`index_models_refuses_when_free_space_is_short`) não lança processo; interrupção (`FAKE_UV` em modo `interrupt`, saída 130) deixa `failed`/`interrupted` sem registro; sucesso grava registro com as duas revisões; reabertura não pede novo download
+- [x] 4.4.1 Implementar `prepare_index_models` desserializando `confirmed` como `serde_json::Value` e conferindo à mão (ausente, não booleano ou `false` → `confirmationRequired`)
+- [x] 4.4.2 Implementar a ordem: ler registro de integridade (falha → `registryUnavailable`) → medir espaço livre com `free_bytes` no ancestral existente do cache `~/.cache/huggingface/hub` (faltando → `diskFull` com `required` e `free`, sem processo, FR-015) → diálogo nativo (`NativeConfirmer`) com o texto de internet só nesta etapa, tamanho do registro, local e "preparados é o último download concluído pelo app" → apagar `embedding-models.json` → lançar o download
+- [x] 4.4.3 Lançar `<uv> run --no-sync --project <repo> artigo2md embed-worker --download-models` com `for_uv()` sem `HF_HUB_OFFLINE` e sem credenciais, num grupo registrado em `groups` (entra em `terminate_all` do fechamento), prazo de 4 h
+- [x] 4.4.4 Gravar `embedding-models.json` só com saída 0 e a linha de conclusão lida; falha, interrupção ou fechamento do app nunca gravam registro
+- [x] 4.4.5 Garantir que nada é baixado ao abrir o app, ao iniciar o worker nem ao pedir indexação (FR-014) e que o download não é recusado por haver worker de embeddings ativo
+- [x] 4.4.6 Testes: sem confirmação nada executa; espaço insuficiente (`index_models_refuses_when_free_space_is_short`) não lança processo; interrupção (`FAKE_UV` em modo `interrupt`, saída 130) deixa `failed`/`interrupted` sem registro; sucesso grava registro com as duas revisões; reabertura não pede novo download
 
 ### 4.5 Ligar o registro de modelos ao worker de embeddings `[A]`
 
 Ref: spec.md FR-002, FR-004, FR-013, US2-4; research.md Decisions 4 e 5; contracts/tauri-commands.md (`start_embed_worker`). Requer: 2.2, 3.2, 3.4, 4.2
 
-- [ ] 4.5.1 Acrescentar a `start_embed_worker` a pré-condição de modelos preparados: registro ausente ou diferente do registro de integridade atual devolve `indexModelsMissing` sem processo e sem baixar nada, depois da conferência de repositório e stack e antes da de operação em curso
-- [ ] 4.5.2 Quando `translate_embed_exit` devolver `modelsUnavailable`, apagar `embedding-models.json` e devolver a etapa de modelos a "pendente" (a interface leva a "Preparar modelos de indexação" e exige nova confirmação)
-- [ ] 4.5.3 Teste: com modelos pendentes, "iniciar worker" recusa com `indexModelsMissing`, nenhum processo é lançado e nenhum download ocorre (US2-4)
-- [ ] 4.5.4 Teste com `FAKE_UV`: saída 1 antes da linha de modelos carregados apaga o registro; saída 1 depois dela mantém o registro
+- [x] 4.5.1 Acrescentar a `start_embed_worker` a pré-condição de modelos preparados: registro ausente ou diferente do registro de integridade atual devolve `indexModelsMissing` sem processo e sem baixar nada, depois da conferência de repositório e stack e antes da de operação em curso
+- [x] 4.5.2 Quando `translate_embed_exit` devolver `modelsUnavailable`, apagar `embedding-models.json` e devolver a etapa de modelos a "pendente" (a interface leva a "Preparar modelos de indexação" e exige nova confirmação)
+- [x] 4.5.3 Teste: com modelos pendentes, "iniciar worker" recusa com `indexModelsMissing`, nenhum processo é lançado e nenhum download ocorre (US2-4)
+- [x] 4.5.4 Teste com `FAKE_UV`: saída 1 antes da linha de modelos carregados apaga o registro; saída 1 depois dela mantém o registro
 
 ---
 

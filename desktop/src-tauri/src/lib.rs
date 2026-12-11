@@ -317,6 +317,7 @@ pub fn run() {
             commands::resolve_previous_embed_worker,
             commands::prepare_images,
             commands::prepare_models,
+            commands::prepare_index_models,
             project_commands::check_api,
             project_commands::list_projects,
             project_commands::create_project,

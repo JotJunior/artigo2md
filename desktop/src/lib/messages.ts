@@ -533,6 +533,7 @@ export const messages = {
   firstRunAllDone: "As imagens e os modelos já estão preparados. Nenhum download será pedido.",
   stepImages: "Imagens da infraestrutura",
   stepModels: "Modelos de conversão",
+  stepIndexModels: "Modelos de indexação",
   approxSizeLabel: "Tamanho aproximado",
   locationLabel: "Onde ficam os arquivos",
   prepareImages: "Preparar imagens",
@@ -1243,6 +1244,7 @@ export const summaryLabels: Record<Summary, string> = {
 export const stepNames: Record<StepKind, string> = {
   images: messages.stepImages,
   models: messages.stepModels,
+  indexModels: messages.stepIndexModels,
 };
 
 export const stepStateLabels: Record<StepState, string> = {
@@ -1252,13 +1254,22 @@ export const stepStateLabels: Record<StepState, string> = {
   failed: "falhou",
 };
 
-export const stepItemNames: Record<StepKind, string> = { images: "imagens", models: "modelos" };
+export const stepItemNames: Record<StepKind, string> = {
+  images: "imagens",
+  models: "modelos",
+  indexModels: "modelos de indexação",
+};
 
 export const downloadFailureMessages: Record<DownloadFailure, string> = {
   noNetwork: "Sem conexão com a internet. Conecte-se e tente de novo.",
   diskFull: "O disco ficou cheio durante o download. Libere espaço e tente de novo.",
   interrupted: "O download foi interrompido. Tente de novo para retomar.",
   other: "O download falhou por um motivo não identificado. Veja os detalhes técnicos e tente de novo.",
+  integrity: "Os arquivos baixados não conferem com o registro de integridade. Tente de novo.",
+  endpointRefused: "O endereço de download dos modelos foi alterado no ambiente e o app recusou o download.",
+  offlineRefused: "O modo offline do Hugging Face está ligado no ambiente e o app recusou o download.",
+  embeddingsExtraMissing: "Faltam as dependências de indexação no repositório. Rode `uv sync --extra embeddings` e tente de novo.",
+  registryUnavailable: "Não foi possível ler o registro de integridade dos modelos. O download não foi oferecido.",
 };
 
 export const operationKindLabels: Record<OperationKind, string> = {
@@ -1268,6 +1279,7 @@ export const operationKindLabels: Record<OperationKind, string> = {
   stopWorkers: "Parando os workers",
   prepareImages: "Preparando as imagens da infraestrutura",
   prepareModels: "Preparando os modelos de conversão",
+  prepareIndexModels: "Preparando os modelos de indexação",
   startTunnel: "Ligando o túnel",
   stopTunnel: "Desligando o túnel",
   cutAccess: "Cortando o acesso externo",

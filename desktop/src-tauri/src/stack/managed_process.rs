@@ -59,24 +59,34 @@ fn record_path(dir: &Path, file: &str) -> PathBuf {
     dir.join(file)
 }
 
-/// Lê `dir/file`. Falha fechada: qualquer dúvida vira `Invalid`.
-pub fn read_record(dir: &Path, file: &str) -> RecordRead {
+/// Leitura de um arquivo JSON privado de `app_data_dir`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JsonRead<T> {
+    Absent,
+    Valid(T),
+    /// Ilegível, de outro dono, com permissão aberta ou fora do esquema.
+    Invalid,
+}
+
+/// Lê `dir/file` como JSON: só arquivo comum do dono atual, sem permissão para grupo/outros, aberto
+/// com `O_NOFOLLOW` e de até 64 KiB. Falha fechada: qualquer dúvida vira `Invalid`.
+pub fn read_private_json<T: serde::de::DeserializeOwned>(dir: &Path, file: &str) -> JsonRead<T> {
     let mut handle = match OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
         .open(record_path(dir, file))
     {
         Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return RecordRead::Absent,
-        Err(_) => return RecordRead::Invalid,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return JsonRead::Absent,
+        Err(_) => return JsonRead::Invalid,
     };
     let Ok(meta) = handle.metadata() else {
-        return RecordRead::Invalid;
+        return JsonRead::Invalid;
     };
     // SAFETY: `geteuid` não tem pré-condições.
     let uid = unsafe { libc::geteuid() };
     if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
-        return RecordRead::Invalid;
+        return JsonRead::Invalid;
     }
     let mut bytes = Vec::new();
     if Read::by_ref(&mut handle)
@@ -84,20 +94,18 @@ pub fn read_record(dir: &Path, file: &str) -> RecordRead {
         .read_to_end(&mut bytes)
         .is_err()
     {
-        return RecordRead::Invalid;
+        return JsonRead::Invalid;
     }
-    match serde_json::from_slice::<ProcessRecord>(&bytes) {
-        Ok(r) if r.schema_version == RECORD_SCHEMA && r.pid > 1 && r.pgid > 1 => {
-            RecordRead::Valid(r)
-        }
-        _ => RecordRead::Invalid,
+    match serde_json::from_slice::<T>(&bytes) {
+        Ok(value) => JsonRead::Valid(value),
+        Err(_) => JsonRead::Invalid,
     }
 }
 
 /// Grava `dir/file` de forma atômica (temporário `file.tmp` + `rename`), `0600`, `O_NOFOLLOW`.
-pub fn write_record(dir: &Path, file: &str, record: &ProcessRecord) -> AppResult<()> {
+pub fn write_private_json<T: Serialize>(dir: &Path, file: &str, value: &T) -> AppResult<()> {
     ensure_private_dir(dir)?;
-    let json = serde_json::to_vec_pretty(record)
+    let json = serde_json::to_vec_pretty(value)
         .map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))?;
     let temp = dir.join(format!("{file}.tmp"));
     {
@@ -113,6 +121,22 @@ pub fn write_record(dir: &Path, file: &str, record: &ProcessRecord) -> AppResult
     }
     fs::rename(&temp, record_path(dir, file))?;
     Ok(())
+}
+
+/// Lê `dir/file`. Falha fechada: qualquer dúvida vira `Invalid`.
+pub fn read_record(dir: &Path, file: &str) -> RecordRead {
+    match read_private_json::<ProcessRecord>(dir, file) {
+        JsonRead::Absent => RecordRead::Absent,
+        JsonRead::Valid(r) if r.schema_version == RECORD_SCHEMA && r.pid > 1 && r.pgid > 1 => {
+            RecordRead::Valid(r)
+        }
+        _ => RecordRead::Invalid,
+    }
+}
+
+/// Grava `dir/file` de forma atômica (temporário `file.tmp` + `rename`), `0600`, `O_NOFOLLOW`.
+pub fn write_record(dir: &Path, file: &str, record: &ProcessRecord) -> AppResult<()> {
+    write_private_json(dir, file, record)
 }
 
 pub fn remove_record(dir: &Path, file: &str) {

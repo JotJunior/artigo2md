@@ -18,6 +18,7 @@
 //!   `crashed`, sem reinício automático (FR-004).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -28,6 +29,7 @@ use serde::Serialize;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::stack::clock;
 use crate::stack::exec::{self, ExecOutcome, ExecSpec, Stream};
+use crate::stack::index_models;
 pub use crate::stack::managed_process::RecordRead;
 use crate::stack::managed_process::{
     self, check_group, group_gone, now_secs, signal_group, signal_pid, wait_until, GroupCheck,
@@ -279,6 +281,9 @@ struct Shared {
     record_dir: Option<PathBuf>,
     inspector: Arc<dyn ProcInspector>,
     timings: EmbedTimings,
+    /// O worker saiu com `modelsUnavailable` e o registro de modelos foi descartado: a etapa de
+    /// modelos de indexação deve voltar a "pendente" (FR-013; lido por `InfraState`).
+    models_invalidated: AtomicBool,
 }
 
 /// Gerente do worker de embeddings: estado exibido (`EmbedWorker`) e processo em execução.
@@ -323,12 +328,31 @@ impl EmbedWorkerManager {
                 record_dir,
                 inspector,
                 timings,
+                models_invalidated: AtomicBool::new(false),
             }),
         }
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.shared.lock()
+    }
+
+    /// Pasta de dados do app onde ficam os registros (`embed-worker.json`, `embedding-models.json`);
+    /// `None` quando o registro em disco está desligado.
+    pub fn record_dir(&self) -> Option<PathBuf> {
+        self.shared.record_dir.clone()
+    }
+
+    /// Consome o aviso de que o registro de modelos de indexação foi descartado porque o worker saiu
+    /// com `modelsUnavailable` (FR-013): `true` uma única vez por ocorrência.
+    pub fn take_models_invalidated(&self) -> bool {
+        self.shared.models_invalidated.swap(false, Ordering::SeqCst)
+    }
+
+    /// Testes: simula o aviso de `modelsUnavailable` sem lançar processo.
+    #[cfg(test)]
+    pub fn flag_models_invalidated_for_test(&self) {
+        self.shared.models_invalidated.store(true, Ordering::SeqCst);
     }
 
     /// Estado exibido no retrato, com a hora desta verificação (`checkedAt`, FR-001).
@@ -792,6 +816,15 @@ impl Shared {
         inner.view.exit_reason = Some(reason);
         drop(inner);
         self.remove_record();
+        // Modelos ausentes, adulterados ou fora do registro de integridade: o registro do último
+        // download deixa de valer e a etapa de modelos volta a "pendente" (FR-013). Só esta saída
+        // descarta; uma falha depois dos modelos carregados mantém o registro.
+        if reason == EmbedExitReason::ModelsUnavailable {
+            if let Some(dir) = &self.record_dir {
+                index_models::remove_record(dir);
+            }
+            self.models_invalidated.store(true, Ordering::SeqCst);
+        }
     }
 
     /// Parada calma do worker vivo (próprio ou adotado).
@@ -1383,6 +1416,80 @@ esac
             assert_eq!(mgr.view().state, EmbedWorkerState::Crashed, "{mode}");
             assert_eq!(fx.runs(), 1, "{mode}");
         }
+    }
+
+    fn models_record(fx: &Fx) -> index_models::IndexModelsRecord {
+        index_models::IndexModelsRecord {
+            schema_version: 1,
+            completed_at: "2026-12-10T10:00:00Z".to_string(),
+            repo_path: fx.repo.to_string_lossy().into_owned(),
+            models: vec![index_models::ModelPin {
+                repo_id: "org/embedder".to_string(),
+                revision: "aaaaaaaaaaaaaaaa".to_string(),
+            }],
+        }
+    }
+
+    // ---- desktop-index 4.5: `modelsUnavailable` descarta o registro de modelos ----
+
+    #[test]
+    fn exit_1_before_the_models_line_discards_the_models_record() {
+        let fx = Fx::new();
+        index_models::write_record(&fx.app, &models_record(&fx)).unwrap();
+        fx.mode("exit1");
+        let mgr = fx.manager(quick());
+        mgr.start(fx.params()).unwrap();
+        let view = wait_crashed(&mgr);
+        assert_eq!(view.exit_reason, Some(EmbedExitReason::ModelsUnavailable));
+        assert_eq!(index_models::read_record(&fx.app), index_models::RecordState::Absent);
+        // O aviso para a etapa voltar a "pendente" vale uma vez só.
+        assert!(mgr.take_models_invalidated());
+        assert!(!mgr.take_models_invalidated());
+    }
+
+    #[test]
+    fn exit_1_after_the_models_line_and_other_exits_keep_the_models_record() {
+        // 1 depois da linha de modelos carregados (`after1`), as duas falhas inesperadas fixas e os
+        // demais códigos: o registro continua.
+        for mode in [
+            "after1",
+            "unexpected-a",
+            "unexpected-b",
+            "extra",
+            "exit2",
+            "exit4",
+            "exit5",
+            "exit9",
+            "kill",
+        ] {
+            let fx = Fx::new();
+            index_models::write_record(&fx.app, &models_record(&fx)).unwrap();
+            fx.mode(mode);
+            let mgr = fx.manager(quick());
+            mgr.start(fx.params()).unwrap();
+            let view = wait_crashed(&mgr);
+            assert_ne!(view.exit_reason, Some(EmbedExitReason::ModelsUnavailable), "{mode}");
+            assert!(
+                matches!(index_models::read_record(&fx.app), index_models::RecordState::Valid(_)),
+                "{mode}: o registro deve continuar"
+            );
+            assert!(!mgr.take_models_invalidated(), "{mode}");
+        }
+    }
+
+    #[test]
+    fn a_calm_stop_keeps_the_models_record() {
+        let fx = Fx::new();
+        index_models::write_record(&fx.app, &models_record(&fx)).unwrap();
+        let mgr = fx.manager(quick());
+        mgr.start(fx.params()).unwrap();
+        wait_for("estado running", || mgr.view().state == EmbedWorkerState::Running);
+        mgr.stop(&mut || {}).unwrap();
+        assert!(matches!(
+            index_models::read_record(&fx.app),
+            index_models::RecordState::Valid(_)
+        ));
+        assert!(!mgr.take_models_invalidated());
     }
 
     #[test]
