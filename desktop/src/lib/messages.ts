@@ -220,6 +220,8 @@ export const messages = {
 
   // Códigos de erro da infraestrutura (contracts/tauri-commands.md, "Error Responses")
   infraError_operationInProgress: "Outra operação da infraestrutura já está em andamento. Aguarde ela terminar.",
+  infraError_indexModelsMissing:
+    "Os modelos de indexação ainda não foram preparados. Prepare-os na lista da primeira execução antes de iniciar o worker de embeddings.",
   infraError_anotherInstance: "Outra janela do artigo2md já controla a infraestrutura. Use aquela janela para iniciar ou parar.",
   infraError_dockerNotReady: "O Docker ainda não está pronto. Abra o Docker Desktop, o OrbStack ou o colima e tente de novo.",
   infraError_repoInvalid: "A pasta do repositório do artigo2md não passou na verificação. Confira a pasta nas Configurações.",
@@ -1128,6 +1130,8 @@ export function errorMessage(code: ErrorCode, context: ErrorContext = "document"
       return messages.sharingError_tunnelRunning;
     case "composeProfilesSet":
       return messages.sharingError_composeProfilesSet;
+    case "indexModelsMissing":
+      return messages.infraError_indexModelsMissing;
   }
 }
 

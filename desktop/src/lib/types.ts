@@ -49,6 +49,7 @@ export const ERROR_CODES = [
   "tunnelStopFailed",
   "tunnelRunning",
   "composeProfilesSet",
+  "indexModelsMissing",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

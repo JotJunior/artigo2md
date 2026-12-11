@@ -11,20 +11,27 @@
 //! - **Término inesperado**: uma thread aguarda o filho; o código vira `WorkerExitReason`, o estado
 //!   `crashed`, sem reinício automático.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+#[cfg(test)]
+use crate::stack::managed_process::pid_gone;
+#[cfg(test)]
+use std::fs;
+#[cfg(test)]
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::stack::exec::{self, ExecOutcome, ExecSpec, Stream};
-use crate::stack::instance_lock::ensure_private_dir;
+pub use crate::stack::managed_process::RecordRead;
+use crate::stack::managed_process::{
+    self, check_group, group_gone, now_secs, signal_group, signal_pid, wait_until, GroupCheck,
+    ProcessRecord, Verdict, RECORD_SCHEMA,
+};
 use crate::stack::procinfo::{ProcInspector, SystemProc};
 use crate::stack::secret::{Masker, Secret};
 
@@ -34,15 +41,12 @@ pub const MAX_LINES: usize = 200;
 pub const SHUTDOWN_TIMEOUT_SECS: u32 = 30;
 /// Nome do registro na pasta de dados do app do Tauri.
 pub const RECORD_FILE: &str = "worker-pool.json";
-const RECORD_TEMP: &str = "worker-pool.json.tmp";
-const RECORD_SCHEMA: u32 = 1;
 /// Aviso fixo de M8 quando o processo anterior não pôde ser confirmado como worker deste app.
 pub const NOT_VERIFIED_NOTICE: &str = "Não foi possível confirmar com segurança que o processo anterior é um worker deste app; nada foi encerrado. Se ele ainda estiver ativo, encerre-o pelo Monitor de Atividade.";
 /// Um worker não tem tempo máximo próprio; o `ExecSpec` exige um, então usamos um valor que nunca
 /// vence na prática (um ano).
 const WORKER_MAX_RUN: Duration = Duration::from_secs(365 * 24 * 3600);
 const SPAWN_WAIT: Duration = Duration::from_secs(10);
-const POLL: Duration = Duration::from_millis(25);
 
 /// Esperas da parada calma (Decision 12: 30 s do worker + 10 s de junção + 5 s de folga = 45 s).
 #[derive(Debug, Clone, Copy)]
@@ -117,200 +121,25 @@ impl WorkerPool {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Registro do pool (`worker-pool.json`)
+// Registro do pool (`worker-pool.json`): peças genéricas em `managed_process`
 // ---------------------------------------------------------------------------------------------
 
 /// `worker-pool.json` (data-model.md, `WorkerPoolRecord`): atômico, `0600`, `deny_unknown_fields`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkerPoolRecord {
-    pub schema_version: u32,
-    pub pid: i32,
-    pub pgid: i32,
-    /// Início do processo `uv`, em segundos Unix (`proc_pidinfo`).
-    pub started_at: u64,
-    pub repo_path: String,
-}
+pub type WorkerPoolRecord = ProcessRecord;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RecordRead {
-    Absent,
-    Valid(WorkerPoolRecord),
-    /// Ilegível, de outro dono, com permissão aberta ou fora do esquema.
-    Invalid,
-}
-
-fn record_path(dir: &Path) -> PathBuf {
-    dir.join(RECORD_FILE)
-}
+/// Trecho de argv que identifica o worker de conversão (`... artigo2md worker ...`).
+const WORKER_ARGV: [&str; 2] = ["artigo2md", "worker"];
 
 pub fn read_record(dir: &Path) -> RecordRead {
-    let mut file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(record_path(dir))
-    {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return RecordRead::Absent,
-        Err(_) => return RecordRead::Invalid,
-    };
-    let Ok(meta) = file.metadata() else {
-        return RecordRead::Invalid;
-    };
-    // SAFETY: `geteuid` não tem pré-condições.
-    let uid = unsafe { libc::geteuid() };
-    if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
-        return RecordRead::Invalid;
-    }
-    let mut bytes = Vec::new();
-    if Read::by_ref(&mut file)
-        .take(64 * 1024)
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
-        return RecordRead::Invalid;
-    }
-    match serde_json::from_slice::<WorkerPoolRecord>(&bytes) {
-        Ok(r) if r.schema_version == RECORD_SCHEMA && r.pid > 1 && r.pgid > 1 => {
-            RecordRead::Valid(r)
-        }
-        _ => RecordRead::Invalid,
-    }
+    managed_process::read_record(dir, RECORD_FILE)
 }
 
 pub fn write_record(dir: &Path, record: &WorkerPoolRecord) -> AppResult<()> {
-    ensure_private_dir(dir)?;
-    let json = serde_json::to_vec_pretty(record)
-        .map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))?;
-    let temp = dir.join(RECORD_TEMP);
-    {
-        let mut f: File = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(&temp)?;
-        f.write_all(&json)?;
-        f.sync_all()?;
-    }
-    fs::rename(&temp, record_path(dir))?;
-    Ok(())
+    managed_process::write_record(dir, RECORD_FILE, record)
 }
 
 pub fn remove_record(dir: &Path) {
-    let _ = fs::remove_file(record_path(dir));
-}
-
-// ---------------------------------------------------------------------------------------------
-// Sinais e conferências (M8)
-// ---------------------------------------------------------------------------------------------
-
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
-/// Nenhum processo no grupo: `killpg(pgid, 0)` falha com `ESRCH` (Decision 12).
-fn group_gone(pgid: i32) -> bool {
-    // SAFETY: `killpg` só recebe inteiros; o sinal 0 apenas testa a existência do grupo.
-    let rc = unsafe { libc::killpg(pgid, 0) };
-    rc == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
-}
-
-fn pid_gone(pid: i32) -> bool {
-    // SAFETY: `kill` só recebe inteiros; o sinal 0 apenas testa a existência do processo.
-    let rc = unsafe { libc::kill(pid, 0) };
-    rc == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
-}
-
-fn signal_pid(pid: i32, signal: libc::c_int) {
-    // SAFETY: só inteiros; chamado depois da conferência de M8 (ou sobre um filho próprio).
-    unsafe {
-        libc::kill(pid, signal);
-    }
-}
-
-fn signal_group(pgid: i32, signal: libc::c_int) {
-    // SAFETY: só inteiros; chamado depois da conferência de M8.
-    unsafe {
-        libc::killpg(pgid, signal);
-    }
-}
-
-fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + limit;
-    loop {
-        if done() {
-            return true;
-        }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(POLL);
-    }
-}
-
-/// Resultado de conferir os membros de um grupo antes de qualquer sinal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum GroupCheck {
-    /// Há membros e todos começaram em `startedAt` ou depois, no grupo esperado.
-    Valid,
-    /// Nenhum membro vivo.
-    Empty,
-    /// Algum membro começou antes de `startedAt` ou está em outro grupo: não é nosso.
-    Foreign,
-    /// A listagem falhou: não confirmado.
-    Unknown,
-}
-
-fn check_group(inspector: &dyn ProcInspector, pgid: i32, started_at: u64) -> GroupCheck {
-    let Some(members) = inspector.group_members(pgid) else {
-        return GroupCheck::Unknown;
-    };
-    let mut seen = 0;
-    for pid in members {
-        // Membro que sumiu (ou zumbi) entre a listagem e a consulta: não conta.
-        let Some(start) = inspector.start_time(pid) else {
-            continue;
-        };
-        if start < started_at {
-            return GroupCheck::Foreign;
-        }
-        if inspector.group_of(pid).is_some_and(|g| g != pgid) {
-            return GroupCheck::Foreign;
-        }
-        seen += 1;
-    }
-    if seen == 0 {
-        GroupCheck::Empty
-    } else {
-        GroupCheck::Valid
-    }
-}
-
-/// Resultado da conferência completa de um registro de sessão anterior.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    /// O processo do registro não existe mais (ou o PID foi reutilizado): nada a fazer.
-    Gone,
-    Verified,
-    /// Existe algo, mas não deu para confirmar que é o worker deste app: nenhum sinal.
-    Unverified,
-}
-
-fn same_path(a: &Path, b: &Path) -> bool {
-    match (fs::canonicalize(a), fs::canonicalize(b)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
-}
-
-fn has_worker_args(args: &[String]) -> bool {
-    args.windows(2)
-        .any(|w| w[0] == "artigo2md" && w[1] == "worker")
+    managed_process::remove_record(dir, RECORD_FILE);
 }
 
 fn verify_orphan(
@@ -318,32 +147,7 @@ fn verify_orphan(
     record: &WorkerPoolRecord,
     uv: Option<&Path>,
 ) -> Verdict {
-    match inspector.start_time(record.pid) {
-        None if pid_gone(record.pid) => return Verdict::Gone,
-        None => return Verdict::Unverified,
-        // Horário diferente: o PID foi reutilizado por outro processo; o worker de antes se foi.
-        Some(start) if start != record.started_at => return Verdict::Gone,
-        Some(_) => {}
-    }
-    if inspector.group_of(record.pid) != Some(record.pgid) {
-        return Verdict::Unverified;
-    }
-    let (Some(exe), Some(uv)) = (inspector.exe_path(record.pid), uv) else {
-        return Verdict::Unverified;
-    };
-    if !same_path(&exe, uv) {
-        return Verdict::Unverified;
-    }
-    if !inspector
-        .args(record.pid)
-        .is_some_and(|args| has_worker_args(&args))
-    {
-        return Verdict::Unverified;
-    }
-    match check_group(inspector, record.pgid, record.started_at) {
-        GroupCheck::Valid => Verdict::Verified,
-        _ => Verdict::Unverified,
-    }
+    managed_process::verify_orphan(inspector, record, uv, &WORKER_ARGV)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -907,13 +711,12 @@ impl Shared {
     }
 
     fn kill_leftovers(&self, pgid: i32, started_at: u64) {
-        if group_gone(pgid) {
-            return;
-        }
-        if check_group(self.inspector.as_ref(), pgid, started_at) == GroupCheck::Valid {
-            signal_group(pgid, libc::SIGKILL);
-            wait_until(self.timings.kill_wait, || group_gone(pgid));
-        }
+        managed_process::kill_leftovers(
+            self.inspector.as_ref(),
+            pgid,
+            started_at,
+            self.timings.kill_wait,
+        );
     }
 
     /// Parada calma do pool vivo (próprio ou adotado).

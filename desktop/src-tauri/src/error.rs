@@ -66,11 +66,13 @@ pub enum ErrorCode {
     TunnelRunning,
     /// `COMPOSE_PROFILES` no `stack/.env` (FR-043, R7): o Compose subiria o `cloudflared` sem o aviso.
     ComposeProfilesSet,
+    /// desktop-index (contracts/tauri-commands.md): etapa de modelos de indexação fora de `done`.
+    IndexModelsMissing,
 }
 
 impl ErrorCode {
     /// Todos os códigos, na ordem de `ERROR_CODES` em `desktop/src/lib/types.ts`.
-    pub const ALL: [ErrorCode; 47] = [
+    pub const ALL: [ErrorCode; 48] = [
         ErrorCode::NoFolderOpen,
         ErrorCode::FolderUnavailable,
         ErrorCode::PermissionDenied,
@@ -118,6 +120,7 @@ impl ErrorCode {
         ErrorCode::TunnelStopFailed,
         ErrorCode::TunnelRunning,
         ErrorCode::ComposeProfilesSet,
+        ErrorCode::IndexModelsMissing,
     ];
 
     /// Nome camelCase do código, para o log.
@@ -170,6 +173,7 @@ impl ErrorCode {
             ErrorCode::TunnelStopFailed => "tunnelStopFailed",
             ErrorCode::TunnelRunning => "tunnelRunning",
             ErrorCode::ComposeProfilesSet => "composeProfilesSet",
+            ErrorCode::IndexModelsMissing => "indexModelsMissing",
         }
     }
 }
@@ -387,6 +391,22 @@ mod tests {
             .map(|c| c.as_str().to_string())
             .collect();
         assert_eq!(rust_codes, ts_codes);
+    }
+
+    /// desktop-index 2.2.4 (contracts/tauri-commands.md): `indexModelsMissing` serializa como literal, sem `detail`.
+    #[test]
+    fn index_models_missing_serializes_as_literal_without_detail() {
+        let json = serde_json::to_value(AppError::new(
+            ErrorCode::IndexModelsMissing,
+            "/Users/x/.cache/huggingface/hub",
+        ))
+        .unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"code": "indexModelsMissing", "detail": null})
+        );
+        assert_eq!(ErrorCode::IndexModelsMissing.as_str(), "indexModelsMissing");
+        assert!(ErrorCode::ALL.contains(&ErrorCode::IndexModelsMissing));
     }
 
     /// desktop-sharing 2.1.1 (contracts/tauri-commands.md, "Error Responses"): os seis códigos novos do túnel,

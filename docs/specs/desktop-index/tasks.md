@@ -68,21 +68,21 @@ Ref: spec.md FR-027, FR-026, FR-031, US5-6, tabela "Contratos consumidos" (linha
 
 Ref: research.md Decision 1; plan.md Riscos ("Regressão no pool"); `desktop/src-tauri/src/stack/pool.rs`. Requer: nenhuma
 
-- [ ] 2.1.1 Antes de mexer no código, rodar `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e registrar a linha-base verde dos testes de `pool.rs`
-- [ ] 2.1.2 Criar `desktop/src-tauri/src/stack/managed_process.rs` movendo, parametrizadas pelo nome do arquivo de registro e pelo trecho de argv esperado, as funções genéricas de registro atômico (`write_record`/`read_record`), conferência de grupo (`check_group`, `group_gone`, `wait_until`), `kill_leftovers` e `verify_orphan`
-- [ ] 2.1.3 Fazer `pool.rs` chamar o módulo novo sem alterar nenhum comportamento observável (nomes de arquivo, mensagens, prazos e ordem dos sinais idênticos)
-- [ ] 2.1.4 Garantir que o registro continue gravado de forma atômica, `0600`, com `O_NOFOLLOW` e dono conferido, e que nenhum sinal seja enviado sem conferir os membros do grupo (invariante preservada, com teste existente apontado)
-- [ ] 2.1.5 Rodar a suíte completa de Rust de novo e confirmar que os testes existentes de `pool.rs` (por exemplo `unexpected_exits_are_translated_and_never_restarted`) continuam passando sem edição
-- [ ] 2.1.6 Escrever testes unitários do `managed_process.rs` para registro (round-trip, arquivo adulterado, dono errado) e conferência de órfão (argv diferente, hora de início diferente, pgid diferente → nenhum sinal)
+- [x] 2.1.1 Antes de mexer no código, rodar `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e registrar a linha-base verde dos testes de `pool.rs`
+- [x] 2.1.2 Criar `desktop/src-tauri/src/stack/managed_process.rs` movendo, parametrizadas pelo nome do arquivo de registro e pelo trecho de argv esperado, as funções genéricas de registro atômico (`write_record`/`read_record`), conferência de grupo (`check_group`, `group_gone`, `wait_until`), `kill_leftovers` e `verify_orphan`
+- [x] 2.1.3 Fazer `pool.rs` chamar o módulo novo sem alterar nenhum comportamento observável (nomes de arquivo, mensagens, prazos e ordem dos sinais idênticos)
+- [x] 2.1.4 Garantir que o registro continue gravado de forma atômica, `0600`, com `O_NOFOLLOW` e dono conferido, e que nenhum sinal seja enviado sem conferir os membros do grupo (invariante preservada, com teste existente apontado)
+- [x] 2.1.5 Rodar a suíte completa de Rust de novo e confirmar que os testes existentes de `pool.rs` (por exemplo `unexpected_exits_are_translated_and_never_restarted`) continuam passando sem edição
+- [x] 2.1.6 Escrever testes unitários do `managed_process.rs` para registro (round-trip, arquivo adulterado, dono errado) e conferência de órfão (argv diferente, hora de início diferente, pgid diferente → nenhum sinal)
 
 ### 2.2 Acrescentar `ErrorCode::IndexModelsMissing` e tipos de erro do índice `[A]`
 
 Ref: contracts/tauri-commands.md (código novo `indexModelsMissing`); `desktop/src-tauri/src/error.rs`. Requer: nenhuma
 
-- [ ] 2.2.1 Acrescentar a variante `IndexModelsMissing` ao `ErrorCode` serializada como `indexModelsMissing`, sem alterar as variantes existentes
-- [ ] 2.2.2 Conferir que o `Serialize` de `AppError` continua devolvendo `{code, detail: null}` com o detalhe só no registro do app (FR-036)
-- [ ] 2.2.3 Espelhar o código no tipo de erro da interface (`desktop/src/lib/types.ts`) e na tabela de erros de `api-errors.ts` com o texto genérico em português
-- [ ] 2.2.4 Escrever teste que serializa o código novo e confere o literal `indexModelsMissing` e a ausência de `detail`
+- [x] 2.2.1 Acrescentar a variante `IndexModelsMissing` ao `ErrorCode` serializada como `indexModelsMissing`, sem alterar as variantes existentes
+- [x] 2.2.2 Conferir que o `Serialize` de `AppError` continua devolvendo `{code, detail: null}` com o detalhe só no registro do app (FR-036)
+- [x] 2.2.3 Espelhar o código no tipo de erro da interface (`desktop/src/lib/types.ts`) e na tabela de erros de `api-errors.ts` com o texto genérico em português
+- [x] 2.2.4 Escrever teste que serializa o código novo e confere o literal `indexModelsMissing` e a ausência de `detail`
 
 ---
 
@@ -147,10 +147,10 @@ Ref: spec.md FR-001, FR-006, US2-11, US2-12; research.md Decision 13; `desktop/s
 
 Ref: spec.md FR-010; research.md Decision 5; contracts/external-processes.md §3; `src/artigo2md/embedding/model_registry.py` (`MODELS`, `RegisteredFile`). Requer: nenhuma
 
-- [ ] 4.1.1 Conferir em `model_registry.py` os nomes reais de `MODELS`, `repo_id`, `revision`, `files` e `size` antes de escrever o programa (nada de supor atributo)
-- [ ] 4.1.2 Criar `desktop/src-tauri/src/stack/embed_registry_probe.py` que importa só `artigo2md.embedding.model_registry` e imprime uma linha JSON `{"models": [{"repo_id", "revision", "bytes"}], "total_bytes"}`, sem rede e sem valor vindo da pessoa
-- [ ] 4.1.3 Criar `tests/test_desktop_embed_registry_probe.py` que executa o mesmo arquivo (com `python -I`) e compara a saída com `MODELS` (soma de `size` por modelo e total)
-- [ ] 4.1.4 Conferir que o teste quebra se um atributo do registro for renomeado (a suíte falha e não o app) e rodar `uv run pytest` no arquivo
+- [x] 4.1.1 Conferir em `model_registry.py` os nomes reais de `MODELS`, `repo_id`, `revision`, `files` e `size` antes de escrever o programa (nada de supor atributo)
+- [x] 4.1.2 Criar `desktop/src-tauri/src/stack/embed_registry_probe.py` que importa só `artigo2md.embedding.model_registry` e imprime uma linha JSON `{"models": [{"repo_id", "revision", "bytes"}], "total_bytes"}`, sem rede e sem valor vindo da pessoa
+- [x] 4.1.3 Criar `tests/test_desktop_embed_registry_probe.py` que executa o mesmo arquivo (com `python -I`) e compara a saída com `MODELS` (soma de `size` por modelo e total)
+- [x] 4.1.4 Conferir que o teste quebra se um atributo do registro for renomeado (a suíte falha e não o app) e rodar `uv run pytest` no arquivo
 
 ### 4.2 Registro de download e validade da etapa em `index_models.rs` `[A]`
 

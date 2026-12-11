@@ -13,6 +13,7 @@ pub mod images;
 pub mod instance_lock;
 pub mod lifecycle;
 pub mod locate;
+pub mod managed_process;
 pub mod models;
 pub mod ops;
 pub mod pool;
