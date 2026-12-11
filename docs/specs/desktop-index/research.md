@@ -240,6 +240,8 @@ geração/ticket de `projects.svelte.ts:76-83` para descartar respostas atrasada
 e depois de cada ação. Falha de consulta: mantém o último valor, marca "sem resposta" com a hora da última leitura bem
 sucedida e tenta de novo no próximo ciclo; o valor antigo nunca é apresentado como atual.
 
+**Medido (tarefa 9.4.1)**: o intervalo de 2 s foi confirmado com relógio falso (`desktop/tests/index-measure.test.ts`): a mudança da API aparece em 2000 ms no pior caso, dentro dos 5 s de SC-003; "sem resposta" aparece em 7000 ms (2 s + prazo de leitura de 5 s). A origem do valor continua sendo escolha de desenho.
+
 **Anúncio a leitor de tela** `[PROPOSTA]` (FR-035, tarefa 1.2): o progresso lido por consulta NÃO é reanunciado a cada ciclo de 2 s. Região ao vivo educada (`role="status"`, `aria-live="polite"`) recebe texto só em mudança de estado do pedido, em marcos de 25% e na conclusão, com intervalo mínimo de 10 s entre anúncios de progresso; "sem resposta" e retomada entram na mesma região; erros vão a `role="alert"`. Os valores 25% e 10 s são parâmetros de desenho a validar na verificação manual com VoiceOver (SC-011).
 
 **Rationale**: 2 s + até 2 s de prazo de conexão (`API_CONNECT_TIMEOUT_MS`) ficam abaixo da meta de 5 s de FR-018/SC-003.
@@ -275,7 +277,7 @@ mesmo `CLOSE_CEILING` de 60 s (`ops.rs:40`); `close_work_pending` (`ops.rs:717`)
 embeddings ativo. `compute_summary` (`stack/mod.rs:79-97`) **não** muda: continua olhando só runtime, os três serviços e
 o pool, e um teste novo afirma que o worker de embeddings parado não rebaixa o indicador (FR-001, US2-12).
 Prazos do gerente `[PROPOSTA — a validar na medição de SC-005]`: `term_wait` 30 s depois do `SIGTERM` ao `uv`,
-`kill_wait` 5 s depois do `SIGKILL` ao grupo. O `embed-worker` não tem opção de prazo de encerramento; parado ocioso,
+`kill_wait` 5 s depois do `SIGKILL` ao grupo. **Confirmado (tarefa 9.4.2)**: 30 s + 5 s = 35 s cabem nos 60 s de SC-005 (teste `the_default_stop_budget_fits_inside_sixty_seconds`); com fakes, a parada deixa o grupo vazio com filho vivo durante o carregamento dos modelos e em lote em inferência. A medição com modelos reais fica pendente (cenário 3 do quickstart). O `embed-worker` não tem opção de prazo de encerramento; parado ocioso,
 ele sai em até `POLL_SECONDS = 1.0` (`service.py:92,368`), mas um lote em inferência não é interrompido
 (`model_process.py:402-431`), e durante o carregamento dos modelos o `SIGTERM` usa o comportamento padrão do Python
 (sem tratador instalado antes de `run()`, `service.py:207-222`), o que pode deixar o filho `spawn`

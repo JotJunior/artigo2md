@@ -380,19 +380,19 @@ Ref: spec.md FR-032, FR-036, US8-1, US8-4; quickstart.md cenário 8; Constitutio
 
 Ref: spec.md FR-033, FR-035, US8-2, US8-6; tarefa 1.2. Requer: 1.2, 7.1, 7.2, 8.1, 8.2, 8.3, 8.4, 8.5
 
-- [ ] 9.3.1 Revisar todas as telas novas e confirmar rótulo acessível em português em cada controle, estado e contagem, e que nenhum estado depende só de cor
-- [ ] 9.3.2 Conferir por teste que os controles são operáveis só pelo teclado (ordem de foco, `Esc` e retorno de foco nos diálogos) e que as regiões ao vivo seguem a política de 1.2
-- [ ] 9.3.3 Revisar todo o texto visível desta feature e confirmar português do Brasil, inclusive mensagens traduzidas de códigos de saída e estados da API
-- [ ] 9.3.4 Preparar o roteiro de verificação manual com VoiceOver (SC-011), incluindo o anúncio das mudanças dinâmicas, e registrar a execução como pendência manual do operador
+- [x] 9.3.1 Revisar todas as telas novas e confirmar rótulo acessível em português em cada controle, estado e contagem, e que nenhum estado depende só de cor
+- [x] 9.3.2 Conferir por teste que os controles são operáveis só pelo teclado (ordem de foco, `Esc` e retorno de foco nos diálogos) e que as regiões ao vivo seguem a política de 1.2
+- [x] 9.3.3 Revisar todo o texto visível desta feature e confirmar português do Brasil, inclusive mensagens traduzidas de códigos de saída e estados da API
+- [x] 9.3.4 Preparar o roteiro de verificação manual com VoiceOver (SC-011), incluindo o anúncio das mudanças dinâmicas, e registrar a execução como pendência manual do operador <!-- roteiro em quickstart.md, cenário 9; execução com VoiceOver pendente do operador -->
 
 ### 9.4 Medições `[PROPOSTA]` e roteiro do quickstart (SC-003, SC-005) `[A]`
 
 Ref: spec.md FR-018, SC-003, SC-005; quickstart.md cenários 1 a 7; research.md Decisions 10 e 13. Requer: 3.3, 6.4, 8.1, 8.2
 
-- [ ] 9.4.1 Medir com teste de relógio falso que o progresso aparece em até 5 s (SC-003) e registrar o resultado ao lado do valor `[PROPOSTA]` de 2 s
-- [ ] 9.4.2 Medir a parada do worker (SC-005): em até 60 s nenhum processo do grupo resta, incluindo parada durante o carregamento dos modelos (fake que deixa filho vivo no grupo) e parada de lote em inferência
-- [ ] 9.4.3 Executar os cenários 1 a 7 do quickstart (os que exigem Docker ou modelos reais, só como opt-in manual) e registrar o que foi validado e o que ficou pendente
-- [ ] 9.4.4 Atualizar as marcações `[PROPOSTA]` da spec, do plano e do research com o valor medido ou confirmar o valor proposto, sem apagar a origem
+- [x] 9.4.1 Medir com teste de relógio falso que o progresso aparece em até 5 s (SC-003) e registrar o resultado ao lado do valor `[PROPOSTA]` de 2 s
+- [x] 9.4.2 Medir a parada do worker (SC-005): em até 60 s nenhum processo do grupo resta, incluindo parada durante o carregamento dos modelos (fake que deixa filho vivo no grupo) e parada de lote em inferência
+- [x] 9.4.3 Executar os cenários 1 a 7 do quickstart (os que exigem Docker ou modelos reais, só como opt-in manual) e registrar o que foi validado e o que ficou pendente <!-- validado: ver quickstart.md, "Registro de validação"; cenários com Docker/modelos reais/VoiceOver pendentes do operador -->
+- [x] 9.4.4 Atualizar as marcações `[PROPOSTA]` da spec, do plano e do research com o valor medido ou confirmar o valor proposto, sem apagar a origem
 
 ### 9.5 Documentação, gates finais e fechamento `[M]`
 

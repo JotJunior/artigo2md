@@ -965,6 +965,7 @@ case "$mode" in
   memory) echo "Memória livre insuficiente para o modelo de embeddings; nova verificação em 30 s." >&2; loaded; trap 'exit 0' TERM; while :; do sleep 0.1; done;;
   stubborn) loaded; trap '' TERM; while :; do sleep 1; done;;
   child) loaded; (sleep 60 >/dev/null 2>&1 &); trap 'exit 0' TERM; while :; do sleep 0.1; done;;
+  loading-child) (sleep 60 >/dev/null 2>&1 &); while [ ! -e "$d/go" ]; do sleep 0.05; done; loaded; trap 'exit 0' TERM; while :; do sleep 0.1; done;;
   flood) loaded; i=0; while [ $i -lt 250 ]; do echo "linha $i" >&2; i=$((i+1)); done; exit 1;;
   kill) loaded; kill -KILL $$;;
   after1) loaded; exit 1;;
@@ -1633,6 +1634,77 @@ esac
         assert!(group_gone(pgid), "nenhum processo do worker pode restar");
         assert_eq!(mgr.view().state, EmbedWorkerState::Stopped);
         assert_eq!(read_record(&fx.app), RecordRead::Absent);
+    }
+
+    /// SC-005: o orçamento padrão de parada (SIGTERM e depois SIGKILL) cabe nos 60 s medidos pelo critério.
+    #[test]
+    fn the_default_stop_budget_fits_inside_sixty_seconds() {
+        let timings = EmbedTimings::default();
+        assert!(
+            timings.term_wait + timings.kill_wait <= Duration::from_secs(60),
+            "{:?} + {:?} passa de 60 s",
+            timings.term_wait,
+            timings.kill_wait
+        );
+    }
+
+    /// SC-005 (parada durante o carregamento): um filho vivo no grupo enquanto os modelos carregam não sobra e a
+    /// parada termina dentro do orçamento de 60 s.
+    #[test]
+    fn stopping_while_the_models_load_with_a_live_child_leaves_no_process_in_time() {
+        let fx = Fx::new();
+        fx.mode("loading-child");
+        let mgr = fx.manager(EmbedTimings {
+            term_wait: Duration::from_millis(800),
+            kill_wait: Duration::from_secs(5),
+        });
+        mgr.start(fx.params()).unwrap();
+        wait_for("linha de carregamento", || {
+            mgr.view()
+                .lines
+                .iter()
+                .any(|l| l.contains("carregando os modelos de embeddings"))
+        });
+        assert_eq!(mgr.view().state, EmbedWorkerState::Starting);
+        let (_, pgid) = mgr.live_ids().unwrap();
+        let started = std::time::Instant::now();
+        mgr.stop(&mut || {}).unwrap();
+        let elapsed = started.elapsed();
+        assert!(group_gone(pgid), "sobrou processo no grupo");
+        assert!(
+            elapsed < Duration::from_secs(60),
+            "a parada levou {elapsed:?}"
+        );
+        assert_eq!(mgr.view().state, EmbedWorkerState::Stopped);
+        assert_eq!(read_record(&fx.app), RecordRead::Absent);
+    }
+
+    /// SC-005 (parada de lote em inferência): com o "filho de inferência" vivo depois do SIGTERM, o SIGKILL ao grupo
+    /// esvazia tudo dentro do orçamento de 60 s.
+    #[test]
+    fn stopping_a_batch_in_inference_leaves_no_process_in_time() {
+        let fx = Fx::new();
+        fx.mode("child");
+        let mgr = fx.manager(EmbedTimings {
+            term_wait: Duration::from_millis(800),
+            kill_wait: Duration::from_secs(5),
+        });
+        mgr.start(fx.params()).unwrap();
+        let (_, pgid) = mgr.live_ids().unwrap();
+        wait_for("estado running", || {
+            mgr.view().state == EmbedWorkerState::Running
+        });
+        std::thread::sleep(Duration::from_millis(400));
+        let started = std::time::Instant::now();
+        let mut forced = false;
+        mgr.stop(&mut || forced = true).unwrap();
+        let elapsed = started.elapsed();
+        assert!(forced);
+        assert!(group_gone(pgid), "nenhum processo do worker pode restar");
+        assert!(
+            elapsed < Duration::from_secs(60),
+            "a parada levou {elapsed:?}"
+        );
     }
 
     // M8: o SIGKILL só sai depois de conferir os membros do grupo.

@@ -148,6 +148,8 @@ confia no IPC tipado e confere os exemplos reais em `contract.test.ts`.
 | Mudança de atributos em `model_registry.py` | Teste Python do programa fixo quebra a suíte (Decision 5). |
 | Valores de desenho (2 s, 30 s + 5 s, 30 s do programa) | Marcados `[PROPOSTA]`; SC-003/SC-005 medidos no quickstart. |
 
+> Tarefas 9.4.1 e 9.4.2: 2 s (consulta) confirmado (mudança em 2000 ms no pior caso, meta de 5 s); 30 s + 5 s = 35 s (parada) confirmado dentro dos 60 s com fakes. Medição com modelos reais pendente no quickstart (cenário 3). Marcações `[PROPOSTA]` mantidas: origem preservada.
+
 ## Complexity Tracking
 
 Sem violações de constitution a justificar.
