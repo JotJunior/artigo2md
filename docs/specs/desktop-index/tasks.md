@@ -330,11 +330,11 @@ Ref: spec.md FR-022 a FR-025, FR-027, US4-1 a US4-8; research.md Decision 12; `d
 
 Ref: spec.md FR-026, FR-028, SC-006, US5-1 a US5-6; `desktop/src/lib/dialog-focus.ts`. Requer: 1.4, 5.3, 6.3, 8.2
 
-- [ ] 8.3.1 Criar `desktop/src/components/IndexFullLoadDialog.svelte` com o resumo da amostra, a estimativa rotulada e, com taxa de falha > 0, a taxa e os documentos falhos em destaque antes do botão de confirmar, sem bloquear a decisão
-- [ ] 8.3.2 Enviar `confirm_index_full_load` só depois da confirmação explícita, com o `request_id` da amostra corrente; cancelar ou fechar o diálogo não envia nada
-- [ ] 8.3.3 Tratar o 422 `validation_failed` da troca de amostra: recarregar `GET /index/sample`, informar o que mudou em português e pedir nova confirmação; tratar `index_sample_required` e a repetição idempotente (mostrar o pedido existente, sem criar outro)
-- [ ] 8.3.4 Gerir foco, `Esc` e retorno de foco com `dialog-focus.ts`, rótulos acessíveis e estado nunca só por cor (FR-035)
-- [ ] 8.3.5 Testes vitest: cancelar não chama a API (SC-006); confirmar envia o `request_id` da amostra; 422 recarrega e reabre; taxa de falha aparece antes do botão
+- [x] 8.3.1 Criar `desktop/src/components/IndexFullLoadDialog.svelte` com o resumo da amostra, a estimativa rotulada e, com taxa de falha > 0, a taxa e os documentos falhos em destaque antes do botão de confirmar, sem bloquear a decisão
+- [x] 8.3.2 Enviar `confirm_index_full_load` só depois da confirmação explícita, com o `request_id` da amostra corrente; cancelar ou fechar o diálogo não envia nada
+- [x] 8.3.3 Tratar o 422 `validation_failed` da troca de amostra: recarregar `GET /index/sample`, informar o que mudou em português e pedir nova confirmação; tratar `index_sample_required` e a repetição idempotente (mostrar o pedido existente, sem criar outro)
+- [x] 8.3.4 Gerir foco, `Esc` e retorno de foco com `dialog-focus.ts`, rótulos acessíveis e estado nunca só por cor (FR-035)
+- [x] 8.3.5 Testes vitest: cancelar não chama a API (SC-006); confirmar envia o `request_id` da amostra; 422 recarrega e reabre; taxa de falha aparece antes do botão
 
 ### 8.4 Lista de documentos do índice e nova tentativa `[A]`
 

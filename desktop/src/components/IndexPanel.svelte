@@ -21,6 +21,7 @@
   import { projectsState } from "../lib/projects.svelte";
   import type { IndexCounts, InfraSnapshot } from "../lib/types";
   import IndexActions from "./IndexActions.svelte";
+  import IndexFullLoadDialog from "./IndexFullLoadDialog.svelte";
 
   interface Props {
     /** A aba "Índice" está selecionada com o painel aberto? Só então há consulta periódica (FR-018). */
@@ -168,6 +169,10 @@
 
   {#if status !== null || archived}
     <IndexActions {store} {workerState} onFullLoad={() => (fullLoadOpen = true)} onAnnounce={(text) => (polite = text)} />
+  {/if}
+
+  {#if fullLoadOpen}
+    <IndexFullLoadDialog {store} onClose={() => (fullLoadOpen = false)} onAnnounce={(text) => (polite = text)} />
   {/if}
 
   <div class="visually-hidden index-announcer" data-announcer="polite" role="status" aria-live="polite" aria-atomic="true">{polite}</div>

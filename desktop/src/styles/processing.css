@@ -46,3 +46,8 @@
 .index-count dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
 .index-status[data-index-stale="true"] { opacity: 0.7; }
 .index-request { padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; }
+.index-full-load-dialog { max-height: 90vh; overflow-y: auto; }
+.index-failure-warning { margin: 8px 0; border: 1px solid var(--notice-warning-fg); }
+.index-failure-warning p { margin: 0 0 4px; }
+.index-failed-list { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.index-proposal { margin: 4px 0; }
