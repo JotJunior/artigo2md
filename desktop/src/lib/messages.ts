@@ -537,6 +537,7 @@ export const messages = {
   stepModels: "Modelos de conversão",
   stepIndexModels: "Modelos de indexação",
   approxSizeLabel: "Tamanho aproximado",
+  internetOnlyHere: "A internet é necessária só nesta etapa.",
   locationLabel: "Onde ficam os arquivos",
   prepareImages: "Preparar imagens",
   prepareModels: "Preparar modelos",
@@ -1328,11 +1329,25 @@ export const embedWorkerMessages = {
   title: "Worker de embeddings",
   hint: "Processo que transforma os documentos em vetores para a busca. Iniciado e encerrado por este app.",
   memoryWarning: "A memória livre está baixa para os modelos de indexação. O worker segue em execução e pode ficar lento.",
-  start: "Iniciar",
+  start: "Iniciar worker de embeddings",
   restart: "Reiniciar",
-  stop: "Parar",
+  restartLabel: "Reiniciar worker de embeddings",
+  stop: "Parar worker de embeddings",
+  started: "Worker de embeddings em execução.",
+  alreadyRunning: "O worker de embeddings já estava em execução.",
+  stoppedNotice: "Worker de embeddings parado.",
+  alreadyStopped: "O worker de embeddings já estava parado.",
+  closing: "O worker de embeddings está sendo encerrado.",
+  adoptedNote: "Este worker foi iniciado numa sessão anterior do app e continua em uso.",
+  prepareModels: "Preparar modelos de indexação",
+  modelsPendingHint: "Antes de iniciar o worker, prepare os modelos de indexação na lista da primeira execução.",
+  verifiedAt: "Verificado às",
+  noLines: "O worker de embeddings ainda não emitiu mensagens.",
   keepOrphan: "Continuar usando",
   stopOrphan: "Parar",
+  orphanOfferLabel: "Worker de embeddings de uma sessão anterior",
+  copied: "Comando copiado.",
+  copyFailed: "Não foi possível copiar. Selecione o texto do comando e copie manualmente.",
   orphanFound: "Um worker de embeddings de uma sessão anterior continua em execução. Escolha continuar usando ou parar.",
   deviceLabel: "Dispositivo",
   copyCommand: "Copiar comando",
@@ -1350,6 +1365,10 @@ export const indexModelsMessages = {
   failed: "O download dos modelos de indexação falhou.",
   prepare: "Preparar modelos de indexação",
   retry: "Tentar de novo",
+  sizeUnknown: "tamanho aproximado indisponível",
+  lastMessage: "Última mensagem do download às",
+  announceDone: "Modelos de indexação preparados.",
+  announceFailed: "O download dos modelos de indexação falhou.",
 } as const;
 
 export function indexModelsCurrentText(model: string): string {
@@ -1542,7 +1561,9 @@ export function progressText(step: FirstRunStep): string {
 
 /** Confirmação em português antes de qualquer download (FR-031). */
 export function downloadConfirmText(step: FirstRunStep): string {
-  return `Para baixar ${stepNames[step.step].toLowerCase()} é preciso estar conectado à internet, só nesta etapa. ${messages.approxSizeLabel}: ${step.approxSize}. ${messages.locationLabel}: ${step.location}. Deseja baixar agora?`;
+  const size = step.approxSize === "" ? "" : `${messages.approxSizeLabel}: ${step.approxSize}. `;
+  const note = step.step === "indexModels" ? ` ${indexModelsMessages.doneNote}` : "";
+  return `Para baixar ${stepNames[step.step].toLowerCase()} é preciso estar conectado à internet, só nesta etapa. ${size}${messages.locationLabel}: ${step.location}.${note} Deseja baixar agora?`;
 }
 
 export function poolAriaLabel(pool: WorkerPool): string {

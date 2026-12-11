@@ -4,6 +4,7 @@
   import {
     TONE_ICONS,
     dataDirTone,
+    embedWorkerTone,
     firstRunTone,
     foldersTone,
     poolTone,
@@ -18,6 +19,9 @@
   } from "../lib/infra-tones";
   import {
     dataDirMessage,
+    embedExitReasonMessages,
+    embedWorkerMessages,
+    embedWorkerStateLabels,
     formatTime,
     messages,
     operationKindLabels,
@@ -37,6 +41,7 @@
   } from "../lib/messages";
   import { tabKeyTarget } from "../lib/tabs";
   import type { RuntimeKind, ServiceName, Summary } from "../lib/types";
+  import EmbedWorkerSection from "./EmbedWorkerSection.svelte";
   import FirstRunList from "./FirstRunList.svelte";
   import Icon from "./Icon.svelte";
 
@@ -152,6 +157,15 @@
         tone: poolTone(snap.pool.state),
         state: poolStateLabels[snap.pool.state],
         detail: `${snap.pool.workers} workers · memória livre mínima ${snap.pool.minFreeMemoryMb} MB`,
+      },
+      {
+        key: "embed-worker",
+        tab: "workers",
+        icon: "cpu",
+        name: embedWorkerMessages.title,
+        tone: embedWorkerTone(snap.embedWorker.state),
+        state: embedWorkerStateLabels[snap.embedWorker.state],
+        detail: snap.embedWorker.device ?? "",
       },
       ...snap.firstRun.map((step): OverviewRow => ({
         key: `step-${step.step}`,
@@ -298,6 +312,16 @@
             <button type="button" class="button" onclick={() => selectTab("workers")}>{messages.tabWorkers}</button>
           </div>
         {/if}
+        {#if snap.embedWorker.state === "crashed" && snap.embedWorker.exitReason}
+          <div class="notice overview-alert">
+            <Icon name="statusFailed" class="tone-bad" />
+            <div class="overview-alert-body">
+              <strong>{embedWorkerMessages.title}: {embedWorkerStateLabels[snap.embedWorker.state]}</strong>
+              <p>{embedExitReasonMessages[snap.embedWorker.exitReason]}</p>
+            </div>
+            <button type="button" class="button" onclick={() => selectTab("workers")}>{messages.tabWorkers}</button>
+          </div>
+        {/if}
         <div class="overview-table">
           <div class="overview-columns" aria-hidden="true">
             <span>{messages.columnComponent}</span><span>{messages.columnState}</span><span>{messages.columnDetail}</span><span></span>
@@ -416,6 +440,15 @@
             {/if}
           </section>
         </div>
+        <EmbedWorkerSection
+          {store}
+          worker={snap.embedWorker}
+          {readOnly}
+          {repoOk}
+          {working}
+          modelsStep={snap.firstRun.find((step) => step.step === "indexModels")}
+          onOpenFirstRun={() => selectTab("firstRun")}
+        />
       </div>
 
       <div class="infra-panel" role="tabpanel" id="infra-panel-folders" aria-labelledby="infra-tab-folders" hidden={tab !== "folders"}>

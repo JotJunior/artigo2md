@@ -625,7 +625,10 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
     infra.apply_models_invalidation();
     let (first_run, models_unsupported) = {
         let cache = infra.cache.lock().unwrap_or_else(|p| p.into_inner());
-        (cache.first_run.to_vec(), cache.models_unsupported)
+        // A etapa "modelos de indexação" fecha a lista (contracts/tauri-commands.md, `get_infra_snapshot`).
+        let mut steps = cache.first_run.to_vec();
+        steps.push(cache.index_models.clone());
+        (steps, cache.models_unsupported)
     };
     let mut pool = infra.pool.view();
     if models_unsupported && repo_check.is_ok() {
@@ -734,6 +737,7 @@ pub fn initial_snapshot(ctx: &StackContext) -> InfraSnapshot {
         first_run: vec![
             FirstRunStep::new(StepKind::Images),
             FirstRunStep::new(StepKind::Models),
+            FirstRunStep::new(StepKind::IndexModels),
         ],
         operations: Vec::new(),
         summary,
@@ -1096,8 +1100,12 @@ exit 99
         assert_eq!(snap.runtime.overall, RuntimeOverall::Ready);
         assert_eq!(snap.repo.status, RepoStatus::Ok);
         assert_eq!(snap.data_dir.status, DataDirStatus::Ok);
-        assert_eq!(snap.first_run.len(), 2);
-        assert!(snap.first_run.iter().all(|s| s.state == StepState::Done));
+        // Imagens e modelos de conversão, mais a etapa "modelos de indexação" (a última).
+        assert_eq!(snap.first_run.len(), 3);
+        assert_eq!(snap.first_run[2].step, StepKind::IndexModels);
+        assert!(snap.first_run[..2]
+            .iter()
+            .all(|s| s.state == StepState::Done));
         // Compose lista os serviços em execução, mas nada responde nas portas de teste.
         assert_eq!(snap.services.len(), 3);
         assert!(snap
@@ -1137,7 +1145,7 @@ exit 99
     }
 
     #[test]
-    fn the_index_models_step_follows_the_record_on_each_open_and_leaves_first_run_alone() {
+    fn the_index_models_step_follows_the_record_on_each_open_and_closes_the_first_run_list() {
         let mut fx = Fx::new();
         let app = fx.repo.parent().unwrap().join("app-data");
         fx.infra = InfraState::with_record_dir(app.clone());
@@ -1152,9 +1160,10 @@ exit 99
         assert_eq!(step.state, StepState::Pending);
         assert_eq!(step.approx_size, "menos de 1 MB");
         assert_eq!((step.items_done, step.items_total), (0, 2));
-        // As duas etapas existentes do retrato não mudam.
-        assert_eq!(snap.first_run.len(), 2);
-        assert!(snap.first_run.iter().all(|s| s.step != StepKind::IndexModels));
+        // O retrato traz as duas etapas existentes e, por último, a etapa de modelos de indexação.
+        assert_eq!(snap.first_run.len(), 3);
+        assert_eq!(snap.first_run[2], step);
+        assert_eq!(snap.first_run[2].step, StepKind::IndexModels);
 
         // Registro de download válido: "preparados" na abertura seguinte, sem baixar nada.
         write_models_record(&app, &fx.repo);
@@ -1990,7 +1999,7 @@ exit 99
         assert_eq!(snap.runtime.checked_at, "");
         assert_eq!(snap.runtime.overall, RuntimeOverall::NoRuntime);
         assert_eq!(snap.summary, Summary::Stopped);
-        assert_eq!(snap.first_run.len(), 2);
+        assert_eq!(snap.first_run.len(), 3);
         assert!(snap
             .services
             .iter()

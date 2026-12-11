@@ -282,23 +282,23 @@ Ref: spec.md FR-017, FR-018, FR-020, FR-027; research.md Decision 10; data-model
 
 Ref: spec.md FR-001, FR-004, FR-005, FR-007, FR-008, FR-009, FR-035, US2-1 a US2-12; `desktop/src/components/InfraPanel.svelte`. Requer: 1.2, 3.4, 3.5, 6.1, 6.2
 
-- [ ] 7.1.1 Mostrar a linha "Worker de embeddings" ao lado do pool de conversão (visão geral e aba Workers) com estado em português e hora da última verificação, sem influenciar o indicador resumido da barra lateral
-- [ ] 7.1.2 Oferecer "Iniciar worker de embeddings", "Parar worker de embeddings" e "Reiniciar" (após `crashed`), exibindo a mensagem de cada recusa (stack parada, modelos pendentes com atalho ao passo "Preparar modelos", repositório inválido, já em execução)
-- [ ] 7.1.3 Mostrar nos detalhes as últimas mensagens (até 200 linhas), o aviso de pouca memória como informação e, em `embeddingsExtraMissing`, o comando `uv sync --extra embeddings` como texto copiável, sem executá-lo
-- [ ] 7.1.4 Mostrar a oferta "parar ou continuar usando" para `orphanFound`
-- [ ] 7.1.5 Aplicar a política de anúncio de 1.2: mudança de estado do worker anunciada em região ao vivo educada, falhas em região de alerta, estado nunca só por cor
-- [ ] 7.1.6 Testes vitest (`desktop/tests/infra-embed-worker.test.ts`) para cada estado, recusa, aviso de memória, texto copiável, órfão, anúncio ao vivo e ausência de qualquer credencial no DOM
+- [x] 7.1.1 Mostrar a linha "Worker de embeddings" ao lado do pool de conversão (visão geral e aba Workers) com estado em português e hora da última verificação, sem influenciar o indicador resumido da barra lateral
+- [x] 7.1.2 Oferecer "Iniciar worker de embeddings", "Parar worker de embeddings" e "Reiniciar" (após `crashed`), exibindo a mensagem de cada recusa (stack parada, modelos pendentes com atalho ao passo "Preparar modelos", repositório inválido, já em execução)
+- [x] 7.1.3 Mostrar nos detalhes as últimas mensagens (até 200 linhas), o aviso de pouca memória como informação e, em `embeddingsExtraMissing`, o comando `uv sync --extra embeddings` como texto copiável, sem executá-lo
+- [x] 7.1.4 Mostrar a oferta "parar ou continuar usando" para `orphanFound`
+- [x] 7.1.5 Aplicar a política de anúncio de 1.2: mudança de estado do worker anunciada em região ao vivo educada, falhas em região de alerta, estado nunca só por cor
+- [x] 7.1.6 Testes vitest (`desktop/tests/infra-embed-worker.test.ts`) para cada estado, recusa, aviso de memória, texto copiável, órfão, anúncio ao vivo e ausência de qualquer credencial no DOM
 
 ### 7.2 Etapa "Modelos de indexação" no `FirstRunList` `[A]`
 
 Ref: spec.md FR-010 a FR-015, FR-035, US3-1 a US3-8; `desktop/src/components/FirstRunList.svelte`. Requer: 1.2, 4.4, 6.1, 6.2
 
-- [ ] 7.2.1 Mostrar a etapa com estado, tamanho aproximado derivado do registro, local `~/.cache/huggingface/hub` e o aviso de que a internet é necessária só nesta etapa, sem barra de progresso nem percentual
-- [ ] 7.2.2 Oferecer "Preparar modelos de indexação" e "Tentar de novo" (após falha), chamando `prepare_index_models` só com a confirmação da pessoa
-- [ ] 7.2.3 Durante o download, mostrar o modelo em download, os conferidos ("1 de 2") e a hora da última mensagem, mantendo a janela responsiva
-- [ ] 7.2.4 Mostrar a falha traduzida (`noNetwork`, `diskFull` com quanto falta, `interrupted`, `integrity`, `endpointRefused`, `offlineRefused`, `embeddingsExtraMissing`, `registryUnavailable`, `other`) e a frase "preparados é o estado do último download concluído pelo app"
-- [ ] 7.2.5 Aplicar a política de anúncio de 1.2 aos passos do download (modelo em download, conferido, concluído, falhou)
-- [ ] 7.2.6 Testes vitest para estado pendente/baixando/falhou/preparados, ausência de percentual, texto de confirmação e anúncios ao vivo
+- [x] 7.2.1 Mostrar a etapa com estado, tamanho aproximado derivado do registro, local `~/.cache/huggingface/hub` e o aviso de que a internet é necessária só nesta etapa, sem barra de progresso nem percentual
+- [x] 7.2.2 Oferecer "Preparar modelos de indexação" e "Tentar de novo" (após falha), chamando `prepare_index_models` só com a confirmação da pessoa
+- [x] 7.2.3 Durante o download, mostrar o modelo em download, os conferidos ("1 de 2") e a hora da última mensagem, mantendo a janela responsiva
+- [x] 7.2.4 Mostrar a falha traduzida (`noNetwork`, `diskFull` com quanto falta, `interrupted`, `integrity`, `endpointRefused`, `offlineRefused`, `embeddingsExtraMissing`, `registryUnavailable`, `other`) e a frase "preparados é o estado do último download concluído pelo app"
+- [x] 7.2.5 Aplicar a política de anúncio de 1.2 aos passos do download (modelo em download, conferido, concluído, falhou)
+- [x] 7.2.6 Testes vitest para estado pendente/baixando/falhou/preparados, ausência de percentual, texto de confirmação e anúncios ao vivo
 
 ---
 

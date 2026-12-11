@@ -625,6 +625,7 @@ describe("InfraPanel (10.2, FR-025 a FR-029)", () => {
       "service-rabbitmq",
       "service-api",
       "pool",
+      "embed-worker",
       "step-images",
       "step-models",
     ]);

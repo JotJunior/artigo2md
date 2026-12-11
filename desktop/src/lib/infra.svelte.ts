@@ -4,7 +4,7 @@
 // "com problema" (indicador parcial) e a sondagem continua.
 
 import * as api from "./api";
-import { errorMessage, messages, operationResultMessage } from "./messages";
+import { embedWorkerMessages, errorMessage, messages, operationResultMessage } from "./messages";
 import type {
   AppError,
   ErrorCode,
@@ -12,6 +12,7 @@ import type {
   LifecycleOutcome,
   Operation,
   OperationKind,
+  PreviousEmbedAction,
   PreviousPoolAction,
   StepKind,
   Summary,
@@ -36,6 +37,10 @@ export interface InfraApi {
   resolvePreviousPool(action: PreviousPoolAction): Promise<unknown>;
   prepareImages(confirmed: boolean): Promise<unknown>;
   prepareModels(confirmed: boolean): Promise<unknown>;
+  startEmbedWorker(): Promise<LifecycleOutcome>;
+  stopEmbedWorker(): Promise<LifecycleOutcome>;
+  resolvePreviousEmbedWorker(action: PreviousEmbedAction): Promise<unknown>;
+  prepareIndexModels(confirmed: boolean): Promise<unknown>;
   getOperationLog(): Promise<{ lines: string[] }>;
   setGuideOpen(open: boolean): Promise<void>;
 }
@@ -63,6 +68,10 @@ export type ActionName =
   | "resolvePool"
   | "prepareImages"
   | "prepareModels"
+  | "startEmbed"
+  | "stopEmbed"
+  | "resolveEmbed"
+  | "prepareIndexModels"
   | "refresh";
 
 export interface InfraNotice {
@@ -77,6 +86,7 @@ const OPERATION_OF_ACTION: Partial<Record<ActionName, OperationKind>> = {
   stopWorkers: "stopWorkers",
   prepareImages: "prepareImages",
   prepareModels: "prepareModels",
+  prepareIndexModels: "prepareIndexModels",
 };
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -121,7 +131,7 @@ export class InfraStore {
         this.progressSeen.delete(step.step);
         continue;
       }
-      const signature = `${step.downloadedBytes}|${step.updatedAt}|${step.itemsDone}`;
+      const signature = `${step.downloadedBytes}|${step.updatedAt}|${step.itemsDone}|${step.currentModel ?? ""}|${step.verifiedModels?.length ?? 0}`;
       const seen = this.progressSeen.get(step.step);
       if (!seen || seen.signature !== signature) this.progressSeen.set(step.step, { signature, since: now });
     }
@@ -226,12 +236,37 @@ export class InfraStore {
     });
   }
 
+  startEmbedWorker(): Promise<void> {
+    return this.lifecycle(
+      "startEmbed",
+      () => this.client.startEmbedWorker(),
+      embedWorkerMessages.started,
+      embedWorkerMessages.alreadyRunning,
+    );
+  }
+
+  stopEmbedWorker(): Promise<void> {
+    return this.lifecycle(
+      "stopEmbed",
+      () => this.client.stopEmbedWorker(),
+      embedWorkerMessages.stoppedNotice,
+      embedWorkerMessages.alreadyStopped,
+    );
+  }
+
+  resolvePreviousEmbedWorker(action: PreviousEmbedAction): Promise<void> {
+    return this.run("resolveEmbed", async () => {
+      await this.client.resolvePreviousEmbedWorker(action);
+    });
+  }
+
   /** Só chamado depois da confirmação em português (FR-031); o diálogo nativo do núcleo confirma de novo. */
   prepare(step: StepKind): Promise<void> {
-    const name: ActionName = step === "images" ? "prepareImages" : "prepareModels";
+    const name: ActionName = step === "images" ? "prepareImages" : step === "models" ? "prepareModels" : "prepareIndexModels";
     return this.run(name, async () => {
       if (step === "images") await this.client.prepareImages(true);
-      else await this.client.prepareModels(true);
+      else if (step === "models") await this.client.prepareModels(true);
+      else await this.client.prepareIndexModels(true);
     });
   }
 
@@ -298,6 +333,10 @@ export class InfraStore {
     if (code === "modelsMissing") {
       this.attention = "models";
       return messages.modelsNeededForWorkers;
+    }
+    if (code === "indexModelsMissing") {
+      this.attention = "indexModels";
+      return messages.infraError_indexModelsMissing;
     }
     const kind = OPERATION_OF_ACTION[name];
     const finished = this.snapshot?.operations.find(
