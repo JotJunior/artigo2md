@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   getIndexStatus: vi.fn(),
   getIndexSample: vi.fn(),
+  listIndexDocuments: vi.fn(),
 }));
 vi.mock("../src/lib/api", () => api);
 
@@ -73,6 +74,7 @@ beforeEach(() => {
     return current;
   });
   api.getIndexSample.mockRejectedValue(noSample);
+  api.listIndexDocuments.mockResolvedValue({ documents: [], total: 0, limit: 100, offset: 0 });
   projectsState.close();
   projectsState.open(active);
   settings.init({ ...DEFAULT_SETTINGS });

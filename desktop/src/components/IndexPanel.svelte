@@ -21,6 +21,8 @@
   import { projectsState } from "../lib/projects.svelte";
   import type { IndexCounts, InfraSnapshot } from "../lib/types";
   import IndexActions from "./IndexActions.svelte";
+  import IndexAutoSetting from "./IndexAutoSetting.svelte";
+  import IndexDocumentList from "./IndexDocumentList.svelte";
   import IndexFullLoadDialog from "./IndexFullLoadDialog.svelte";
 
   interface Props {
@@ -169,6 +171,11 @@
 
   {#if status !== null || archived}
     <IndexActions {store} {workerState} onFullLoad={() => (fullLoadOpen = true)} onAnnounce={(text) => (polite = text)} />
+  {/if}
+
+  {#if status !== null}
+    <IndexAutoSetting {store} onAnnounce={(text) => (polite = text)} />
+    <IndexDocumentList {store} {workerState} onAnnounce={(text) => (polite = text)} />
   {/if}
 
   {#if fullLoadOpen}

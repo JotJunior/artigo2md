@@ -51,3 +51,13 @@
 .index-failure-warning p { margin: 0 0 4px; }
 .index-failed-list { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 .index-proposal { margin: 4px 0; }
+.index-documents { margin-top: 12px; }
+.index-documents h3 { margin: 4px 0; font-size: 13px; }
+.index-documents-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
+.index-document-list { list-style: none; margin: 4px 0; padding: 0; }
+.index-document { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 6px; border-top: 1px solid var(--border); }
+.index-document-path { overflow-wrap: anywhere; flex: 1 1 220px; }
+.index-document-meta, .index-document-message { color: var(--fg-muted); overflow-wrap: anywhere; }
+.index-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.index-auto { margin: 8px 0; }
+.index-auto label { display: inline-flex; align-items: center; gap: 6px; }

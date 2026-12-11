@@ -90,6 +90,13 @@ export const indexMessages = {
   reasonLabel: "Motivo",
   retrySelected: "Tentar de novo os selecionados",
   selectionTooLarge: "Selecione no máximo 100 documentos por pedido.",
+  selectionTooLargeHint: "Para mais de 100, use a ação que tenta de novo todos os que falharam.",
+  retryAll: "Tentar de novo os que falharam",
+  retrySelectedNone: "Marque os documentos com falha que deseja tentar de novo.",
+  selectionLabel: "Documentos selecionados para nova tentativa",
+  stateColumn: "Estado",
+  listError: "Não foi possível ler a lista de documentos.",
+  listLoading: "Lendo a lista de documentos…",
   selectDocument: "Selecionar documento",
   unknownState: "Estado não reconhecido",
 

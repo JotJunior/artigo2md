@@ -340,20 +340,20 @@ Ref: spec.md FR-026, FR-028, SC-006, US5-1 a US5-6; `desktop/src/lib/dialog-focu
 
 Ref: spec.md FR-019, FR-029, US1-4, US1-6, US5-7, US6-1 a US6-6; contracts/index-api-usage.md (documents, retry). Requer: 1.2, 6.4, 8.1, 8.2
 
-- [ ] 8.4.1 Criar `desktop/src/components/IndexDocumentList.svelte` com filtro por estado e paginação (padrão 100, máximo 500), mostrando caminho, estado e, quando houver, a `message` em português; para `failed`, tentativas e quando falhou; para `not_eligible`, o motivo
-- [ ] 8.4.2 Nunca carregar todos os documentos de uma vez e nunca somar não aptos ou ausentes aos aptos
-- [ ] 8.4.3 Implementar "Tentar de novo os que falharam" para todos (pedido sem lista) e para os selecionados, recusando mais de 100 com orientação para usar "todos"; pedido repetido mostra o existente; sem falhos a ação fica desabilitada com explicação
-- [ ] 8.4.4 Aplicar o aviso "Indexar mesmo assim" (8.2.4) também à nova tentativa
-- [ ] 8.4.5 Testes vitest: paginação e filtro, seleção > 100, repetição sem duplicar, caminho exibido na tela mas ausente de qualquer registro, anúncios conforme 1.2
+- [x] 8.4.1 Criar `desktop/src/components/IndexDocumentList.svelte` com filtro por estado e paginação (padrão 100, máximo 500), mostrando caminho, estado e, quando houver, a `message` em português; para `failed`, tentativas e quando falhou; para `not_eligible`, o motivo
+- [x] 8.4.2 Nunca carregar todos os documentos de uma vez e nunca somar não aptos ou ausentes aos aptos
+- [x] 8.4.3 Implementar "Tentar de novo os que falharam" para todos (pedido sem lista) e para os selecionados, recusando mais de 100 com orientação para usar "todos"; pedido repetido mostra o existente; sem falhos a ação fica desabilitada com explicação
+- [x] 8.4.4 Aplicar o aviso "Indexar mesmo assim" (8.2.4) também à nova tentativa
+- [x] 8.4.5 Testes vitest: paginação e filtro, seleção > 100, repetição sem duplicar, caminho exibido na tela mas ausente de qualquer registro, anúncios conforme 1.2
 
 ### 8.5 Opção "Indexar automaticamente os documentos novos" `[M]`
 
 Ref: spec.md FR-030, FR-020, FR-031, US7-1 a US7-4; contracts/index-api-usage.md (settings). Requer: 8.1
 
-- [ ] 8.5.1 Mostrar o valor atual de `auto_index` e, ao alternar, gravar pela API e passar a mostrar o valor devolvido por ela
-- [ ] 8.5.2 Antes da carga completa confirmada, explicar que a escolha só passa a valer depois dela
-- [ ] 8.5.3 Em caso de erro (inclusive projeto arquivado), voltar ao valor anterior e mostrar a `message`
-- [ ] 8.5.4 Testes vitest: alternar usa o valor devolvido; erro reverte; texto de aviso antes da carga completa; desabilitada em projeto arquivado
+- [x] 8.5.1 Mostrar o valor atual de `auto_index` e, ao alternar, gravar pela API e passar a mostrar o valor devolvido por ela
+- [x] 8.5.2 Antes da carga completa confirmada, explicar que a escolha só passa a valer depois dela
+- [x] 8.5.3 Em caso de erro (inclusive projeto arquivado), voltar ao valor anterior e mostrar a `message`
+- [x] 8.5.4 Testes vitest: alternar usa o valor devolvido; erro reverte; texto de aviso antes da carga completa; desabilitada em projeto arquivado
 
 ---
 

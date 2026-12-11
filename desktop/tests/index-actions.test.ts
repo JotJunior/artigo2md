@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   getIndexStatus: vi.fn(),
   getIndexSample: vi.fn(),
+  listIndexDocuments: vi.fn(),
   getIndexSampleProposal: vi.fn(),
   requestIndexSample: vi.fn(),
   retryIndexDocuments: vi.fn(),
@@ -85,6 +86,7 @@ beforeEach(() => {
   worker = { snapshot: { embedWorker: { state: "running" } } };
   api.getIndexStatus.mockImplementation(async () => current);
   api.getIndexSample.mockRejectedValue(noSample);
+  api.listIndexDocuments.mockResolvedValue({ documents: [], total: 0, limit: 100, offset: 0 });
   api.getIndexSampleProposal.mockResolvedValue({ documentIds: [1, 2, 3, 4, 5], size: 5, eligible: 10, isFullLoad: false });
   api.requestIndexSample.mockResolvedValue({ requestId: 7, kind: "sample", documentCount: 5, isFullLoad: false });
   api.retryIndexDocuments.mockResolvedValue({ requestId: 8, documentCount: 3 });
