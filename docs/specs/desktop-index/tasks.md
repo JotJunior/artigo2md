@@ -1,0 +1,491 @@
+# Tarefas artigo2md - desktop-index
+
+Escopo: entregar o índice do acervo no app desktop macOS (item 17 do roadmap): linha do worker de embeddings (`artigo2md embed-worker`) no painel de infraestrutura, com iniciar, parar, reiniciar, órfão e fechamento; etapa "modelos de indexação" na lista da primeira execução (`embed-worker --download-models`, com registro do último download concluído); aba "Índice" no detalhe do projeto com status honesto, amostra, confirmação da carga completa, nova tentativa dos falhos e indexação automática, consumindo só as oito rotas implementadas de `document-index`. Fecha os itens `{auto}` abertos dos checklists (ux CHK008, ux CHK024, api CHK016) e a correção textual do FR-027 (a troca de amostra na confirmação é 422 `validation_failed`, não 409). Origem: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md), [quickstart.md](quickstart.md), [contracts/](contracts/), [checklists/](checklists/).
+
+Gate de testes de cada tarefa de código: `uv run pytest` (Python), `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e `npm test` em `desktop/`, todos sem Docker, sem broker e sem baixar modelos; testes que usam o compose ou modelos reais ficam atrás de `ARTIGO2MD_STACK=1`, `ARTIGO2MD_DB_TESTS=1` e `ARTIGO2MD_SLOW=1` (Princípio IV). Valores marcados `[PROPOSTA]` no plan/research/contracts são confirmados por teste ou medição; nenhum dado factual novo (rota, campo, código de saída, linha de saída, valor) entra sem fonte rastreável: rotas e campos só de `docs/specs/document-index/contracts/http-index.md` e `src/artigo2md/api/`, comportamento do worker só de `src/artigo2md/cli.py` e `src/artigo2md/embedding/`; fonte ausente vira bloqueio humano. Sintaxe (código, campos, arquivos) em inglês; textos visíveis em português. Nenhum arquivo sob `src/artigo2md/` é alterado (FR-034). Arquivos marcados "(novo)" nos artefatos ainda não existem no repositório. Cada tarefa traz `Requer:` (tarefas que devem estar concluídas antes) e, nas de FASE 1, `Requerida por:`. Os itens `{humano}` dos checklists não são decididos por este backlog: ficam em "Pendencias do Dono do Produto". Tier de entrega usado na geracao deste backlog: nao informado nos `args` (app local e monousuario; backlog completo, sem omissao de fases).
+
+**Legenda de status:**
+- `[ ]` Pendente
+- `[~]` Em andamento
+- `[x]` Concluido
+- `[!]` Bloqueado
+
+**Legenda de criticidade:**
+- `[C]` Critico - Impacto financeiro direto ou bloqueante (aqui: seguranca, sinais a processos, credenciais, confirmacao antes de indexar o acervo todo)
+- `[A]` Alto - Funcionalidade essencial
+- `[M]` Medio - Necessario mas sem urgencia imediata
+
+---
+
+## FASE 1 - Requisitos em aberto dos checklists e correções textuais da spec
+
+Os itens `{auto}` abertos dos checklists (ux CHK008, ux CHK024, api CHK016) e a correção textual do FR-027 viram tarefas de resolução de requisito, antes das tarefas de código que dependem deles. Cada tarefa edita o artefato de origem em `docs/specs/desktop-index/` e fecha o item no checklist com a citação nova (`[x]` + referência). Resolução que mude comportamento visível ao usuário além do já decidido no plano vira bloqueio humano ou `/clarify`, nunca decisão silenciosa.
+
+### 1.1 Quantificar "quantidade finita de linhas" do FR-005 (ux CHK008) `[M]`
+
+Ref: checklists/ux.md CHK008; spec.md FR-005, US2-9; research.md Decision 1 (`MAX_LINES = 200`, `pool.rs:32`); data-model.md EmbedWorker.lines. Requer: nenhuma. Requerida por: 3.1
+
+- [ ] 1.1.1 Reconferir na fonte o valor herdado: `MAX_LINES = 200` em `desktop/src-tauri/src/stack/pool.rs` e que o buffer guarda só `stderr` mascarado (citar arquivo e linha encontrados, sem copiar de memória)
+- [ ] 1.1.2 Reescrever FR-005 em `spec.md` com o número ("as últimas 200 linhas, descartando as mais antigas"), citando a fonte do valor herdado do pool de conversão e marcando-o como parâmetro de desenho, não como requisito do worker
+- [ ] 1.1.3 Alinhar US2-9 (cenário de detalhes do worker) e a entidade "Worker de embeddings" da spec com o mesmo número, e conferir que `data-model.md` (`lines`, ≤ 200) e `plan.md` dizem o mesmo
+- [ ] 1.1.4 Definir o critério de teste do FR-005 (a 201ª linha descarta a mais antiga; nenhuma linha traz credencial) para uso em 3.1
+- [ ] 1.1.5 Marcar ux CHK008 como resolvido com a citação nova
+
+### 1.2 Especificar o anúncio de mudanças dinâmicas a leitor de tela no FR-035 (ux CHK024) `[A]`
+
+Ref: checklists/ux.md CHK024; spec.md FR-035, US8-6, SC-011, FR-018; research.md Decisions 10 e 11. Requer: nenhuma. Requerida por: 7.1, 7.2, 8.1, 8.2, 8.4, 9.3
+
+- [ ] 1.2.1 Enumerar em `spec.md` FR-035 as mudanças dinâmicas desta feature que o leitor de tela MUST anunciar: estado do worker de embeddings, andamento e conclusão do pedido de indexação (`done` de `total`, atualizado por consulta periódica), "sem resposta" e retomada, passos do download dos modelos (modelo em download, modelo conferido, concluído, falhou) e resultado de cada ação (sucesso ou erro)
+- [ ] 1.2.2 Definir a política de anúncio como `[PROPOSTA]` de desenho: região ao vivo educada para estado e progresso, região de alerta para erros, e progresso anunciado só em mudança de estado do pedido, em marcos e na conclusão, nunca a cada consulta de 2 s; o intervalo mínimo entre anúncios de progresso fica registrado como parâmetro `[PROPOSTA]` a validar na verificação manual
+- [ ] 1.2.3 Acrescentar o critério verificável a US8-6 e a SC-011 (a verificação com VoiceOver inclui ouvir o anúncio das mudanças dinâmicas em português) e refletir a política em research.md Decision 10 e na linha FR-033/FR-035 do mapa de requisitos de `plan.md`
+- [ ] 1.2.4 Definir os testes vitest que comprovam a política (região ao vivo presente com `aria-live` e `role` esperados, texto em português, progresso não reanunciado a cada consulta) para uso em 7.1, 7.2, 8.1, 8.2 e 8.4
+- [ ] 1.2.5 Marcar ux CHK024 como resolvido com a citação nova
+
+### 1.3 Reconciliar o texto residual do FR-034 com o FR-013 e a Clarificação (api CHK016) `[M]`
+
+Ref: checklists/api.md CHK016; spec.md FR-034, FR-013, Clarifications 2026-12-10 (opção A, dec-009). Requer: nenhuma. Requerida por: 9.1
+
+- [ ] 1.3.1 Remover de FR-034 a ressalva "(exceto o que FR-013 decidir, se a opção B for escolhida)", deixando a regra categórica: nenhuma alteração de rota, mensagem de erro, contrato de fila nem comportamento de `convert`, `serve`, `doctor`, `worker` e `embed-worker`
+- [ ] 1.3.2 Conferir FR-013, a Clarificação e a seção "Lacunas conhecidas" da spec, além de plan.md, research.md Decision 5 e contracts/, em busca de qualquer outra menção residual à opção B ou a um verbo novo de consulta na CLI; corrigir as que existirem
+- [ ] 1.3.3 Definir o critério de teste do FR-034 usado em 9.1 (nenhum arquivo sob `src/artigo2md/` alterado pela feature; testes existentes da CLI e da API passam sem mudança)
+- [ ] 1.3.4 Marcar api CHK016 como resolvido com a citação nova
+
+### 1.4 Corrigir o FR-027 e os trechos da spec que falam em 409 para a troca de amostra (api CHK015, research Decision 9) `[A]`
+
+Ref: spec.md FR-027, FR-026, FR-031, US5-6, tabela "Contratos consumidos" (linhas full-load e "Erros relevantes"); research.md Decision 9; contracts/index-api-usage.md (full-load); `docs/specs/document-index/contracts/http-index.md` (linhas 298 e 312-313); `src/artigo2md/api/routes/index.py` (linhas 330-331). Requer: nenhuma. Requerida por: 6.3, 8.2, 8.3
+
+- [ ] 1.4.1 Reconferir na fonte que a confirmação da carga completa com `sample_request_id` diferente da amostra corrente responde 422 `validation_failed` (e não 409), citando a linha lida em `http-index.md` e em `api/routes/index.py`
+- [ ] 1.4.2 Reescrever FR-027 em `spec.md`: o 409 vale para os recusos de estado (`invalid_transition`, `index_sample_required`, `project_archived`); acrescentar que a troca de amostra na confirmação é 422 `validation_failed` e segue o tratamento de US5-6 (recarregar a amostra e pedir nova confirmação), sem inventar mensagem
+- [ ] 1.4.3 Completar a linha full-load e a linha "Erros relevantes" da tabela "Contratos consumidos" com o 422 `validation_failed` já presente em `http-index.md`, e conferir que US5-6 e FR-026 não prometem 409 para esse caso
+- [ ] 1.4.4 Conferir que research.md Decision 9, contracts/index-api-usage.md e quickstart.md (cenário 6) já dizem 422 e não repetem a divergência
+- [ ] 1.4.5 Atualizar a nota de divergência na tabela Constitution Check (princípio V) de `plan.md` para "corrigida em spec.md" e marcar api CHK015 com a citação nova
+
+---
+
+## FASE 2 - Fundação do núcleo Rust (refatoração do pool e erros)
+
+### 2.1 Extrair `managed_process.rs` do `pool.rs` sem mudar comportamento `[C]`
+
+Ref: research.md Decision 1; plan.md Riscos ("Regressão no pool"); `desktop/src-tauri/src/stack/pool.rs`. Requer: nenhuma
+
+- [ ] 2.1.1 Antes de mexer no código, rodar `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e registrar a linha-base verde dos testes de `pool.rs`
+- [ ] 2.1.2 Criar `desktop/src-tauri/src/stack/managed_process.rs` movendo, parametrizadas pelo nome do arquivo de registro e pelo trecho de argv esperado, as funções genéricas de registro atômico (`write_record`/`read_record`), conferência de grupo (`check_group`, `group_gone`, `wait_until`), `kill_leftovers` e `verify_orphan`
+- [ ] 2.1.3 Fazer `pool.rs` chamar o módulo novo sem alterar nenhum comportamento observável (nomes de arquivo, mensagens, prazos e ordem dos sinais idênticos)
+- [ ] 2.1.4 Garantir que o registro continue gravado de forma atômica, `0600`, com `O_NOFOLLOW` e dono conferido, e que nenhum sinal seja enviado sem conferir os membros do grupo (invariante preservada, com teste existente apontado)
+- [ ] 2.1.5 Rodar a suíte completa de Rust de novo e confirmar que os testes existentes de `pool.rs` (por exemplo `unexpected_exits_are_translated_and_never_restarted`) continuam passando sem edição
+- [ ] 2.1.6 Escrever testes unitários do `managed_process.rs` para registro (round-trip, arquivo adulterado, dono errado) e conferência de órfão (argv diferente, hora de início diferente, pgid diferente → nenhum sinal)
+
+### 2.2 Acrescentar `ErrorCode::IndexModelsMissing` e tipos de erro do índice `[A]`
+
+Ref: contracts/tauri-commands.md (código novo `indexModelsMissing`); `desktop/src-tauri/src/error.rs`. Requer: nenhuma
+
+- [ ] 2.2.1 Acrescentar a variante `IndexModelsMissing` ao `ErrorCode` serializada como `indexModelsMissing`, sem alterar as variantes existentes
+- [ ] 2.2.2 Conferir que o `Serialize` de `AppError` continua devolvendo `{code, detail: null}` com o detalhe só no registro do app (FR-036)
+- [ ] 2.2.3 Espelhar o código no tipo de erro da interface (`desktop/src/lib/types.ts`) e na tabela de erros de `api-errors.ts` com o texto genérico em português
+- [ ] 2.2.4 Escrever teste que serializa o código novo e confere o literal `indexModelsMissing` e a ausência de `detail`
+
+---
+
+## FASE 3 - Worker de embeddings no núcleo Rust
+
+### 3.1 Criar `EmbedWorkerManager` com estados e leitura de saída `[A]`
+
+Ref: spec.md FR-001, FR-002, FR-005, FR-009, US2-1, US2-2, US2-6, US2-9; research.md Decisions 2 e 3; contracts/external-processes.md §1; data-model.md EmbedWorker. Requer: 1.1, 2.1
+
+- [ ] 3.1.1 Criar `desktop/src-tauri/src/stack/embed_worker.rs` com `EmbedWorkerState` (`stopped`, `starting`, `running`, `stopping`, `crashed`, `orphanFound`, `adopted`) e o DTO `EmbedWorker` em camelCase conforme data-model.md
+- [ ] 3.1.2 Montar o comando `<uv> run --no-sync --project <repo> artigo2md embed-worker` com `ExecSpec::for_uv()`, `current_dir` = pasta do repositório, argumentos isolados sem shell e `HF_HUB_OFFLINE=1`
+- [ ] 3.1.3 Passar `RABBITMQ_DEFAULT_USER` e `RABBITMQ_DEFAULT_PASS` só como `secret_env` (registrados no `Masker`) e `ARTIGO2MD_RABBITMQ_PORT`, lendo as credenciais de `<repo>/stack/.env` pelo mesmo caminho do pool; nada de credencial em argumento, tela ou registro
+- [ ] 3.1.4 Reconhecer as linhas fixas de `stderr`: o trecho ` — worker de embeddings em ` leva `starting` a `running` e extrai `device` (`mps` ou `cpu`); o prefixo `Memória livre insuficiente para o modelo de embeddings` acende `memoryWarning` sem mudar o estado (FR-009)
+- [ ] 3.1.5 Guardar só `stderr` mascarado no buffer de até 200 linhas e expor a hora da última verificação (`checkedAt`) pelo relógio de `stack/clock`
+- [ ] 3.1.6 Testes com `FAKE_UV`: `starting` até a linha de modelos e `running` depois; aviso de memória acende a flag e não vira falha; a 201ª linha descarta a mais antiga; nenhuma linha traz a senha injetada no ambiente do fake
+- [ ] 3.1.7 Teste de que um segundo "iniciar" com o worker ativo não cria processo e devolve `alreadyInState = true` (FR-002, US2-6)
+
+### 3.2 Implementar `translate_embed_exit` e a regra de saída 1 por fase `[A]`
+
+Ref: spec.md FR-004, FR-008, US2-8; research.md Decision 4; contracts/external-processes.md §1. Requer: 3.1
+
+- [ ] 3.2.1 Implementar `translate_embed_exit` com o mapa: 0 `stopped`, sinal `killed`, 2 `usage`, 3 `embeddingsExtraMissing`, 4 `credentials`, 5 `topology`, demais `failure`
+- [ ] 3.2.2 Implementar a regra da saída 1: antes da linha de modelos carregados e sem as duas mensagens fixas de falha inesperada (`"O processo de inferência não iniciou ("` e `"O processo de inferência devolveu um resultado fora do esperado."`) vira `modelsUnavailable`; nos demais casos vira `failure`
+- [ ] 3.2.3 Garantir que `crashed` nunca reinicia sozinho em laço: só uma ação explícita "Reiniciar" leva a `starting`
+- [ ] 3.2.4 Testes com `FAKE_UV`, um por saída (1 antes e 1 depois da linha de modelos, 2, 3, 4, 5, sinal), conferindo motivo e ausência de reinício automático (o descarte do registro de modelos é ligado e testado em 4.5)
+
+### 3.3 Parada, registro do processo e órfão do worker de embeddings `[C]`
+
+Ref: spec.md FR-003, FR-006, FR-007, US2-7, US2-10; research.md Decisions 1 e 13; data-model.md EmbedWorkerRecord; contracts/tauri-commands.md (`stop_embed_worker`, `resolve_previous_embed_worker`). Requer: 2.1, 3.1
+
+- [ ] 3.3.1 Gravar `embed-worker.json` em `app_data_dir` ao iniciar (`on_spawn`) com `pid`, `pgid`, `startedAt` e `repoPath`, no formato `schemaVersion = 1`, `deny_unknown_fields`, atômico, `0600`, `O_NOFOLLOW`; apagá-lo ao terminar
+- [ ] 3.3.2 Implementar a parada: `SIGTERM` ao `uv`, espera de até 30 s `[PROPOSTA]`, depois `SIGKILL` ao grupo conferido e espera de até 5 s `[PROPOSTA]`, com fim confirmado por `killpg(pgid, 0)` = `ESRCH` (nenhum processo do worker nem filho de inferência resta)
+- [ ] 3.3.3 Implementar a detecção de órfão na abertura (conferir hora de início, pgid, `proc_pidpath` igual ao `uv` resolvido e argv com `artigo2md embed-worker` sem `--download-models`); qualquer falha de conferência não envia sinal e descarta o registro
+- [ ] 3.3.4 Implementar `resolve_previous_embed_worker` (`stop` | `keep`; texto desconhecido → `invalidParams`; fora de `orphanFound` → `operationInProgress`), reconferindo o registro imediatamente antes de qualquer sinal; `keep` leva a `adopted`
+- [ ] 3.3.5 Garantir que um worker iniciado fora do app nunca é visto nem encerrado e que o app nunca inicia um segundo com um ativo (FR-007)
+- [ ] 3.3.6 Testes: parada com calma; parada que precisa de `SIGKILL` (fake que ignora `SIGTERM`); grupo com filho vivo é encerrado; órfão válido oferece parar e continuar; órfão com argv/PID reaproveitado não recebe sinal
+
+### 3.4 Pré-condições e comandos Tauri `start_embed_worker`, `stop_embed_worker`, `resolve_previous_embed_worker` `[A]`
+
+Ref: spec.md FR-002, FR-004, FR-008, US2-2 a US2-6; research.md Decision 2; contracts/tauri-commands.md. Requer: 3.1, 3.2, 3.3
+
+- [ ] 3.4.1 Implementar as pré-condições de `start_embed_worker`, nesta ordem e todas antes de qualquer processo: pasta do repositório válida (`repo::check`), stack com RabbitMQ no ar e sonda AMQP passando e nenhuma operação de stack/download em curso (`operationInProgress`); a pré-condição de modelos preparados (`indexModelsMissing`) é ligada nesta sequência em 4.5
+- [ ] 3.4.2 Aceitar `start` em `stopped` e `crashed` ("Reiniciar") e `stop` em `starting`, `running` e `adopted`; devolver `{ alreadyInState }`
+- [ ] 3.4.3 Restringir a execução à instância que detém o `lifecycle.lock` (`anotherInstance` na outra) e registrar os comandos em `desktop/src-tauri/src/lib.rs` e `commands.rs`
+- [ ] 3.4.4 Detectar o worker órfão no `setup` de `lib.rs` e refleti-lo em `InfraSnapshot.embedWorker` (`orphanFound`)
+- [ ] 3.4.5 Testes (com fakes de repositório e RabbitMQ): cada recusa produz o código esperado e nenhum processo; stack parada orienta iniciar a infraestrutura; saída 3 expõe `embeddingsExtraMissing` com o comando `uv sync --extra embeddings` e nada é instalado
+
+### 3.5 Integrar o worker ao retrato da infraestrutura e ao fechamento do app `[A]`
+
+Ref: spec.md FR-001, FR-006, US2-11, US2-12; research.md Decision 13; `desktop/src-tauri/src/stack/ops.rs`, `stack/mod.rs`. Requer: 3.1, 3.3
+
+- [ ] 3.5.1 Acrescentar `embedWorker: EmbedWorker` ao `InfraSnapshot` (`stack/mod.rs`) sem alterar os campos existentes
+- [ ] 3.5.2 Fazer `shutdown_for_close` parar o worker de embeddings numa terceira thread paralela dentro do mesmo `CLOSE_CEILING` de 60 s, sem derrubar a stack, e `close_work_pending` considerar o worker ativo
+- [ ] 3.5.3 Manter `compute_summary` inalterado (olha só runtime, três serviços e o pool) e acrescentar teste que prova que o worker de embeddings parado não rebaixa o indicador a "parcial" (FR-001, US2-12)
+- [ ] 3.5.4 Testes de fechamento: com pool e worker ativos, ambos terminam em paralelo dentro do teto e a stack continua no ar; nenhum processo sobra
+
+---
+
+## FASE 4 - Modelos de indexação (etapa da primeira execução)
+
+### 4.1 Programa fixo de leitura do registro de integridade `[A]`
+
+Ref: spec.md FR-010; research.md Decision 5; contracts/external-processes.md §3; `src/artigo2md/embedding/model_registry.py` (`MODELS`, `RegisteredFile`). Requer: nenhuma
+
+- [ ] 4.1.1 Conferir em `model_registry.py` os nomes reais de `MODELS`, `repo_id`, `revision`, `files` e `size` antes de escrever o programa (nada de supor atributo)
+- [ ] 4.1.2 Criar `desktop/src-tauri/src/stack/embed_registry_probe.py` que importa só `artigo2md.embedding.model_registry` e imprime uma linha JSON `{"models": [{"repo_id", "revision", "bytes"}], "total_bytes"}`, sem rede e sem valor vindo da pessoa
+- [ ] 4.1.3 Criar `tests/test_desktop_embed_registry_probe.py` que executa o mesmo arquivo (com `python -I`) e compara a saída com `MODELS` (soma de `size` por modelo e total)
+- [ ] 4.1.4 Conferir que o teste quebra se um atributo do registro for renomeado (a suíte falha e não o app) e rodar `uv run pytest` no arquivo
+
+### 4.2 Registro de download e validade da etapa em `index_models.rs` `[A]`
+
+Ref: spec.md FR-010, FR-013; Clarifications (opção A, dec-009); research.md Decision 5; data-model.md IndexModelsRecord, EmbedRegistryInfo. Requer: 4.1
+
+- [ ] 4.2.1 Criar `desktop/src-tauri/src/stack/index_models.rs` que executa o programa fixo (`<uv> run --no-sync --project <repo> python -I -c <programa embutido por include_str!>`, prazo 30 s `[PROPOSTA]`) e desserializa a saída com `deny_unknown_fields`
+- [ ] 4.2.2 Tratar saída ≠ 0, JSON inválido ou prazo estourado como `registryUnavailable`, sem tamanho inventado e sem oferecer o download
+- [ ] 4.2.3 Implementar `embedding-models.json` (`schemaVersion`, `completedAt`, `repoPath`, `models [{repoId, revision}]`) com as mesmas garantias de arquivo do pool; a etapa é "preparados" só se o registro existe, é válido e caminho e revisões batem com a leitura atual
+- [ ] 4.2.4 Nunca conferir o cache nem afirmar integridade dos arquivos; apagar o registro ao iniciar um download e quando o worker sair com `modelsUnavailable`
+- [ ] 4.2.5 Testes: registro válido → `done`; revisão diferente → `pending`; repositório diferente → `pending`; arquivo adulterado → descartado; `registryUnavailable` não oferece download
+
+### 4.3 Etapa `indexModels` em `first_run.rs` e reconhecimento das linhas do download `[A]`
+
+Ref: spec.md FR-010, FR-011, FR-012, US3-1, US3-3, US3-5, US3-6; research.md Decision 6; data-model.md IndexModelsStep; `desktop/src-tauri/src/stack/first_run.rs`. Requer: 4.2
+
+- [ ] 4.3.1 Acrescentar `StepKind::IndexModels` e ampliar `DownloadFailure` com `integrity`, `endpointRefused`, `offlineRefused`, `embeddingsExtraMissing` e `registryUnavailable`, preservando as variantes existentes
+- [ ] 4.3.2 Acrescentar os campos opcionais desta etapa (`currentModel`, `verifiedModels`, `approxSize`, `location`) mantendo `downloadedBytes`/`totalBytes` sempre `null` (nenhum percentual, FR-012)
+- [ ] 4.3.3 Reconhecer as três linhas de `stdout` (`Baixando {repo} (revisão …)`, `{repo}: {n} arquivos conferidos…`, `Os modelos de embeddings estão no cache local e conferidos.`) e atualizar modelo corrente, `itemsDone`/`itemsTotal` e `updatedAt` só a partir delas
+- [ ] 4.3.4 Mapear saída e mensagem fixa de `stderr` para a falha (1 + `Sem acesso à internet:` → `noNetwork`; 1 + `Espaço em disco insuficiente…` → `diskFull`; 1 + `Os arquivos baixados de ` → `integrity`; 1 outra → `other`; 130 ou sinal → `interrupted`; 2 + `HF_ENDPOINT aponta…` → `endpointRefused`; 2 + `O modo offline do Hugging Face` → `offlineRefused`; 3 → `embeddingsExtraMissing`)
+- [ ] 4.3.5 Testes de tabela para cada linha e cada mapeamento, mais um teste de que nenhuma linha desconhecida gera progresso
+
+### 4.4 Comando `prepare_index_models` com espaço livre, diálogo nativo e registro `[C]`
+
+Ref: spec.md FR-011, FR-013, FR-014, FR-015, US3-2, US3-4, US3-8; research.md Decisions 6 e 7; contracts/tauri-commands.md (`prepare_index_models`); Constitution I. Requer: 2.2, 4.2, 4.3
+
+- [ ] 4.4.1 Implementar `prepare_index_models` desserializando `confirmed` como `serde_json::Value` e conferindo à mão (ausente, não booleano ou `false` → `confirmationRequired`)
+- [ ] 4.4.2 Implementar a ordem: ler registro de integridade (falha → `registryUnavailable`) → medir espaço livre com `free_bytes` no ancestral existente do cache `~/.cache/huggingface/hub` (faltando → `diskFull` com `required` e `free`, sem processo, FR-015) → diálogo nativo (`NativeConfirmer`) com o texto de internet só nesta etapa, tamanho do registro, local e "preparados é o último download concluído pelo app" → apagar `embedding-models.json` → lançar o download
+- [ ] 4.4.3 Lançar `<uv> run --no-sync --project <repo> artigo2md embed-worker --download-models` com `for_uv()` sem `HF_HUB_OFFLINE` e sem credenciais, num grupo registrado em `groups` (entra em `terminate_all` do fechamento), prazo de 4 h
+- [ ] 4.4.4 Gravar `embedding-models.json` só com saída 0 e a linha de conclusão lida; falha, interrupção ou fechamento do app nunca gravam registro
+- [ ] 4.4.5 Garantir que nada é baixado ao abrir o app, ao iniciar o worker nem ao pedir indexação (FR-014) e que o download não é recusado por haver worker de embeddings ativo
+- [ ] 4.4.6 Testes: sem confirmação nada executa; espaço insuficiente (`index_models_refuses_when_free_space_is_short`) não lança processo; interrupção (`FAKE_UV` em modo `interrupt`, saída 130) deixa `failed`/`interrupted` sem registro; sucesso grava registro com as duas revisões; reabertura não pede novo download
+
+### 4.5 Ligar o registro de modelos ao worker de embeddings `[A]`
+
+Ref: spec.md FR-002, FR-004, FR-013, US2-4; research.md Decisions 4 e 5; contracts/tauri-commands.md (`start_embed_worker`). Requer: 2.2, 3.2, 3.4, 4.2
+
+- [ ] 4.5.1 Acrescentar a `start_embed_worker` a pré-condição de modelos preparados: registro ausente ou diferente do registro de integridade atual devolve `indexModelsMissing` sem processo e sem baixar nada, depois da conferência de repositório e stack e antes da de operação em curso
+- [ ] 4.5.2 Quando `translate_embed_exit` devolver `modelsUnavailable`, apagar `embedding-models.json` e devolver a etapa de modelos a "pendente" (a interface leva a "Preparar modelos de indexação" e exige nova confirmação)
+- [ ] 4.5.3 Teste: com modelos pendentes, "iniciar worker" recusa com `indexModelsMissing`, nenhum processo é lançado e nenhum download ocorre (US2-4)
+- [ ] 4.5.4 Teste com `FAKE_UV`: saída 1 antes da linha de modelos carregados apaga o registro; saída 1 depois dela mantém o registro
+
+---
+
+## FASE 5 - API do índice no núcleo Rust
+
+### 5.1 DTOs do índice em `index_types.rs` `[A]`
+
+Ref: spec.md "Contratos consumidos"; data-model.md IndexStatus, IndexDocument, SampleProposal e SampleResult; `docs/specs/document-index/contracts/http-index.md`; research.md Decision 8. Requer: nenhuma
+
+- [ ] 5.1.1 Reler `http-index.md` e `src/artigo2md/api/routes/index.py` e listar os campos reais de cada resposta antes de escrever qualquer struct (status, documentos, proposta, pedido de amostra, resultado da amostra, full-load, retry, settings)
+- [ ] 5.1.2 Criar `desktop/src-tauri/src/index_types.rs` com DTOs `Deserialize` em snake_case iguais ao JSON da API, sem `deny_unknown_fields`, com `kind`, `state` e `reason` como `String`, e `Serialize` camelCase para o IPC
+- [ ] 5.1.3 Modelar `current_request`, `full_load_confirmed_at`, `failed_at`, `reason` e `message` como opcionais exatamente como a fonte os marca como anuláveis
+- [ ] 5.1.4 Testes de desserialização com exemplos literais copiados de `http-index.md` (nenhum campo suposto), incluindo `current_request = null`, `kind` desconhecido e `finished = false`
+
+### 5.2 Métodos do `ApiClient` em `api_client/index.rs` `[A]`
+
+Ref: spec.md FR-016, FR-019, FR-023, FR-026, FR-029, FR-030, FR-031, FR-032; contracts/index-api-usage.md; research.md Decision 8. Requer: 5.1
+
+- [ ] 5.2.1 Criar `desktop/src-tauri/src/api_client/index.rs` com um método por rota consumida: `GET /index`, `GET /index/documents`, `GET /index/sample-proposal`, `POST /index/sample`, `GET /index/sample`, `POST /index/full-load`, `POST /index/retry` e `PATCH /index/settings`, e nenhuma outra
+- [ ] 5.2.2 Montar as rotas só de ids inteiros > 0 (padrão de `mod route`) e enviar os corpos exatos do contrato: sem corpo na amostra, `{"confirm": true, "sample_request_id": n}` na carga completa, `{"document_ids": [...]}` ou sem corpo no retry, `{"auto_index": bool}` nas configurações
+- [ ] 5.2.3 Reaproveitar `classify_error` e os limites existentes (conexão 2 s, leitura 60 s) e conferir que o cliente só fala com `127.0.0.1`, sem proxy e sem redirecionamento
+- [ ] 5.2.4 Testes com servidor falso (`test_http.rs`): cada método chama a rota, o verbo e o corpo esperados; erro 409/422/503 chega como `apiError {status, code, message}`; transporte falho vira `apiUnavailable`
+
+### 5.3 Comandos Tauri do índice em `index_commands.rs` `[A]`
+
+Ref: spec.md FR-016 a FR-021, FR-023, FR-026, FR-029, FR-030, FR-036; contracts/tauri-commands.md (tabela "Índice do projeto"). Requer: 2.2, 5.2
+
+- [ ] 5.3.1 Criar `desktop/src-tauri/src/index_commands.rs` com `get_index_status`, `list_index_documents`, `get_index_sample_proposal`, `request_index_sample`, `get_index_sample`, `confirm_index_full_load`, `retry_index_documents` e `set_index_auto`, registrados em `lib.rs`
+- [ ] 5.3.2 Validar localmente `projectId` inteiro > 0 (id 0 → `notFound` sem rede), `limit` 1–500, `offset` ≥ 0, `state` na lista do contrato e `documentIds` com no máximo 100 itens (→ `invalidParams`)
+- [ ] 5.3.3 Conferir `confirmed` de `confirm_index_full_load` à mão como em `prepare_index_models` (ausente ou `false` → `confirmationRequired`, sem chamada de rede, SC-006)
+- [ ] 5.3.4 Garantir que o registro do app grava só nome do comando, status HTTP e `code`, nunca caminho de documento nem a `message` bruta (FR-036)
+- [ ] 5.3.5 Testes: cada validação local recusa sem rede; `confirmed = false` nunca chama a API; o log de um erro não contém `message` nem `path`
+
+### 5.4 Roundtrip opt-in contra a API real `[M]`
+
+Ref: quickstart.md cenário 7; spec.md FR-037; `tests/stack_isolation.py`. Requer: 5.2, 5.3
+
+- [ ] 5.4.1 Criar `desktop/src-tauri/tests/index_roundtrip.rs` que, só com `ARTIGO2MD_STACK=1`, chama pelo `ApiClient` real as rotas de leitura e a amostra sem corpo e confere o conjunto de chaves de cada objeto contra `src/artigo2md/api/routes/index.py`
+- [ ] 5.4.2 Gravar os exemplos reais em `desktop/src-tauri/target/index-roundtrip-samples.json` para conferência pelos tipos da interface
+- [ ] 5.4.3 Criar `tests/test_index_desktop_roundtrip.py` opt-in que sobe o projeto Compose isolado `artigo2md-it-<hex>` pela guarda de `tests/stack_isolation.py` (nunca `stack/up.sh`/`down.sh`, a imagem `artigo2md-api:local` nem as portas 5432, 5672, 8778 e 15672) e roda o teste Rust
+- [ ] 5.4.4 Confirmar que, sem `ARTIGO2MD_STACK=1`, ambos os testes são pulados e `uv run pytest` e `cargo test --locked` passam sem Docker
+
+---
+
+## FASE 6 - Fundação da interface (tipos, mensagens, erros e estado)
+
+### 6.1 Tipos, `api.ts` e teste de contrato `[A]`
+
+Ref: contracts/tauri-commands.md; plan.md Convenções de Borda; `desktop/src/lib/api.ts`, `desktop/src/lib/types.ts`. Requer: 3.5, 4.3, 5.3
+
+- [ ] 6.1.1 Espelhar em `desktop/src/lib/types.ts` os tipos camelCase de `EmbedWorker`, `FirstRunStep` ampliado (`indexModels`), `IndexStatus`, `IndexDocument`, `SampleProposal`, `SampleResult` e `InfraSnapshot.embedWorker`
+- [ ] 6.1.2 Acrescentar a `desktop/src/lib/api.ts` (único ponto de `invoke()`) as funções dos comandos novos, com validação leve do formato
+- [ ] 6.1.3 Estender `desktop/tests/contract.test.ts` para conferir os exemplos reais do roundtrip (quando existirem) e os exemplos literais do contrato contra os tipos
+- [ ] 6.1.4 Rodar `npm test` em `desktop/` e `npx svelte-check` (ou o equivalente já usado no projeto) sem erros
+
+### 6.2 Catálogo de mensagens em português `[A]`
+
+Ref: spec.md FR-033, FR-008, FR-004; research.md Decisions 4 e 6; `desktop/src/lib/messages.ts`. Requer: nenhuma
+
+- [ ] 6.2.1 Acrescentar a `messages.ts` os rótulos de estado do worker de embeddings (parado, iniciando, em execução, parado de forma inesperada) e `embedExitReasonMessages` para cada `EmbedExitReason`, incluindo o comando `uv sync --extra embeddings` como texto copiável
+- [ ] 6.2.2 Acrescentar os textos da etapa de modelos (pendente, baixando, conferido, preparados "(último download concluído pelo app)", falhou) e as mensagens de cada `DownloadFailure` nova, incluindo `diskFull` com o quanto falta
+- [ ] 6.2.3 Acrescentar os textos da aba Índice (frases de status, fases, motivos de ação desabilitada, avisos de amostra e de carga completa, "estimativa, não garantia", "projeto arquivado", "sem resposta") sem nenhum texto em inglês visível
+- [ ] 6.2.4 Escrever teste que percorre o catálogo novo e falha se alguma chave estiver vazia ou contiver termo técnico em inglês na lista de proibidos já usada pelos outros testes de mensagens
+
+### 6.3 `describeIndexError` `[A]`
+
+Ref: spec.md FR-027, FR-031, US5-6; research.md Decision 9; contracts/index-api-usage.md; `desktop/src/lib/processing-errors.ts`, `api-errors.ts`. Requer: 1.4
+
+- [ ] 6.3.1 Criar `desktop/src/lib/index-errors.ts` no molde de `describeProcessingError`: mostra a `message` da API para os códigos do contrato (`project_archived`, `index_sample_required`, `invalid_transition`, `validation_failed`, `not_found`, `index_queue_unavailable`, `index_test_scope`, `database_unavailable`) e cai no texto genérico para os demais
+- [ ] 6.3.2 Fazer `index_queue_unavailable` acrescentar a orientação de iniciar a infraestrutura pelo painel, e o 404 de projeto usar `isProjectGone`
+- [ ] 6.3.3 Tratar 422 `validation_failed` em resposta a `full-load` como "a amostra mudou" (sinal para recarregar a amostra e reabrir a confirmação), distinto de qualquer outro 422
+- [ ] 6.3.4 Testes de tabela por código, incluindo o 422 da troca de amostra e `apiUnavailable`
+
+### 6.4 Store `index.svelte.ts` com consulta periódica e fase derivada `[A]`
+
+Ref: spec.md FR-017, FR-018, FR-020, FR-027; research.md Decision 10; data-model.md IndexSectionState; `desktop/src/lib/infra.svelte.ts`, `projects.svelte.ts`. Requer: 6.1, 6.3
+
+- [ ] 6.4.1 Criar `desktop/src/lib/index.svelte.ts` com `status`, `lastOkAt`, `noResponse`, `sample`, `phase`, `error`, `busy` e `ticket` conforme data-model.md
+- [ ] 6.4.2 Derivar `phase` só de campos da API (`archived`, `noEligible`, `sampleRunning`, `fullLoadRunning`, `sampleReady`, `fullLoadReady`, `complete`) sem recalcular contagens (FR-016)
+- [ ] 6.4.3 Implementar o laço `setTimeout` de 2 s `[PROPOSTA]` enquanto `current_request` não é nulo e a aba Índice está selecionada com o painel aberto, prazo de leitura de 5 s e guarda de geração (`ticket`) para descartar respostas atrasadas
+- [ ] 6.4.4 Falha de consulta marca `noResponse`, mantém o último valor sem apresentá-lo como atual e tenta de novo no ciclo seguinte; sem pedido em curso, lê ao abrir e depois de cada ação
+- [ ] 6.4.5 Testes com `api` simulado e relógio falso: progresso refletido em até 5 s, resposta atrasada descartada, "sem resposta" preserva o valor antigo, fases derivadas corretas para cada combinação de `counts`, `current_request`, amostra e `full_load_confirmed_at`
+
+---
+
+## FASE 7 - Interface do painel de infraestrutura
+
+### 7.1 Linha "Worker de embeddings" no `InfraPanel` `[A]`
+
+Ref: spec.md FR-001, FR-004, FR-005, FR-007, FR-008, FR-009, FR-035, US2-1 a US2-12; `desktop/src/components/InfraPanel.svelte`. Requer: 1.2, 3.4, 3.5, 6.1, 6.2
+
+- [ ] 7.1.1 Mostrar a linha "Worker de embeddings" ao lado do pool de conversão (visão geral e aba Workers) com estado em português e hora da última verificação, sem influenciar o indicador resumido da barra lateral
+- [ ] 7.1.2 Oferecer "Iniciar worker de embeddings", "Parar worker de embeddings" e "Reiniciar" (após `crashed`), exibindo a mensagem de cada recusa (stack parada, modelos pendentes com atalho ao passo "Preparar modelos", repositório inválido, já em execução)
+- [ ] 7.1.3 Mostrar nos detalhes as últimas mensagens (até 200 linhas), o aviso de pouca memória como informação e, em `embeddingsExtraMissing`, o comando `uv sync --extra embeddings` como texto copiável, sem executá-lo
+- [ ] 7.1.4 Mostrar a oferta "parar ou continuar usando" para `orphanFound`
+- [ ] 7.1.5 Aplicar a política de anúncio de 1.2: mudança de estado do worker anunciada em região ao vivo educada, falhas em região de alerta, estado nunca só por cor
+- [ ] 7.1.6 Testes vitest (`desktop/tests/infra-embed-worker.test.ts`) para cada estado, recusa, aviso de memória, texto copiável, órfão, anúncio ao vivo e ausência de qualquer credencial no DOM
+
+### 7.2 Etapa "Modelos de indexação" no `FirstRunList` `[A]`
+
+Ref: spec.md FR-010 a FR-015, FR-035, US3-1 a US3-8; `desktop/src/components/FirstRunList.svelte`. Requer: 1.2, 4.4, 6.1, 6.2
+
+- [ ] 7.2.1 Mostrar a etapa com estado, tamanho aproximado derivado do registro, local `~/.cache/huggingface/hub` e o aviso de que a internet é necessária só nesta etapa, sem barra de progresso nem percentual
+- [ ] 7.2.2 Oferecer "Preparar modelos de indexação" e "Tentar de novo" (após falha), chamando `prepare_index_models` só com a confirmação da pessoa
+- [ ] 7.2.3 Durante o download, mostrar o modelo em download, os conferidos ("1 de 2") e a hora da última mensagem, mantendo a janela responsiva
+- [ ] 7.2.4 Mostrar a falha traduzida (`noNetwork`, `diskFull` com quanto falta, `interrupted`, `integrity`, `endpointRefused`, `offlineRefused`, `embeddingsExtraMissing`, `registryUnavailable`, `other`) e a frase "preparados é o estado do último download concluído pelo app"
+- [ ] 7.2.5 Aplicar a política de anúncio de 1.2 aos passos do download (modelo em download, conferido, concluído, falhou)
+- [ ] 7.2.6 Testes vitest para estado pendente/baixando/falhou/preparados, ausência de percentual, texto de confirmação e anúncios ao vivo
+
+---
+
+## FASE 8 - Interface da aba "Índice" do projeto
+
+### 8.1 Aba "Índice" e status honesto `[A]`
+
+Ref: spec.md FR-016 a FR-018, FR-020, FR-021, FR-035, US1-1 a US1-5, US1-7, US1-8; research.md Decision 11; `desktop/src/components/ProcessingPanel.svelte`. Requer: 1.2, 6.2, 6.3, 6.4
+
+- [ ] 8.1.1 Acrescentar a aba "Índice" à constante `TABS` de `ProcessingPanel.svelte` mantendo o padrão ARIA (`tablist`, `tabindex` móvel, `tabKeyTarget`, `tabpanel`) e criar `desktop/src/components/IndexPanel.svelte`
+- [ ] 8.1.2 Exibir os números como vieram da API (aptos, indexados, falhos, pendentes, em andamento, desatualizados, não aptos, ausentes, total, trechos pesquisáveis, nome e revisão do modelo), a frase "X de Y aptos indexados", "nenhum documento indexado" e "0 trechos pesquisáveis" quando for o caso, sem porcentagem com Y = 0
+- [ ] 8.1.3 Mostrar o pedido em curso (tipo traduzido, `kind` desconhecido como "pedido em andamento", `done` de `total`) e o estado "sem resposta" com a hora da última leitura bem-sucedida
+- [ ] 8.1.4 Em projeto arquivado manter o status legível e desabilitar todas as ações com "o projeto está arquivado"; em `database_unavailable`, `index_test_scope` ou API fora do ar mostrar a `message` sem números inventados e sem travar o resto do projeto
+- [ ] 8.1.5 Aplicar a política de anúncio de 1.2: progresso e estado do pedido em região ao vivo educada (sem reanunciar a cada consulta), erros em região de alerta, nenhum estado só por cor
+- [ ] 8.1.6 Testes vitest (`desktop/tests/index-panel.test.ts`, padrão de `project-detail.test.ts`) para cada cenário de US1, incluindo índice vazio, em andamento nunca contado como indexado, arquivado, erros 503 e anúncios
+
+### 8.2 Ação principal, amostra e aviso "Indexar mesmo assim" `[A]`
+
+Ref: spec.md FR-022 a FR-025, FR-027, US4-1 a US4-8; research.md Decision 12; `desktop/src/components/ConfirmDialog.svelte`. Requer: 1.2, 1.4, 6.3, 6.4, 8.1
+
+- [ ] 8.2.1 Implementar a ação principal única que reflete a fase (indexar amostra, indexar o restante, tentar de novo os que falharam), desabilitando com explicação em português as que a API recusaria (sem aptos, arquivado, amostra em curso, carga completa em curso)
+- [ ] 8.2.2 No fluxo de amostra, consultar a proposta, mostrar "amostra de `size` documentos entre `eligible` aptos" e só então pedir a amostra sem corpo; com `is_full_load = true`, explicar que todos os aptos serão indexados e não exibir o passo de confirmação
+- [ ] 8.2.3 Mostrar o resultado da amostra (documentos, indexados, falhos, taxa de falha, tempo, bytes, trechos) e a estimativa com o `label` da API como "estimativa, não garantia"; amostra com `finished = false` aparece em andamento sem resultado final
+- [ ] 8.2.4 Antes de amostra, nova tentativa ou carga completa, ler o estado do worker em `InfraStore`: `running`/`adopted` segue sem aviso; qualquer outro estado ou retrato indisponível abre `ConfirmDialog` "Indexar mesmo assim" com a orientação de iniciar o worker pelo painel; recusar não chama a API
+- [ ] 8.2.5 Tratar 409 como estado a exibir (`message` + recarrega status) e `index_queue_unavailable` com a orientação de iniciar a infraestrutura
+- [ ] 8.2.6 Testes vitest: recusar "Indexar mesmo assim" não chama `request_index_sample`; `is_full_load` não mostra confirmação; 409 recarrega; ação desabilitada traz o motivo; anúncios conforme 1.2
+
+### 8.3 Diálogo de confirmação da carga completa `[C]`
+
+Ref: spec.md FR-026, FR-028, SC-006, US5-1 a US5-6; `desktop/src/lib/dialog-focus.ts`. Requer: 1.4, 5.3, 6.3, 8.2
+
+- [ ] 8.3.1 Criar `desktop/src/components/IndexFullLoadDialog.svelte` com o resumo da amostra, a estimativa rotulada e, com taxa de falha > 0, a taxa e os documentos falhos em destaque antes do botão de confirmar, sem bloquear a decisão
+- [ ] 8.3.2 Enviar `confirm_index_full_load` só depois da confirmação explícita, com o `request_id` da amostra corrente; cancelar ou fechar o diálogo não envia nada
+- [ ] 8.3.3 Tratar o 422 `validation_failed` da troca de amostra: recarregar `GET /index/sample`, informar o que mudou em português e pedir nova confirmação; tratar `index_sample_required` e a repetição idempotente (mostrar o pedido existente, sem criar outro)
+- [ ] 8.3.4 Gerir foco, `Esc` e retorno de foco com `dialog-focus.ts`, rótulos acessíveis e estado nunca só por cor (FR-035)
+- [ ] 8.3.5 Testes vitest: cancelar não chama a API (SC-006); confirmar envia o `request_id` da amostra; 422 recarrega e reabre; taxa de falha aparece antes do botão
+
+### 8.4 Lista de documentos do índice e nova tentativa `[A]`
+
+Ref: spec.md FR-019, FR-029, US1-4, US1-6, US5-7, US6-1 a US6-6; contracts/index-api-usage.md (documents, retry). Requer: 1.2, 6.4, 8.1, 8.2
+
+- [ ] 8.4.1 Criar `desktop/src/components/IndexDocumentList.svelte` com filtro por estado e paginação (padrão 100, máximo 500), mostrando caminho, estado e, quando houver, a `message` em português; para `failed`, tentativas e quando falhou; para `not_eligible`, o motivo
+- [ ] 8.4.2 Nunca carregar todos os documentos de uma vez e nunca somar não aptos ou ausentes aos aptos
+- [ ] 8.4.3 Implementar "Tentar de novo os que falharam" para todos (pedido sem lista) e para os selecionados, recusando mais de 100 com orientação para usar "todos"; pedido repetido mostra o existente; sem falhos a ação fica desabilitada com explicação
+- [ ] 8.4.4 Aplicar o aviso "Indexar mesmo assim" (8.2.4) também à nova tentativa
+- [ ] 8.4.5 Testes vitest: paginação e filtro, seleção > 100, repetição sem duplicar, caminho exibido na tela mas ausente de qualquer registro, anúncios conforme 1.2
+
+### 8.5 Opção "Indexar automaticamente os documentos novos" `[M]`
+
+Ref: spec.md FR-030, FR-020, FR-031, US7-1 a US7-4; contracts/index-api-usage.md (settings). Requer: 8.1
+
+- [ ] 8.5.1 Mostrar o valor atual de `auto_index` e, ao alternar, gravar pela API e passar a mostrar o valor devolvido por ela
+- [ ] 8.5.2 Antes da carga completa confirmada, explicar que a escolha só passa a valer depois dela
+- [ ] 8.5.3 Em caso de erro (inclusive projeto arquivado), voltar ao valor anterior e mostrar a `message`
+- [ ] 8.5.4 Testes vitest: alternar usa o valor devolvido; erro reverte; texto de aviso antes da carga completa; desabilitada em projeto arquivado
+
+---
+
+## FASE 9 - Qualidade, isolamento e fechamento
+
+### 9.1 Garantir que CLI, API e contratos do `document-index` não mudaram (FR-034) `[A]`
+
+Ref: spec.md FR-034, US8-3; tarefa 1.3. Requer: 1.3, 3.4, 4.4, 5.3
+
+- [ ] 9.1.1 Conferir com `git diff --stat main...HEAD` que nenhum arquivo sob `src/artigo2md/` foi alterado por esta feature
+- [ ] 9.1.2 Rodar `uv run pytest` e confirmar que os testes existentes de `convert`, `serve`, `doctor`, `worker`, `embed-worker` e da API do índice passam sem edição
+- [ ] 9.1.3 Confirmar que `tests/test_api_isolation.py`, `tests/test_embedding_isolation.py` e `tests/test_llm_isolation.py` continuam verdes e que nenhuma importação nova viola o isolamento descrito no `CLAUDE.md`
+
+### 9.2 Verificar "tudo local e sem credencial" (FR-032, FR-036, SC-004, SC-007) `[C]`
+
+Ref: spec.md FR-032, FR-036, US8-1, US8-4; quickstart.md cenário 8; Constitution I. Requer: 3.4, 4.4, 5.3, 8.4
+
+- [ ] 9.2.1 Escrever teste que varre as chamadas de rede do núcleo Rust desta feature e falha se algum destino for diferente de `127.0.0.1` (exceto o processo `--download-models`)
+- [ ] 9.2.2 Escrever teste que injeta uma senha sentinela no ambiente dos fakes e falha se ela aparecer em IPC, linhas do worker, registro do app ou argumentos de processo
+- [ ] 9.2.3 Escrever teste do registro do app: só códigos, estados e contagens, sem caminho de documento nem `message` bruta
+- [ ] 9.2.4 Executar manualmente o cenário 8 do quickstart (`nettop`/`lsof` do app, `artigo2md.log`, `ps -axo args`) e anotar o resultado no relatório da execução
+
+### 9.3 Acessibilidade e português (FR-033, FR-035, SC-008, SC-011) `[A]`
+
+Ref: spec.md FR-033, FR-035, US8-2, US8-6; tarefa 1.2. Requer: 1.2, 7.1, 7.2, 8.1, 8.2, 8.3, 8.4, 8.5
+
+- [ ] 9.3.1 Revisar todas as telas novas e confirmar rótulo acessível em português em cada controle, estado e contagem, e que nenhum estado depende só de cor
+- [ ] 9.3.2 Conferir por teste que os controles são operáveis só pelo teclado (ordem de foco, `Esc` e retorno de foco nos diálogos) e que as regiões ao vivo seguem a política de 1.2
+- [ ] 9.3.3 Revisar todo o texto visível desta feature e confirmar português do Brasil, inclusive mensagens traduzidas de códigos de saída e estados da API
+- [ ] 9.3.4 Preparar o roteiro de verificação manual com VoiceOver (SC-011), incluindo o anúncio das mudanças dinâmicas, e registrar a execução como pendência manual do operador
+
+### 9.4 Medições `[PROPOSTA]` e roteiro do quickstart (SC-003, SC-005) `[A]`
+
+Ref: spec.md FR-018, SC-003, SC-005; quickstart.md cenários 1 a 7; research.md Decisions 10 e 13. Requer: 3.3, 6.4, 8.1, 8.2
+
+- [ ] 9.4.1 Medir com teste de relógio falso que o progresso aparece em até 5 s (SC-003) e registrar o resultado ao lado do valor `[PROPOSTA]` de 2 s
+- [ ] 9.4.2 Medir a parada do worker (SC-005): em até 60 s nenhum processo do grupo resta, incluindo parada durante o carregamento dos modelos (fake que deixa filho vivo no grupo) e parada de lote em inferência
+- [ ] 9.4.3 Executar os cenários 1 a 7 do quickstart (os que exigem Docker ou modelos reais, só como opt-in manual) e registrar o que foi validado e o que ficou pendente
+- [ ] 9.4.4 Atualizar as marcações `[PROPOSTA]` da spec, do plano e do research com o valor medido ou confirmar o valor proposto, sem apagar a origem
+
+### 9.5 Documentação, gates finais e fechamento `[M]`
+
+Ref: `desktop/README.md`; `CLAUDE.md` do projeto; Constitution IV; spec.md SC-010, FR-037. Requer: 9.1, 9.2, 9.3, 9.4
+
+- [ ] 9.5.1 Atualizar `desktop/README.md` com o worker de embeddings, a etapa de modelos de indexação e a aba Índice, sem inventar comandos nem caminhos
+- [ ] 9.5.2 Atualizar `CLAUDE.md` do projeto com os módulos novos (`desktop/src-tauri/src/stack/embed_worker.rs`, `index_models.rs`, `managed_process.rs`, `index_commands.rs`, `api_client/index.rs` e a aba Índice) mantendo as regras de isolamento
+- [ ] 9.5.3 Rodar o gate completo: `uv run pytest`, `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e `npm test` em `desktop/`, todos sem Docker, sem broker e sem baixar modelos (SC-010)
+- [ ] 9.5.4 Rodar `cargo clippy`/`cargo fmt --check` e o linter/typecheck da interface já usados pelo projeto, e corrigir qualquer aviso introduzido por esta feature
+- [ ] 9.5.5 Conferir que os itens `{humano}` listados em "Pendencias do Dono do Produto" continuam pendentes e que os itens fechados nos checklists apontam para a citação nova
+
+---
+
+## Matriz de Dependencias
+
+```mermaid
+flowchart TD
+    F1[Fase 1 - Requisitos e correcoes da spec]
+    F2[Fase 2 - Fundacao Rust]
+    F3[Fase 3 - Worker de embeddings]
+    F4[Fase 4 - Modelos de indexacao]
+    F5[Fase 5 - API do indice em Rust]
+    F6[Fase 6 - Fundacao da interface]
+    F7[Fase 7 - Painel de infraestrutura]
+    F8[Fase 8 - Aba Indice]
+    F9[Fase 9 - Qualidade e fechamento]
+
+    F1 --> F3
+    F1 --> F6
+    F1 --> F7
+    F1 --> F8
+    F2 --> F3
+    F2 --> F4
+    F2 --> F5
+    F3 --> F4
+    F3 --> F6
+    F3 --> F7
+    F4 --> F6
+    F4 --> F7
+    F5 --> F6
+    F6 --> F7
+    F6 --> F8
+    F7 --> F9
+    F8 --> F9
+    F3 --> F9
+    F5 --> F9
+```
+
+Ordem real de execucao dentro das fases: a coluna `Requer:` de cada tarefa e a fonte; as tarefas 3.2 e 3.4 so terminam de ser exercitadas com 4.5 (que liga o registro de modelos ao worker), por isso 4.5 fica na FASE 4. As tarefas de requisito 1.1 a 1.4 antecedem as de codigo que listam em `Requerida por:`.
+
+## Resumo Quantitativo
+
+| Fase | Tarefas | Subtarefas | Criticidade |
+|------|---------|------------|-------------|
+| 1 - Requisitos em aberto dos checklists e correções textuais da spec | 4 | 19 | A/M |
+| 2 - Fundação do núcleo Rust (refatoração do pool e erros) | 2 | 10 | C/A |
+| 3 - Worker de embeddings no núcleo Rust | 5 | 26 | C/A |
+| 4 - Modelos de indexação (etapa da primeira execução) | 5 | 24 | C/A |
+| 5 - API do índice no núcleo Rust | 4 | 17 | A/M |
+| 6 - Fundação da interface (tipos, mensagens, erros e estado) | 4 | 17 | A |
+| 7 - Interface do painel de infraestrutura | 2 | 12 | A |
+| 8 - Interface da aba "Índice" do projeto | 5 | 26 | C/A/M |
+| 9 - Qualidade, isolamento e fechamento | 5 | 20 | C/A/M |
+| **Total** | **36** | **171** | - |
+
+## Escopo Coberto
+
+| Item | Descricao | Fase |
+|------|-----------|------|
+| REQ-GAPS | ux CHK008 (FR-005, numero de linhas), ux CHK024 (FR-035, anuncio de mudancas dinamicas), api CHK016 (FR-034 residual vs FR-013) e correcao textual do FR-027 (409 vs 422, api CHK015) | 1 |
+| FR-001 a FR-009 | Worker de embeddings: estados, iniciar, parar, reiniciar, saidas traduzidas, mensagens, fechamento, orfao, dependencias ausentes, aviso de memoria | 3, 4 (4.5), 7 |
+| FR-010 a FR-015 | Etapa "modelos de indexacao": tamanho derivado do registro, download confirmado, progresso so por linhas reais, registro do ultimo download, espaco livre | 4, 7 |
+| FR-016 a FR-021 | Status honesto do indice, consulta periodica, lista de documentos, projeto arquivado, erros da API | 5, 6, 8 |
+| FR-022 a FR-031 | Fluxo de indexacao: aviso "Indexar mesmo assim", amostra, `is_full_load`, confirmacao da carga completa, nova tentativa, indexacao automatica, tratamento de erros | 5, 6, 8 |
+| FR-032 a FR-037 | Somente `127.0.0.1`, portugues, CLI e API intactas, acessibilidade com anuncio de mudancas dinamicas, sem credencial no registro, testes sem Docker/broker/modelos | 1, 9 |
+| SC-001 a SC-011 | Conferencias numericas, medicoes `[PROPOSTA]` (SC-003, SC-005), verificacao local e de acessibilidade | 8, 9 |
+| DOCS | `desktop/README.md` e `CLAUDE.md` do projeto atualizados com os modulos novos | 9 |
+
+## Escopo Excluido
+
+| Item | Descricao | Motivo |
+|------|-----------|--------|
+| Busca no acervo | `POST /v1/projects/{id}/search` e qualquer uso do resultado | Fora de escopo da spec (item proprio do roadmap) |
+| Limpar e reconstruir o indice | `DELETE /index`, `POST /index/rebuild`, trava contra remocao em massa | Fora de escopo da spec |
+| Indexar um unico documento | `POST /v1/documents/{id}/index` | Fora de escopo da spec |
+| Escolher a amostra a mao | Selecao de documentos da amostra | A API propoe a amostra (FR-023); o app nao escolhe documentos |
+| Cancelar indexacao em andamento | Cancelamento de pedido | A API nao expoe rota para isso (Lacunas conhecidas) |
+| Reprocessar nao aptos | Reconversao de documentos `not_eligible` | Cabe a `desktop-processing` |
+| Alterar CLI, rotas, mensagens ou fila do `document-index` | Verbo novo de consulta de modelos, novos campos, nova rota | FR-034 e Clarificacao opcao A (dec-009) |
+| Instalar o extra `embeddings` | `uv sync --extra embeddings` em nome da pessoa | FR-008: o app so mostra o comando copiavel |
+| Eventos ao vivo do indice | Fluxo de eventos do indice | A API nao expoe; o progresso so se obtem por consulta |
+| Windows e Linux | Outras plataformas | Fora de escopo da spec (app so macOS Apple Silicon) |
+
+## Pendencias do Dono do Produto
+
+Itens `{humano}` dos checklists que este backlog nao decide e que continuam `[ ]` ate decisao do dono do produto: ux CHK007 (apetite do limite de 5 s de atualizacao, FR-018), ux CHK025 (profundidade da verificacao de acessibilidade so manual, SC-011), security CHK018 (caminhos de documentos na tela versus registro sem caminhos, FR-019 x FR-036), security CHK019 (rotas do indice sem autenticacao aceitas como risco local e monousuario) e api CHK024 (criterio de validacao do prazo de 60 s, SC-005). Nenhuma tarefa de codigo depende de resposta a estes itens: os valores `[PROPOSTA]` correspondentes sao medidos em 9.4.
