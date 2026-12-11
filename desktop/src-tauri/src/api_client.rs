@@ -24,6 +24,8 @@ pub mod processing;
 // Rotas `/v1/assistant` (llm-providers, contracts/assistant-http.md): mesmo padrão, token do app por chamada.
 pub mod assistant;
 pub mod chat;
+// Rotas do índice (desktop-index, index-api-usage.md): mesmo padrão, sem token.
+pub mod index;
 // Rotas `/v1/gateway` de gestão local (desktop-sharing, gateway-local-http.md): token do app por chamada.
 pub mod gateway;
 /// Reserva para os campos fora da lista `documents` no corpo de um lote (`kind`, `mode`, `path` de até

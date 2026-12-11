@@ -14,6 +14,8 @@ pub mod document;
 pub mod error;
 pub mod fs_tree;
 pub mod image;
+pub mod index_commands;
+pub mod index_types;
 pub mod limits;
 pub mod link;
 pub mod live_stream;
@@ -346,6 +348,14 @@ pub fn run() {
             processing_commands::retry_document,
             processing_commands::reprocess_document,
             processing_commands::export_project_markdown,
+            index_commands::get_index_status,
+            index_commands::list_index_documents,
+            index_commands::get_index_sample_proposal,
+            index_commands::request_index_sample,
+            index_commands::get_index_sample,
+            index_commands::confirm_index_full_load,
+            index_commands::retry_index_documents,
+            index_commands::set_index_auto,
             assistant::commands::assistant_key_save,
             assistant::commands::assistant_key_remove,
             assistant::commands::assistant_key_status,

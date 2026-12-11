@@ -200,38 +200,38 @@ Ref: spec.md FR-002, FR-004, FR-013, US2-4; research.md Decisions 4 e 5; contrac
 
 Ref: spec.md "Contratos consumidos"; data-model.md IndexStatus, IndexDocument, SampleProposal e SampleResult; `docs/specs/document-index/contracts/http-index.md`; research.md Decision 8. Requer: nenhuma
 
-- [ ] 5.1.1 Reler `http-index.md` e `src/artigo2md/api/routes/index.py` e listar os campos reais de cada resposta antes de escrever qualquer struct (status, documentos, proposta, pedido de amostra, resultado da amostra, full-load, retry, settings)
-- [ ] 5.1.2 Criar `desktop/src-tauri/src/index_types.rs` com DTOs `Deserialize` em snake_case iguais ao JSON da API, sem `deny_unknown_fields`, com `kind`, `state` e `reason` como `String`, e `Serialize` camelCase para o IPC
-- [ ] 5.1.3 Modelar `current_request`, `full_load_confirmed_at`, `failed_at`, `reason` e `message` como opcionais exatamente como a fonte os marca como anuláveis
-- [ ] 5.1.4 Testes de desserialização com exemplos literais copiados de `http-index.md` (nenhum campo suposto), incluindo `current_request = null`, `kind` desconhecido e `finished = false`
+- [x] 5.1.1 Reler `http-index.md` e `src/artigo2md/api/routes/index.py` e listar os campos reais de cada resposta antes de escrever qualquer struct (status, documentos, proposta, pedido de amostra, resultado da amostra, full-load, retry, settings)
+- [x] 5.1.2 Criar `desktop/src-tauri/src/index_types.rs` com DTOs `Deserialize` em snake_case iguais ao JSON da API, sem `deny_unknown_fields`, com `kind`, `state` e `reason` como `String`, e `Serialize` camelCase para o IPC
+- [x] 5.1.3 Modelar `current_request`, `full_load_confirmed_at`, `failed_at`, `reason` e `message` como opcionais exatamente como a fonte os marca como anuláveis
+- [x] 5.1.4 Testes de desserialização com exemplos literais copiados de `http-index.md` (nenhum campo suposto), incluindo `current_request = null`, `kind` desconhecido e `finished = false`
 
 ### 5.2 Métodos do `ApiClient` em `api_client/index.rs` `[A]`
 
 Ref: spec.md FR-016, FR-019, FR-023, FR-026, FR-029, FR-030, FR-031, FR-032; contracts/index-api-usage.md; research.md Decision 8. Requer: 5.1
 
-- [ ] 5.2.1 Criar `desktop/src-tauri/src/api_client/index.rs` com um método por rota consumida: `GET /index`, `GET /index/documents`, `GET /index/sample-proposal`, `POST /index/sample`, `GET /index/sample`, `POST /index/full-load`, `POST /index/retry` e `PATCH /index/settings`, e nenhuma outra
-- [ ] 5.2.2 Montar as rotas só de ids inteiros > 0 (padrão de `mod route`) e enviar os corpos exatos do contrato: sem corpo na amostra, `{"confirm": true, "sample_request_id": n}` na carga completa, `{"document_ids": [...]}` ou sem corpo no retry, `{"auto_index": bool}` nas configurações
-- [ ] 5.2.3 Reaproveitar `classify_error` e os limites existentes (conexão 2 s, leitura 60 s) e conferir que o cliente só fala com `127.0.0.1`, sem proxy e sem redirecionamento
-- [ ] 5.2.4 Testes com servidor falso (`test_http.rs`): cada método chama a rota, o verbo e o corpo esperados; erro 409/422/503 chega como `apiError {status, code, message}`; transporte falho vira `apiUnavailable`
+- [x] 5.2.1 Criar `desktop/src-tauri/src/api_client/index.rs` com um método por rota consumida: `GET /index`, `GET /index/documents`, `GET /index/sample-proposal`, `POST /index/sample`, `GET /index/sample`, `POST /index/full-load`, `POST /index/retry` e `PATCH /index/settings`, e nenhuma outra
+- [x] 5.2.2 Montar as rotas só de ids inteiros > 0 (padrão de `mod route`) e enviar os corpos exatos do contrato: sem corpo na amostra, `{"confirm": true, "sample_request_id": n}` na carga completa, `{"document_ids": [...]}` ou sem corpo no retry, `{"auto_index": bool}` nas configurações
+- [x] 5.2.3 Reaproveitar `classify_error` e os limites existentes (conexão 2 s, leitura 60 s) e conferir que o cliente só fala com `127.0.0.1`, sem proxy e sem redirecionamento
+- [x] 5.2.4 Testes com servidor falso (`test_http.rs`): cada método chama a rota, o verbo e o corpo esperados; erro 409/422/503 chega como `apiError {status, code, message}`; transporte falho vira `apiUnavailable`
 
 ### 5.3 Comandos Tauri do índice em `index_commands.rs` `[A]`
 
 Ref: spec.md FR-016 a FR-021, FR-023, FR-026, FR-029, FR-030, FR-036; contracts/tauri-commands.md (tabela "Índice do projeto"). Requer: 2.2, 5.2
 
-- [ ] 5.3.1 Criar `desktop/src-tauri/src/index_commands.rs` com `get_index_status`, `list_index_documents`, `get_index_sample_proposal`, `request_index_sample`, `get_index_sample`, `confirm_index_full_load`, `retry_index_documents` e `set_index_auto`, registrados em `lib.rs`
-- [ ] 5.3.2 Validar localmente `projectId` inteiro > 0 (id 0 → `notFound` sem rede), `limit` 1–500, `offset` ≥ 0, `state` na lista do contrato e `documentIds` com no máximo 100 itens (→ `invalidParams`)
-- [ ] 5.3.3 Conferir `confirmed` de `confirm_index_full_load` à mão como em `prepare_index_models` (ausente ou `false` → `confirmationRequired`, sem chamada de rede, SC-006)
-- [ ] 5.3.4 Garantir que o registro do app grava só nome do comando, status HTTP e `code`, nunca caminho de documento nem a `message` bruta (FR-036)
-- [ ] 5.3.5 Testes: cada validação local recusa sem rede; `confirmed = false` nunca chama a API; o log de um erro não contém `message` nem `path`
+- [x] 5.3.1 Criar `desktop/src-tauri/src/index_commands.rs` com `get_index_status`, `list_index_documents`, `get_index_sample_proposal`, `request_index_sample`, `get_index_sample`, `confirm_index_full_load`, `retry_index_documents` e `set_index_auto`, registrados em `lib.rs`
+- [x] 5.3.2 Validar localmente `projectId` inteiro > 0 (id 0 → `notFound` sem rede), `limit` 1–500, `offset` ≥ 0, `state` na lista do contrato e `documentIds` com no máximo 100 itens (→ `invalidParams`)
+- [x] 5.3.3 Conferir `confirmed` de `confirm_index_full_load` à mão como em `prepare_index_models` (ausente ou `false` → `confirmationRequired`, sem chamada de rede, SC-006)
+- [x] 5.3.4 Garantir que o registro do app grava só nome do comando, status HTTP e `code`, nunca caminho de documento nem a `message` bruta (FR-036)
+- [x] 5.3.5 Testes: cada validação local recusa sem rede; `confirmed = false` nunca chama a API; o log de um erro não contém `message` nem `path`
 
 ### 5.4 Roundtrip opt-in contra a API real `[M]`
 
 Ref: quickstart.md cenário 7; spec.md FR-037; `tests/stack_isolation.py`. Requer: 5.2, 5.3
 
-- [ ] 5.4.1 Criar `desktop/src-tauri/tests/index_roundtrip.rs` que, só com `ARTIGO2MD_STACK=1`, chama pelo `ApiClient` real as rotas de leitura e a amostra sem corpo e confere o conjunto de chaves de cada objeto contra `src/artigo2md/api/routes/index.py`
-- [ ] 5.4.2 Gravar os exemplos reais em `desktop/src-tauri/target/index-roundtrip-samples.json` para conferência pelos tipos da interface
-- [ ] 5.4.3 Criar `tests/test_index_desktop_roundtrip.py` opt-in que sobe o projeto Compose isolado `artigo2md-it-<hex>` pela guarda de `tests/stack_isolation.py` (nunca `stack/up.sh`/`down.sh`, a imagem `artigo2md-api:local` nem as portas 5432, 5672, 8778 e 15672) e roda o teste Rust
-- [ ] 5.4.4 Confirmar que, sem `ARTIGO2MD_STACK=1`, ambos os testes são pulados e `uv run pytest` e `cargo test --locked` passam sem Docker
+- [x] 5.4.1 Criar `desktop/src-tauri/tests/index_roundtrip.rs` que, só com `ARTIGO2MD_STACK=1`, chama pelo `ApiClient` real as rotas de leitura e a amostra sem corpo e confere o conjunto de chaves de cada objeto contra `src/artigo2md/api/routes/index.py`
+- [x] 5.4.2 Gravar os exemplos reais em `desktop/src-tauri/target/index-roundtrip-samples.json` para conferência pelos tipos da interface
+- [x] 5.4.3 Criar `tests/test_index_desktop_roundtrip.py` opt-in que sobe o projeto Compose isolado `artigo2md-it-<hex>` pela guarda de `tests/stack_isolation.py` (nunca `stack/up.sh`/`down.sh`, a imagem `artigo2md-api:local` nem as portas 5432, 5672, 8778 e 15672) e roda o teste Rust
+- [x] 5.4.4 Confirmar que, sem `ARTIGO2MD_STACK=1`, ambos os testes são pulados e `uv run pytest` e `cargo test --locked` passam sem Docker
 
 ---
 

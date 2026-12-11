@@ -607,13 +607,13 @@ mod tests {
         "stream",
     ];
 
-    /// Texto do registro que o guarda confere: sem `cancel_operation` e sem as linhas da área de processamento;
+    /// Texto do registro que o guarda confere: sem `cancel_operation` e sem as linhas da área de processamento e do índice;
     /// só a linha cujo comando é exatamente `assistant_key_remove` sai da conferência.
     fn guard_registry(handlers: &str) -> String {
         handlers
             .replace("cancel_operation", "")
             .lines()
-            .filter(|line| !line.contains("processing_commands::"))
+            .filter(|line| !line.contains("processing_commands::") && !line.contains("index_commands::"))
             .map(|line| {
                 // Exceção por nome EXATO do comando (o token inteiro da linha), nunca por trecho do nome.
                 let exact = line
@@ -659,6 +659,8 @@ mod tests {
         assert_eq!(guarded("commands::assistant_key_remove,"), ["remove"]);
         // a área de processamento continua isenta por linha
         assert!(guarded("processing_commands::retry_job,").is_empty());
+        // a área do índice (desktop-index) também, com lista fechada própria em `index_commands`
+        assert!(guarded("index_commands::retry_index_documents,").is_empty());
     }
 
     #[test]
