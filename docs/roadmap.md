@@ -27,6 +27,7 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 | 14 | `desktop-chat` | `chat-engine` | Aba "Assistente" no app: conversas, escopo, modelo, custo, cartões de citação que abrem o PDF na página e confirmação das ações propostas; configuração da chave com o aviso do Princípio I. |
 | 15 | `chat-gateway` | `chat-engine` | Serviço separado em loopback que expõe só o chat para acesso externo: token emitido pelo app, escopo de projetos, validade, teto de custo, limite de requisições, registro de acesso e cloudflared como perfil opcional do compose (Princípio I, exceção B). |
 | 16 | `desktop-sharing` | `chat-gateway`, `desktop-stack-control` | No app: ligar e desligar o túnel com aviso, criar e revogar tokens, ver acessos e custo por token, e cortar todo acesso externo na hora. |
+| 17 | `desktop-index` | `document-index`, `desktop-stack-control`, `desktop-projects` | No app: worker de embeddings no painel de infraestrutura (iniciar, parar, preparar modelos) e, no projeto, status honesto do índice e botão de indexar (amostra, carga completa, tentar de novo), para o assistente ter o que citar. |
 
 ## Features
 
@@ -193,6 +194,16 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 **Justificativa**: Usuários não técnicos precisam controlar o compartilhamento sem terminal, como já fazem com a infraestrutura.
 
 **Avisos obrigatórios na tela de compartilhamento** (decisões do operador na feature `chat-gateway`, tarefa 1.9, dec-047 e dec-048): (a) o operador do túnel (Cloudflare) enxerga o conteúdo trafegado e a confidencialidade em trânsito depende da borda Cloudflare; o trecho entre `cloudflared` e o gateway usa HTTP na rede interna do compose; (b) o registro de acessos guarda o IP de quem acessa (dado pessoal de terceiros); (c) apagar conversas externas devolve orçamento ao token (reduz custo e contagem de respostas sem custo calculado); (d) o arquivo do token do túnel fica fora do repositório e é montado só para leitura (`TUNNEL_TOKEN_FILE`).
+
+### 17. desktop-index
+
+- **short-name**: `desktop-index`
+- **ordem**: 17
+- **depende-de**: `document-index`, `desktop-stack-control`, `desktop-projects`
+
+**Descricao**: Levar o índice do acervo para o app. No painel de infraestrutura, o worker de embeddings (`artigo2md embed-worker`) aparece ao lado dos workers de conversão, com status e ações de iniciar e parar, e com um passo explícito para preparar os modelos de embeddings e de reordenação (o download único por `--download-models`, único acesso à rede desse worker). No projeto, o app mostra o status honesto do índice (aptos, indexados e falhos) e oferece o botão de indexar, seguindo o fluxo que a API já expõe: indexação de amostra, confirmação da carga completa, tentar de novo os que falharam e a opção de desligar a indexação automática dos documentos novos. Usar só os contratos que a API de fato expõe (`docs/specs/document-index/contracts/`).
+
+**Justificativa**: Hoje o índice e a busca existem só na API: nenhuma feature levou o worker de embeddings ao painel do app (`desktop-stack-control` é anterior a ele e `document-index` excluiu a tela do app do escopo, `docs/specs/document-index/spec.md`, linha 9), nem a stack nem o app o iniciam, e o app não tem como indexar um projeto. Sem índice, o assistente (`desktop-chat`) não tem trechos para citar, a mesma lição do projeto Biblioteca registrada no item 12 (assistente no ar com zero documentos indexados).
 
 ## Pendências estruturais (sem feature atribuída)
 
