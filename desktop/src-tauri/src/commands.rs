@@ -13,9 +13,10 @@ use crate::model::{
 };
 use crate::paths::canonical_root;
 use crate::stack::config::{self, StackContext, StackSettingsResponse};
+use crate::stack::embed_worker::EmbedWorker;
 use crate::stack::first_run::{Confirmer, FirstRunStep};
 use crate::stack::lifecycle::LifecycleOutcome;
-use crate::stack::ops::{self, PreviousPoolAction};
+use crate::stack::ops::{self, PreviousEmbedAction, PreviousPoolAction};
 use crate::stack::pool::WorkerPool;
 use crate::stack::secret::Masked;
 use crate::stack::stack_settings::StackSettings;
@@ -674,6 +675,55 @@ pub async fn resolve_previous_pool(
         let stack = app.state::<StackContext>();
         let infra = app.state::<InfraState>();
         ops::resolve_previous_pool(&stack, &infra, action)
+    })
+    .await;
+    state.logged(result)
+}
+
+/// Inicia o worker de embeddings do índice (feature desktop-index, FR-002). Sem argumentos: usa o
+/// repositório e as credenciais da stack. `{ alreadyInState }`.
+#[tauri::command]
+pub async fn start_embed_worker(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LifecycleOutcome, AppError> {
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::start_embed_worker(&stack, &infra)
+    })
+    .await;
+    state.logged(result)
+}
+
+/// Para o worker de embeddings (FR-003): `SIGTERM` ao `uv`, depois `SIGKILL` ao grupo conferido.
+#[tauri::command]
+pub async fn stop_embed_worker(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LifecycleOutcome, AppError> {
+    let result = run_blocking(move || {
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::stop_embed_worker(&stack, &infra)
+    })
+    .await;
+    state.logged(result)
+}
+
+/// `action` chega como texto (`"stop"` ou `"keep"`) e é conferido à mão: valor desconhecido é
+/// `invalidParams`, não erro de desserialização do Tauri.
+#[tauri::command]
+pub async fn resolve_previous_embed_worker(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    action: String,
+) -> Result<EmbedWorker, AppError> {
+    let result = run_blocking(move || {
+        let action = PreviousEmbedAction::parse(&action)?;
+        let stack = app.state::<StackContext>();
+        let infra = app.state::<InfraState>();
+        ops::resolve_previous_embed_worker(&stack, &infra, action)
     })
     .await;
     state.logged(result)

@@ -92,52 +92,52 @@ Ref: contracts/tauri-commands.md (código novo `indexModelsMissing`); `desktop/s
 
 Ref: spec.md FR-001, FR-002, FR-005, FR-009, US2-1, US2-2, US2-6, US2-9; research.md Decisions 2 e 3; contracts/external-processes.md §1; data-model.md EmbedWorker. Requer: 1.1, 2.1
 
-- [ ] 3.1.1 Criar `desktop/src-tauri/src/stack/embed_worker.rs` com `EmbedWorkerState` (`stopped`, `starting`, `running`, `stopping`, `crashed`, `orphanFound`, `adopted`) e o DTO `EmbedWorker` em camelCase conforme data-model.md
-- [ ] 3.1.2 Montar o comando `<uv> run --no-sync --project <repo> artigo2md embed-worker` com `ExecSpec::for_uv()`, `current_dir` = pasta do repositório, argumentos isolados sem shell e `HF_HUB_OFFLINE=1`
-- [ ] 3.1.3 Passar `RABBITMQ_DEFAULT_USER` e `RABBITMQ_DEFAULT_PASS` só como `secret_env` (registrados no `Masker`) e `ARTIGO2MD_RABBITMQ_PORT`, lendo as credenciais de `<repo>/stack/.env` pelo mesmo caminho do pool; nada de credencial em argumento, tela ou registro
-- [ ] 3.1.4 Reconhecer as linhas fixas de `stderr`: o trecho ` — worker de embeddings em ` leva `starting` a `running` e extrai `device` (`mps` ou `cpu`); o prefixo `Memória livre insuficiente para o modelo de embeddings` acende `memoryWarning` sem mudar o estado (FR-009)
-- [ ] 3.1.5 Guardar só `stderr` mascarado no buffer de até 200 linhas e expor a hora da última verificação (`checkedAt`) pelo relógio de `stack/clock`
-- [ ] 3.1.6 Testes com `FAKE_UV`: `starting` até a linha de modelos e `running` depois; aviso de memória acende a flag e não vira falha; a 201ª linha descarta a mais antiga; nenhuma linha traz a senha injetada no ambiente do fake
-- [ ] 3.1.7 Teste de que um segundo "iniciar" com o worker ativo não cria processo e devolve `alreadyInState = true` (FR-002, US2-6)
+- [x] 3.1.1 Criar `desktop/src-tauri/src/stack/embed_worker.rs` com `EmbedWorkerState` (`stopped`, `starting`, `running`, `stopping`, `crashed`, `orphanFound`, `adopted`) e o DTO `EmbedWorker` em camelCase conforme data-model.md
+- [x] 3.1.2 Montar o comando `<uv> run --no-sync --project <repo> artigo2md embed-worker` com `ExecSpec::for_uv()`, `current_dir` = pasta do repositório, argumentos isolados sem shell e `HF_HUB_OFFLINE=1`
+- [x] 3.1.3 Passar `RABBITMQ_DEFAULT_USER` e `RABBITMQ_DEFAULT_PASS` só como `secret_env` (registrados no `Masker`) e `ARTIGO2MD_RABBITMQ_PORT`, lendo as credenciais de `<repo>/stack/.env` pelo mesmo caminho do pool; nada de credencial em argumento, tela ou registro
+- [x] 3.1.4 Reconhecer as linhas fixas de `stderr`: o trecho ` — worker de embeddings em ` leva `starting` a `running` e extrai `device` (`mps` ou `cpu`); o prefixo `Memória livre insuficiente para o modelo de embeddings` acende `memoryWarning` sem mudar o estado (FR-009)
+- [x] 3.1.5 Guardar só `stderr` mascarado no buffer de até 200 linhas e expor a hora da última verificação (`checkedAt`) pelo relógio de `stack/clock`
+- [x] 3.1.6 Testes com `FAKE_UV`: `starting` até a linha de modelos e `running` depois; aviso de memória acende a flag e não vira falha; a 201ª linha descarta a mais antiga; nenhuma linha traz a senha injetada no ambiente do fake
+- [x] 3.1.7 Teste de que um segundo "iniciar" com o worker ativo não cria processo e devolve `alreadyInState = true` (FR-002, US2-6)
 
 ### 3.2 Implementar `translate_embed_exit` e a regra de saída 1 por fase `[A]`
 
 Ref: spec.md FR-004, FR-008, US2-8; research.md Decision 4; contracts/external-processes.md §1. Requer: 3.1
 
-- [ ] 3.2.1 Implementar `translate_embed_exit` com o mapa: 0 `stopped`, sinal `killed`, 2 `usage`, 3 `embeddingsExtraMissing`, 4 `credentials`, 5 `topology`, demais `failure`
-- [ ] 3.2.2 Implementar a regra da saída 1: antes da linha de modelos carregados e sem as duas mensagens fixas de falha inesperada (`"O processo de inferência não iniciou ("` e `"O processo de inferência devolveu um resultado fora do esperado."`) vira `modelsUnavailable`; nos demais casos vira `failure`
-- [ ] 3.2.3 Garantir que `crashed` nunca reinicia sozinho em laço: só uma ação explícita "Reiniciar" leva a `starting`
-- [ ] 3.2.4 Testes com `FAKE_UV`, um por saída (1 antes e 1 depois da linha de modelos, 2, 3, 4, 5, sinal), conferindo motivo e ausência de reinício automático (o descarte do registro de modelos é ligado e testado em 4.5)
+- [x] 3.2.1 Implementar `translate_embed_exit` com o mapa: 0 `stopped`, sinal `killed`, 2 `usage`, 3 `embeddingsExtraMissing`, 4 `credentials`, 5 `topology`, demais `failure`
+- [x] 3.2.2 Implementar a regra da saída 1: antes da linha de modelos carregados e sem as duas mensagens fixas de falha inesperada (`"O processo de inferência não iniciou ("` e `"O processo de inferência devolveu um resultado fora do esperado."`) vira `modelsUnavailable`; nos demais casos vira `failure`
+- [x] 3.2.3 Garantir que `crashed` nunca reinicia sozinho em laço: só uma ação explícita "Reiniciar" leva a `starting`
+- [x] 3.2.4 Testes com `FAKE_UV`, um por saída (1 antes e 1 depois da linha de modelos, 2, 3, 4, 5, sinal), conferindo motivo e ausência de reinício automático (o descarte do registro de modelos é ligado e testado em 4.5)
 
 ### 3.3 Parada, registro do processo e órfão do worker de embeddings `[C]`
 
 Ref: spec.md FR-003, FR-006, FR-007, US2-7, US2-10; research.md Decisions 1 e 13; data-model.md EmbedWorkerRecord; contracts/tauri-commands.md (`stop_embed_worker`, `resolve_previous_embed_worker`). Requer: 2.1, 3.1
 
-- [ ] 3.3.1 Gravar `embed-worker.json` em `app_data_dir` ao iniciar (`on_spawn`) com `pid`, `pgid`, `startedAt` e `repoPath`, no formato `schemaVersion = 1`, `deny_unknown_fields`, atômico, `0600`, `O_NOFOLLOW`; apagá-lo ao terminar
-- [ ] 3.3.2 Implementar a parada: `SIGTERM` ao `uv`, espera de até 30 s `[PROPOSTA]`, depois `SIGKILL` ao grupo conferido e espera de até 5 s `[PROPOSTA]`, com fim confirmado por `killpg(pgid, 0)` = `ESRCH` (nenhum processo do worker nem filho de inferência resta)
-- [ ] 3.3.3 Implementar a detecção de órfão na abertura (conferir hora de início, pgid, `proc_pidpath` igual ao `uv` resolvido e argv com `artigo2md embed-worker` sem `--download-models`); qualquer falha de conferência não envia sinal e descarta o registro
-- [ ] 3.3.4 Implementar `resolve_previous_embed_worker` (`stop` | `keep`; texto desconhecido → `invalidParams`; fora de `orphanFound` → `operationInProgress`), reconferindo o registro imediatamente antes de qualquer sinal; `keep` leva a `adopted`
-- [ ] 3.3.5 Garantir que um worker iniciado fora do app nunca é visto nem encerrado e que o app nunca inicia um segundo com um ativo (FR-007)
-- [ ] 3.3.6 Testes: parada com calma; parada que precisa de `SIGKILL` (fake que ignora `SIGTERM`); grupo com filho vivo é encerrado; órfão válido oferece parar e continuar; órfão com argv/PID reaproveitado não recebe sinal
+- [x] 3.3.1 Gravar `embed-worker.json` em `app_data_dir` ao iniciar (`on_spawn`) com `pid`, `pgid`, `startedAt` e `repoPath`, no formato `schemaVersion = 1`, `deny_unknown_fields`, atômico, `0600`, `O_NOFOLLOW`; apagá-lo ao terminar
+- [x] 3.3.2 Implementar a parada: `SIGTERM` ao `uv`, espera de até 30 s `[PROPOSTA]`, depois `SIGKILL` ao grupo conferido e espera de até 5 s `[PROPOSTA]`, com fim confirmado por `killpg(pgid, 0)` = `ESRCH` (nenhum processo do worker nem filho de inferência resta)
+- [x] 3.3.3 Implementar a detecção de órfão na abertura (conferir hora de início, pgid, `proc_pidpath` igual ao `uv` resolvido e argv com `artigo2md embed-worker` sem `--download-models`); qualquer falha de conferência não envia sinal e descarta o registro
+- [x] 3.3.4 Implementar `resolve_previous_embed_worker` (`stop` | `keep`; texto desconhecido → `invalidParams`; fora de `orphanFound` → `operationInProgress`), reconferindo o registro imediatamente antes de qualquer sinal; `keep` leva a `adopted`
+- [x] 3.3.5 Garantir que um worker iniciado fora do app nunca é visto nem encerrado e que o app nunca inicia um segundo com um ativo (FR-007)
+- [x] 3.3.6 Testes: parada com calma; parada que precisa de `SIGKILL` (fake que ignora `SIGTERM`); grupo com filho vivo é encerrado; órfão válido oferece parar e continuar; órfão com argv/PID reaproveitado não recebe sinal
 
 ### 3.4 Pré-condições e comandos Tauri `start_embed_worker`, `stop_embed_worker`, `resolve_previous_embed_worker` `[A]`
 
 Ref: spec.md FR-002, FR-004, FR-008, US2-2 a US2-6; research.md Decision 2; contracts/tauri-commands.md. Requer: 3.1, 3.2, 3.3
 
-- [ ] 3.4.1 Implementar as pré-condições de `start_embed_worker`, nesta ordem e todas antes de qualquer processo: pasta do repositório válida (`repo::check`), stack com RabbitMQ no ar e sonda AMQP passando e nenhuma operação de stack/download em curso (`operationInProgress`); a pré-condição de modelos preparados (`indexModelsMissing`) é ligada nesta sequência em 4.5
-- [ ] 3.4.2 Aceitar `start` em `stopped` e `crashed` ("Reiniciar") e `stop` em `starting`, `running` e `adopted`; devolver `{ alreadyInState }`
-- [ ] 3.4.3 Restringir a execução à instância que detém o `lifecycle.lock` (`anotherInstance` na outra) e registrar os comandos em `desktop/src-tauri/src/lib.rs` e `commands.rs`
-- [ ] 3.4.4 Detectar o worker órfão no `setup` de `lib.rs` e refleti-lo em `InfraSnapshot.embedWorker` (`orphanFound`)
-- [ ] 3.4.5 Testes (com fakes de repositório e RabbitMQ): cada recusa produz o código esperado e nenhum processo; stack parada orienta iniciar a infraestrutura; saída 3 expõe `embeddingsExtraMissing` com o comando `uv sync --extra embeddings` e nada é instalado
+- [x] 3.4.1 Implementar as pré-condições de `start_embed_worker`, nesta ordem e todas antes de qualquer processo: pasta do repositório válida (`repo::check`), stack com RabbitMQ no ar e sonda AMQP passando e nenhuma operação de stack/download em curso (`operationInProgress`); a pré-condição de modelos preparados (`indexModelsMissing`) é ligada nesta sequência em 4.5
+- [x] 3.4.2 Aceitar `start` em `stopped` e `crashed` ("Reiniciar") e `stop` em `starting`, `running` e `adopted`; devolver `{ alreadyInState }`
+- [x] 3.4.3 Restringir a execução à instância que detém o `lifecycle.lock` (`anotherInstance` na outra) e registrar os comandos em `desktop/src-tauri/src/lib.rs` e `commands.rs`
+- [x] 3.4.4 Detectar o worker órfão no `setup` de `lib.rs` e refleti-lo em `InfraSnapshot.embedWorker` (`orphanFound`)
+- [x] 3.4.5 Testes (com fakes de repositório e RabbitMQ): cada recusa produz o código esperado e nenhum processo; stack parada orienta iniciar a infraestrutura; saída 3 expõe `embeddingsExtraMissing` com o comando `uv sync --extra embeddings` e nada é instalado
 
 ### 3.5 Integrar o worker ao retrato da infraestrutura e ao fechamento do app `[A]`
 
 Ref: spec.md FR-001, FR-006, US2-11, US2-12; research.md Decision 13; `desktop/src-tauri/src/stack/ops.rs`, `stack/mod.rs`. Requer: 3.1, 3.3
 
-- [ ] 3.5.1 Acrescentar `embedWorker: EmbedWorker` ao `InfraSnapshot` (`stack/mod.rs`) sem alterar os campos existentes
-- [ ] 3.5.2 Fazer `shutdown_for_close` parar o worker de embeddings numa terceira thread paralela dentro do mesmo `CLOSE_CEILING` de 60 s, sem derrubar a stack, e `close_work_pending` considerar o worker ativo
-- [ ] 3.5.3 Manter `compute_summary` inalterado (olha só runtime, três serviços e o pool) e acrescentar teste que prova que o worker de embeddings parado não rebaixa o indicador a "parcial" (FR-001, US2-12)
-- [ ] 3.5.4 Testes de fechamento: com pool e worker ativos, ambos terminam em paralelo dentro do teto e a stack continua no ar; nenhum processo sobra
+- [x] 3.5.1 Acrescentar `embedWorker: EmbedWorker` ao `InfraSnapshot` (`stack/mod.rs`) sem alterar os campos existentes
+- [x] 3.5.2 Fazer `shutdown_for_close` parar o worker de embeddings numa terceira thread paralela dentro do mesmo `CLOSE_CEILING` de 60 s, sem derrubar a stack, e `close_work_pending` considerar o worker ativo
+- [x] 3.5.3 Manter `compute_summary` inalterado (olha só runtime, três serviços e o pool) e acrescentar teste que prova que o worker de embeddings parado não rebaixa o indicador a "parcial" (FR-001, US2-12)
+- [x] 3.5.4 Testes de fechamento: com pool e worker ativos, ambos terminam em paralelo dentro do teto e a stack continua no ar; nenhum processo sobra
 
 ---
 

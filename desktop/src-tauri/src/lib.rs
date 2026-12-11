@@ -269,6 +269,8 @@ pub fn run() {
                 let ctx = handle.state::<stack::config::StackContext>();
                 let infra = handle.state::<stack::InfraState>();
                 let _ = stack::ops::detect_previous_pool(&ctx, &infra);
+                // Worker de embeddings deixado pela sessão anterior (feature desktop-index, FR-007).
+                let _ = stack::ops::detect_previous_embed_worker(&ctx, &infra);
             });
 
             // A janela principal é criada aqui (e não pela config) para poder restringir a
@@ -310,6 +312,9 @@ pub fn run() {
             commands::start_workers,
             commands::stop_workers,
             commands::resolve_previous_pool,
+            commands::start_embed_worker,
+            commands::stop_embed_worker,
+            commands::resolve_previous_embed_worker,
             commands::prepare_images,
             commands::prepare_models,
             project_commands::check_api,

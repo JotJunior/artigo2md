@@ -19,6 +19,7 @@ use crate::sharing::token_file::TokenFileStatus;
 use crate::sharing::TunnelConfig;
 use crate::stack::config::{self, StackContext};
 use crate::stack::data_dir::{self, DataDirCheck};
+use crate::stack::embed_worker::{EmbedStartParams, EmbedWorker};
 use crate::stack::env_file::{self, KEY_RABBITMQ_PASS, KEY_RABBITMQ_PORT, KEY_RABBITMQ_USER};
 use crate::stack::exec;
 use crate::stack::first_run::{self, Confirmer, DownloadFailure, FirstRunStep, PrepareError};
@@ -31,7 +32,7 @@ use crate::stack::models::{self, ModelsCheck, ModelsEnv};
 use crate::stack::pool::{DetectOutcome, StartParams, WorkerPool};
 use crate::stack::repo::{self, RepoCheck};
 use crate::stack::runtime::{self, DetectEnv, DockerEnv, RuntimeReport};
-use crate::stack::secret::Masked;
+use crate::stack::secret::{Masked, Secret};
 use crate::stack::socket_owner::{self, SocketOwner};
 use crate::stack::stack_settings::StackSettings;
 use crate::stack::{InfraState, OperationResult};
@@ -709,14 +710,231 @@ pub fn detect_previous_pool(ctx: &StackContext, infra: &InfraState) -> DetectOut
 }
 
 // ---------------------------------------------------------------------------------------------
+// Worker de embeddings (feature desktop-index, FR-002 a FR-008; contracts/tauri-commands.md)
+// ---------------------------------------------------------------------------------------------
+
+/// As conferências de `start_embed_worker`, na ordem do contrato e todas antes de qualquer processo:
+/// pasta do repositório → stack com RabbitMQ no ar → modelos de indexação preparados → nenhuma
+/// operação de stack ou de download em curso. Como funções, a ordem e a recusa ficam testáveis sem
+/// Docker, `uv` nem rede.
+pub struct EmbedStartChecks<'a> {
+    /// `repo::check` passa (`repoInvalid` se não).
+    pub repo: &'a dyn Fn() -> AppResult<()>,
+    /// Compose lista `rabbitmq`, a sonda AMQP passa e o dono do socket confere
+    /// (`dockerNotReady` / `stackNotRunning`), ver `check_rabbitmq_ready`.
+    pub stack: &'a dyn Fn() -> AppResult<()>,
+    /// Ponto de extensão da pré-condição de modelos de indexação preparados (`indexModelsMissing`):
+    /// ligado na tarefa 4.5 do `desktop-index`. Hoje o chamador real passa `Ok(())`.
+    pub index_models: &'a dyn Fn() -> AppResult<()>,
+    /// Nenhuma operação de stack ou de download em curso (`operationInProgress`).
+    pub operation_idle: &'a dyn Fn() -> AppResult<()>,
+}
+
+pub fn check_embed_start_preconditions(checks: &EmbedStartChecks<'_>) -> AppResult<()> {
+    (checks.repo)()?;
+    (checks.stack)()?;
+    (checks.index_models)()?;
+    (checks.operation_idle)()
+}
+
+/// RabbitMQ no ar: listado pelo Compose E sonda AMQP (M2) e, por último e imediatamente antes de
+/// qualquer credencial sair, o dono do socket em escuta (como `check_worker_preconditions`).
+pub fn check_rabbitmq_ready(
+    rabbitmq_running: &dyn Fn() -> AppResult<bool>,
+    amqp_healthy: &dyn Fn() -> bool,
+    socket_owner: &dyn Fn() -> SocketOwner,
+) -> AppResult<()> {
+    if !(rabbitmq_running()? && amqp_healthy()) {
+        return Err(AppError::new(
+            ErrorCode::StackNotRunning,
+            "o RabbitMQ não está em execução e saudável",
+        ));
+    }
+    match socket_owner() {
+        SocketOwner::Divergent(command) => Err(AppError::new(
+            ErrorCode::StackNotRunning,
+            format!("outro processo ({command}) escuta na porta do RabbitMQ"),
+        )),
+        // Confirmado, ou não verificável (nesse caso o pool também segue): nada a recusar.
+        SocketOwner::Confirmed | SocketOwner::Indeterminate(_) => Ok(()),
+    }
+}
+
+/// Porta do RabbitMQ de `<repo>/stack/.env`.
+fn rabbit_port(repo: &Path) -> AppResult<u16> {
+    let env_file = env_file::load(&env_file::env_path(repo))?
+        .ok_or_else(|| AppError::new(ErrorCode::StackNotRunning, "stack/.env ainda não existe"))?;
+    env_file
+        .port(KEY_RABBITMQ_PORT)
+        .ok_or_else(|| AppError::new(ErrorCode::InvalidParams, KEY_RABBITMQ_PORT.to_string()))
+}
+
+/// Usuário e senha do RabbitMQ de `<repo>/stack/.env` (a senha só como `Secret`).
+fn rabbit_credentials(repo: &Path) -> AppResult<(String, Secret)> {
+    let env_file = env_file::load(&env_file::env_path(repo))?
+        .ok_or_else(|| AppError::new(ErrorCode::StackNotRunning, "stack/.env ainda não existe"))?;
+    let user = env_file
+        .plain(KEY_RABBITMQ_USER)
+        .filter(|u| !u.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| AppError::new(ErrorCode::InvalidParams, KEY_RABBITMQ_USER.to_string()))?;
+    let pass = env_file
+        .secret(KEY_RABBITMQ_PASS)
+        .filter(|p| !p.is_empty())
+        .cloned()
+        .ok_or_else(|| AppError::new(ErrorCode::InvalidParams, KEY_RABBITMQ_PASS.to_string()))?;
+    Ok((user, pass))
+}
+
+/// Só a instância com o `lifecycle.lock` age (`anotherInstance` na outra).
+fn ensure_lock_holder(ctx: &StackContext) -> AppResult<()> {
+    if ctx.gate.read_only() {
+        return Err(AppError::new(
+            ErrorCode::AnotherInstance,
+            "outra instância detém o lifecycle.lock",
+        ));
+    }
+    Ok(())
+}
+
+/// `start_embed_worker`. `alreadyInState` quando o worker já está ativo (FR-002): nenhuma
+/// conferência, nenhum segundo processo. Aceito em `stopped` e `crashed` ("Reiniciar", FR-004).
+pub fn start_embed_worker(ctx: &StackContext, infra: &InfraState) -> AppResult<LifecycleOutcome> {
+    ensure_lock_holder(ctx)?;
+    if infra.embed.start_gate()? {
+        return Ok(LifecycleOutcome {
+            already_in_state: true,
+        });
+    }
+    let f = fresh(ctx);
+    let repo = f
+        .settings
+        .repo_path
+        .as_deref()
+        .map(std::path::PathBuf::from)
+        .filter(|_| f.repo_check.is_ok());
+    let docker = f.docker.as_ref();
+    let uv = f.located.uv.clone();
+    let in_use = f.runtime.in_use;
+
+    check_embed_start_preconditions(&EmbedStartChecks {
+        repo: &|| match &repo {
+            Some(_) => Ok(()),
+            None => Err(AppError::new(
+                ErrorCode::RepoInvalid,
+                "a pasta do repositório não está pronta",
+            )),
+        },
+        stack: &|| {
+            let repo = repo.as_deref().ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::RepoInvalid,
+                    "a pasta do repositório não está pronta",
+                )
+            })?;
+            let docker = docker.ok_or_else(docker_not_ready)?;
+            let port = rabbit_port(repo)?;
+            check_rabbitmq_ready(
+                &|| {
+                    lifecycle::running_services(docker)
+                        .map(|s| s.iter().any(|name| name == "rabbitmq"))
+                },
+                &|| health::probe_rabbitmq(port),
+                &|| socket_owner::probe(port, in_use),
+            )
+        },
+        // Tarefa 4.5: aqui entra `indexModelsMissing` (registro de modelos ausente ou diferente).
+        index_models: &|| Ok(()),
+        operation_idle: &|| ctx.gate.ensure_idle(),
+    })?;
+
+    // As conferências passaram: `repo` e `uv` existem (repositório válido exige o `uv`).
+    let (Some(repo), Some(uv)) = (repo, uv) else {
+        return Err(AppError::new(ErrorCode::RepoInvalid, "uv não encontrado"));
+    };
+    let port = rabbit_port(&repo)?;
+    let (user, pass) = rabbit_credentials(&repo)?;
+    let already = infra.embed.start(EmbedStartParams {
+        uv,
+        repo,
+        path_dirs: f.located.path_dirs(),
+        rabbitmq_port: port,
+        rabbitmq_user: user,
+        rabbitmq_pass: pass,
+    })?;
+    Ok(LifecycleOutcome {
+        already_in_state: already,
+    })
+}
+
+/// `stop_embed_worker`: `SIGTERM` ao `uv`, até 30 s, depois `SIGKILL` ao grupo conferido, até 5 s;
+/// fim confirmado por `killpg(pgid, 0)` = `ESRCH` (FR-003). Aceito em `starting`, `running` e `adopted`.
+pub fn stop_embed_worker(ctx: &StackContext, infra: &InfraState) -> AppResult<LifecycleOutcome> {
+    ensure_lock_holder(ctx)?;
+    let already = infra.embed.stop(&mut || {})?;
+    Ok(LifecycleOutcome {
+        already_in_state: already,
+    })
+}
+
+/// Ação de `resolve_previous_embed_worker`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreviousEmbedAction {
+    Stop,
+    Keep,
+}
+
+impl PreviousEmbedAction {
+    pub fn parse(text: &str) -> AppResult<Self> {
+        match text {
+            "stop" => Ok(Self::Stop),
+            "keep" => Ok(Self::Keep),
+            _ => Err(AppError::new(
+                ErrorCode::InvalidParams,
+                "ação desconhecida para o worker de embeddings anterior",
+            )),
+        }
+    }
+}
+
+/// `resolve_previous_embed_worker`: válido só com `embedWorker.state == "orphanFound"`
+/// (`operationInProgress` fora dele); só a instância com o lock chega aqui.
+pub fn resolve_previous_embed_worker(
+    ctx: &StackContext,
+    infra: &InfraState,
+    action: PreviousEmbedAction,
+) -> AppResult<EmbedWorker> {
+    ensure_lock_holder(ctx)?;
+    match action {
+        PreviousEmbedAction::Keep => infra.embed.keep_previous(),
+        PreviousEmbedAction::Stop => infra.embed.stop_previous(&mut || {}),
+    }
+}
+
+/// Ao abrir o app: procura o worker de embeddings deixado pela sessão anterior (FR-007). Bloqueia
+/// (resolver o `uv` pode levar segundos): chame fora da thread de interface. Só a instância com o
+/// lock o faz.
+pub fn detect_previous_embed_worker(ctx: &StackContext, infra: &InfraState) -> DetectOutcome {
+    if ctx.gate.read_only() {
+        return DetectOutcome::Nothing;
+    }
+    let settings = ctx.settings.load().settings;
+    let uv = ctx.located().uv.clone();
+    infra
+        .embed
+        .detect_previous(settings.repo_path.as_deref(), uv.as_deref())
+}
+
+// ---------------------------------------------------------------------------------------------
 // Fechamento do app (FR-024; plan.md M21)
 // ---------------------------------------------------------------------------------------------
 
-/// O fechamento precisa esperar por algo? Há pool nosso ou operação em andamento. Com a stack no ar
-/// e o pool parado, não há nada a fazer e o app sai direto.
+/// O fechamento precisa esperar por algo? Há pool ou worker de embeddings nosso, ou operação em
+/// andamento. Com a stack no ar e os workers parados, não há nada a fazer e o app sai direto.
 pub fn close_work_pending(ctx: &StackContext, infra: &InfraState) -> bool {
     !ctx.gate.read_only()
         && (infra.pool.is_active()
+            || infra.embed.is_active()
             || ctx.gate.stack_operation_active()
             || ctx.gate.models_operation_active()
             || !infra.groups.is_empty())
@@ -727,13 +945,14 @@ pub fn close_work_pending(ctx: &StackContext, infra: &InfraState) -> bool {
 pub struct CloseReport {
     /// O teto estourou antes de tudo terminar.
     pub timed_out: bool,
-    /// PIDs (líder de grupo) que continuam vivos ao sair; ficam em `worker-pool.json` para a próxima
-    /// abertura aplicar FR-021.
+    /// PIDs (líder de grupo) que continuam vivos ao sair; ficam em `worker-pool.json` e
+    /// `embed-worker.json` para a próxima abertura aplicar FR-021 e FR-007.
     pub remaining: Vec<i32>,
 }
 
-/// Para o pool com a parada calma e encerra as operações em andamento (`SIGTERM` no grupo, espera de
-/// até `op_grace` e `SIGKILL`), tudo no máximo até `ceiling`. NUNCA derruba a stack.
+/// Para o pool e o worker de embeddings com a parada calma (em paralelo) e encerra as operações em
+/// andamento (`SIGTERM` no grupo, espera de até `op_grace` e `SIGKILL`), tudo no máximo até
+/// `ceiling`. NUNCA derruba a stack.
 pub fn shutdown_for_close(
     infra: &InfraState,
     ceiling: Duration,
@@ -751,6 +970,16 @@ pub fn shutdown_for_close(
             // Erro (por exemplo, pool ainda iniciando) não impede o fechamento: o registro fica.
             let _ = pool.stop(&mut || {});
             let _ = tx.send("pool");
+        });
+    }
+    if infra.embed.is_active() {
+        let embed = infra.embed.clone();
+        let tx = tx.clone();
+        waiting += 1;
+        thread::spawn(move || {
+            // Erro (por exemplo, ainda iniciando) não impede o fechamento: o registro fica.
+            let _ = embed.stop(&mut || {});
+            let _ = tx.send("embed");
         });
     }
     if !infra.groups.is_empty() {
@@ -780,6 +1009,11 @@ pub fn shutdown_for_close(
     if timed_out {
         if infra.pool.is_active() {
             if let Some((pid, _)) = infra.pool.live_ids() {
+                remaining.push(pid);
+            }
+        }
+        if infra.embed.is_active() {
+            if let Some((pid, _)) = infra.embed.live_ids() {
                 remaining.push(pid);
             }
         }
@@ -1534,5 +1768,568 @@ mod tests {
             "a operação terminou por sinal: {outcome:?}"
         );
         assert!(infra.groups.is_empty());
+    }
+
+    // ---- desktop-index 3.4: pré-condições e comandos do worker de embeddings ----
+
+    use crate::stack::embed_worker::{
+        self, EmbedTimings, EmbedWorker, EmbedWorkerManager, EmbedWorkerState,
+    };
+    use crate::stack::procinfo::ProcInspector;
+    use std::cell::RefCell;
+
+    /// Registra a ordem das conferências de `start_embed_worker`; cada uma pode ser feita falhar.
+    struct EmbedProbe {
+        calls: RefCell<Vec<&'static str>>,
+        fail_at: Option<(&'static str, ErrorCode)>,
+    }
+
+    impl EmbedProbe {
+        fn new(fail_at: Option<(&'static str, ErrorCode)>) -> Self {
+            Self {
+                calls: RefCell::new(Vec::new()),
+                fail_at,
+            }
+        }
+
+        fn step(&self, name: &'static str) -> AppResult<()> {
+            self.calls.borrow_mut().push(name);
+            match self.fail_at {
+                Some((at, code)) if at == name => Err(AppError::new(code, name)),
+                _ => Ok(()),
+            }
+        }
+
+        fn run(&self) -> AppResult<()> {
+            check_embed_start_preconditions(&EmbedStartChecks {
+                repo: &|| self.step("repo"),
+                stack: &|| self.step("stack"),
+                index_models: &|| self.step("models"),
+                operation_idle: &|| self.step("operation"),
+            })
+        }
+    }
+
+    #[test]
+    fn embed_start_checks_run_in_the_contract_order_and_stop_at_the_first_refusal() {
+        let probe = EmbedProbe::new(None);
+        probe.run().unwrap();
+        assert_eq!(
+            *probe.calls.borrow(),
+            ["repo", "stack", "models", "operation"]
+        );
+
+        let refusals = [
+            ("repo", ErrorCode::RepoInvalid, vec!["repo"]),
+            ("stack", ErrorCode::StackNotRunning, vec!["repo", "stack"]),
+            (
+                "models",
+                ErrorCode::IndexModelsMissing,
+                vec!["repo", "stack", "models"],
+            ),
+            (
+                "operation",
+                ErrorCode::OperationInProgress,
+                vec!["repo", "stack", "models", "operation"],
+            ),
+        ];
+        for (at, code, calls) in refusals {
+            let probe = EmbedProbe::new(Some((at, code)));
+            assert_eq!(probe.run().unwrap_err().code, code, "{at}");
+            assert_eq!(*probe.calls.borrow(), calls, "{at}");
+        }
+    }
+
+    #[test]
+    fn rabbitmq_down_or_foreign_is_refused_as_stack_not_running() {
+        let cases: [(AppResult<bool>, bool, SocketOwner, Option<ErrorCode>); 6] = [
+            // RabbitMQ não listado pelo Compose.
+            (
+                Ok(false),
+                true,
+                SocketOwner::Confirmed,
+                Some(ErrorCode::StackNotRunning),
+            ),
+            // Listado, mas a sondagem AMQP falha.
+            (
+                Ok(true),
+                false,
+                SocketOwner::Confirmed,
+                Some(ErrorCode::StackNotRunning),
+            ),
+            // Outro processo escuta na porta.
+            (
+                Ok(true),
+                true,
+                SocketOwner::Divergent("python3".to_string()),
+                Some(ErrorCode::StackNotRunning),
+            ),
+            // O Compose falha: o erro dele é repassado.
+            (
+                Err(AppError::new(ErrorCode::DockerUnavailable, "compose ps")),
+                true,
+                SocketOwner::Confirmed,
+                Some(ErrorCode::DockerUnavailable),
+            ),
+            (Ok(true), true, SocketOwner::Confirmed, None),
+            (Ok(true), true, SocketOwner::Indeterminate("teste"), None),
+        ];
+        for (running, amqp, owner, expected) in cases {
+            let result = check_rabbitmq_ready(&|| running.clone(), &|| amqp, &|| owner.clone());
+            assert_eq!(result.err().map(|e| e.code), expected);
+        }
+        // A sonda AMQP e o dono do socket não são consultados com o Compose sem RabbitMQ.
+        let (amqp_calls, owner_calls) = (Cell::new(0), Cell::new(0));
+        let _ = check_rabbitmq_ready(
+            &|| Ok(false),
+            &|| {
+                amqp_calls.set(amqp_calls.get() + 1);
+                true
+            },
+            &|| {
+                owner_calls.set(owner_calls.get() + 1);
+                SocketOwner::Confirmed
+            },
+        );
+        assert_eq!((amqp_calls.get(), owner_calls.get()), (0, 0));
+    }
+
+    #[test]
+    fn embed_start_without_a_valid_repository_is_refused_and_starts_nothing() {
+        let fx = Fx::new();
+        let err = start_embed_worker(&fx.ctx, &fx.infra).unwrap_err();
+        assert_eq!(err.code, ErrorCode::RepoInvalid);
+        assert_eq!(fx.infra.embed.view().state, EmbedWorkerState::Stopped);
+        assert!(fx.infra.embed.live_ids().is_none());
+    }
+
+    #[test]
+    fn embed_start_with_a_valid_repository_but_no_docker_is_refused_before_any_process() {
+        let (fx, bin) = fx_with_models_repo(MODELS_MISSING);
+        let err = start_embed_worker(&fx.ctx, &fx.infra).unwrap_err();
+        assert_eq!(err.code, ErrorCode::DockerNotReady);
+        assert_eq!(fx.infra.embed.view().state, EmbedWorkerState::Stopped);
+        assert!(fx.infra.embed.live_ids().is_none());
+        // O `uv` falso só foi chamado pelas conferências do repositório: nunca com `embed-worker`.
+        let calls = fs::read_to_string(bin.join("uv-calls.log")).unwrap_or_default();
+        assert!(!calls.contains("embed-worker"), "chamadas: {calls}");
+        assert!(!fx
+            .root
+            .join("appdata2")
+            .join(embed_worker::RECORD_FILE)
+            .exists());
+    }
+
+    #[test]
+    fn embed_start_on_an_active_worker_is_already_in_state_without_any_check() {
+        let fx = Fx::new();
+        for state in [
+            EmbedWorkerState::Starting,
+            EmbedWorkerState::Running,
+            EmbedWorkerState::Adopted,
+        ] {
+            let mut view = EmbedWorker::stopped();
+            view.state = state;
+            fx.infra.embed.set_view(view);
+            // Sem repositório nenhum: se alguma conferência rodasse, a recusa seria `repoInvalid`.
+            assert!(
+                start_embed_worker(&fx.ctx, &fx.infra)
+                    .unwrap()
+                    .already_in_state,
+                "{state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn embed_start_is_refused_while_stopping_or_with_an_orphan_to_resolve() {
+        let fx = Fx::new();
+        for state in [EmbedWorkerState::Stopping, EmbedWorkerState::OrphanFound] {
+            let mut view = EmbedWorker::stopped();
+            view.state = state;
+            fx.infra.embed.set_view(view);
+            assert_eq!(
+                start_embed_worker(&fx.ctx, &fx.infra).unwrap_err().code,
+                ErrorCode::OperationInProgress,
+                "{state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn embed_commands_in_the_other_instance_are_another_instance() {
+        let fx = Fx::with_lock(true);
+        assert_eq!(
+            start_embed_worker(&fx.ctx, &fx.infra).unwrap_err().code,
+            ErrorCode::AnotherInstance
+        );
+        assert_eq!(
+            stop_embed_worker(&fx.ctx, &fx.infra).unwrap_err().code,
+            ErrorCode::AnotherInstance
+        );
+        assert_eq!(
+            resolve_previous_embed_worker(&fx.ctx, &fx.infra, PreviousEmbedAction::Keep)
+                .unwrap_err()
+                .code,
+            ErrorCode::AnotherInstance
+        );
+        assert_eq!(
+            detect_previous_embed_worker(&fx.ctx, &fx.infra),
+            DetectOutcome::Nothing
+        );
+    }
+
+    #[test]
+    fn embed_stop_is_accepted_in_the_documented_states_only() {
+        let fx = Fx::new();
+        // Parado ou com falha: já está no estado pedido.
+        for state in [EmbedWorkerState::Stopped, EmbedWorkerState::Crashed] {
+            let mut view = EmbedWorker::stopped();
+            view.state = state;
+            fx.infra.embed.set_view(view);
+            assert!(
+                stop_embed_worker(&fx.ctx, &fx.infra)
+                    .unwrap()
+                    .already_in_state,
+                "{state:?}"
+            );
+        }
+        for state in [EmbedWorkerState::Stopping, EmbedWorkerState::OrphanFound] {
+            let mut view = EmbedWorker::stopped();
+            view.state = state;
+            fx.infra.embed.set_view(view);
+            assert_eq!(
+                stop_embed_worker(&fx.ctx, &fx.infra).unwrap_err().code,
+                ErrorCode::OperationInProgress,
+                "{state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn previous_embed_action_is_parsed_strictly_and_resolve_needs_an_orphan() {
+        assert_eq!(
+            PreviousEmbedAction::parse("stop").unwrap(),
+            PreviousEmbedAction::Stop
+        );
+        assert_eq!(
+            PreviousEmbedAction::parse("keep").unwrap(),
+            PreviousEmbedAction::Keep
+        );
+        for bad in ["Stop", "", "kill", "keep "] {
+            assert_eq!(
+                PreviousEmbedAction::parse(bad).unwrap_err().code,
+                ErrorCode::InvalidParams,
+                "{bad:?}"
+            );
+        }
+        let fx = Fx::new();
+        for action in [PreviousEmbedAction::Keep, PreviousEmbedAction::Stop] {
+            assert_eq!(
+                resolve_previous_embed_worker(&fx.ctx, &fx.infra, action)
+                    .unwrap_err()
+                    .code,
+                ErrorCode::OperationInProgress
+            );
+        }
+    }
+
+    /// `ProcInspector` que descreve um único processo real (`sleep`) como o `embed-worker` do `uv`.
+    struct DescribesEmbedWorker {
+        pid: i32,
+        uv: PathBuf,
+    }
+
+    const FAKE_STARTED: u64 = 1_700_000_000;
+
+    impl ProcInspector for DescribesEmbedWorker {
+        fn group_members(&self, pgid: i32) -> Option<Vec<i32>> {
+            (pgid == self.pid).then(|| vec![self.pid])
+        }
+        fn start_time(&self, pid: i32) -> Option<u64> {
+            (pid == self.pid).then_some(FAKE_STARTED)
+        }
+        fn group_of(&self, pid: i32) -> Option<i32> {
+            (pid == self.pid).then_some(self.pid)
+        }
+        fn exe_path(&self, pid: i32) -> Option<PathBuf> {
+            (pid == self.pid).then(|| self.uv.clone())
+        }
+        fn args(&self, pid: i32) -> Option<Vec<String>> {
+            (pid == self.pid).then(|| {
+                ["uv", "run", "--no-sync", "artigo2md", "embed-worker"]
+                    .map(String::from)
+                    .to_vec()
+            })
+        }
+    }
+
+    // 3.4.4: o worker da sessão anterior aparece no retrato como `orphanFound`.
+    #[test]
+    fn a_previous_embed_worker_found_on_open_is_reflected_in_the_snapshot() {
+        use std::os::unix::process::CommandExt;
+        let (fx, bin) = fx_with_models_repo(MODELS_MISSING);
+        let repo = fx.root.join("repo");
+        let app = fx.root.join("appdata-embed");
+        let mut child = std::process::Command::new("/bin/sleep")
+            .arg("60")
+            .stdin(std::process::Stdio::null())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let pid = child.id() as i32;
+        // Colhe o `sleep` assim que sair (um zumbi manteria o grupo "vivo").
+        let reaper = thread::spawn(move || {
+            let _ = child.wait();
+        });
+        embed_worker::write_record(
+            &app,
+            &embed_worker::EmbedWorkerRecord {
+                schema_version: 1,
+                pid,
+                pgid: pid,
+                started_at: FAKE_STARTED,
+                repo_path: repo.to_string_lossy().into_owned(),
+            },
+        )
+        .unwrap();
+        let infra = InfraState::with_managers(
+            crate::stack::pool::PoolManager::default(),
+            EmbedWorkerManager::with_parts(
+                Some(app.clone()),
+                Arc::new(DescribesEmbedWorker {
+                    pid,
+                    uv: bin.join("uv"),
+                }),
+                EmbedTimings::default(),
+                EmbedWorker::stopped(),
+            ),
+        );
+
+        assert_eq!(
+            detect_previous_embed_worker(&fx.ctx, &infra),
+            DetectOutcome::Orphan
+        );
+        let snap = crate::stack::tick(&fx.ctx, &infra).unwrap();
+        assert_eq!(snap.embed_worker.state, EmbedWorkerState::OrphanFound);
+        // Só a pessoa resolve: o fechamento não conta com ele e nenhum sinal saiu ainda.
+        assert!(!close_work_pending(&fx.ctx, &infra));
+        // SAFETY: só testa a existência do processo criado por este teste.
+        assert_eq!(unsafe { libc::kill(pid, 0) }, 0);
+
+        // "Parar": o órfão confirmado recebe o fim calmo (`sleep` sai com `SIGTERM`).
+        let view =
+            resolve_previous_embed_worker(&fx.ctx, &infra, PreviousEmbedAction::Stop).unwrap();
+        assert_eq!(view.state, EmbedWorkerState::Stopped);
+        reaper.join().unwrap();
+        assert_eq!(
+            embed_worker::read_record(&app),
+            embed_worker::RecordRead::Absent
+        );
+    }
+
+    // ---- desktop-index 3.5: fechamento com o worker de embeddings ----
+
+    /// `uv` falso que, ao receber `SIGTERM`, demora `delay` para sair: só terminam dentro do teto,
+    /// juntos, se forem parados em paralelo.
+    fn slow_term_uv(delay: &str) -> String {
+        format!(
+            "#!/bin/sh\nd=$(dirname \"$0\")\necho run >> \"$d/runs.txt\"\n\
+             echo \"artigo2md 0.0.0 — worker de embeddings em cpu; RabbitMQ em 127.0.0.1:5999\" >&2\n\
+             mode=$(cat \"$d/mode\")\ncase \"$mode\" in\n  \
+             slow) trap 'sleep {delay}; exit 0' TERM; while :; do sleep 0.1; done;;\n  \
+             stubborn) trap '' TERM; while :; do sleep 1; done;;\nesac\n"
+        )
+    }
+
+    struct BothClosing {
+        _tmp: tempfile::TempDir,
+        bin: PathBuf,
+        app: PathBuf,
+        infra: InfraState,
+        repo: PathBuf,
+        data: PathBuf,
+    }
+
+    impl BothClosing {
+        fn pool_params(&self) -> StartParams {
+            StartParams {
+                uv: self.bin.join("uv"),
+                repo: self.repo.clone(),
+                path_dirs: vec![self.bin.clone()],
+                data_dir: self.data.clone(),
+                workers: 2,
+                min_free_memory_mb: 100,
+                rabbitmq_port: 5999,
+                rabbitmq_user: "u".to_string(),
+                rabbitmq_pass: crate::stack::secret::Secret::new("senha-de-teste-123"),
+            }
+        }
+
+        fn embed_params(&self) -> EmbedStartParams {
+            EmbedStartParams {
+                uv: self.bin.join("uv"),
+                repo: self.repo.clone(),
+                path_dirs: vec![self.bin.clone()],
+                rabbitmq_port: 5999,
+                rabbitmq_user: "u".to_string(),
+                rabbitmq_pass: crate::stack::secret::Secret::new("senha-de-teste-123"),
+            }
+        }
+    }
+
+    fn both_closing(
+        mode: &str,
+        delay: &str,
+        pool_term: Duration,
+        embed_term: Duration,
+    ) -> BothClosing {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let (bin, repo, data, app) = (
+            root.join("bin"),
+            root.join("repo"),
+            root.join("dados"),
+            root.join("app"),
+        );
+        for d in [&bin, &repo, &data] {
+            fs::create_dir_all(d).unwrap();
+        }
+        fs::write(bin.join("uv"), slow_term_uv(delay)).unwrap();
+        fs::set_permissions(bin.join("uv"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(bin.join("mode"), mode).unwrap();
+        let pool = crate::stack::pool::PoolManager::with_parts(
+            Some(app.clone()),
+            Arc::new(SystemProc),
+            PoolTimings {
+                term_wait: pool_term,
+                kill_wait: Duration::from_secs(5),
+            },
+            WorkerPool::stopped(2, 100),
+        );
+        let embed = EmbedWorkerManager::with_parts(
+            Some(app.clone()),
+            Arc::new(SystemProc),
+            EmbedTimings {
+                term_wait: embed_term,
+                kill_wait: Duration::from_secs(5),
+            },
+            EmbedWorker::stopped(),
+        );
+        BothClosing {
+            infra: InfraState::with_managers(pool, embed),
+            _tmp: tmp,
+            bin,
+            app,
+            repo,
+            data,
+        }
+    }
+
+    fn wait_both_started(c: &BothClosing) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            if fs::read_to_string(c.bin.join("runs.txt")).is_ok_and(|t| t.lines().count() == 2) {
+                // Dá tempo ao `sh` de instalar o `trap`.
+                thread::sleep(Duration::from_millis(400));
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        panic!("os workers falsos não iniciaram");
+    }
+
+    fn group_is_gone(pgid: i32) -> bool {
+        // SAFETY: só testa a existência do grupo.
+        let rc = unsafe { libc::killpg(pgid, 0) };
+        rc == -1
+    }
+
+    #[test]
+    fn closing_stops_the_pool_and_the_embed_worker_in_parallel_within_the_ceiling() {
+        let c = both_closing(
+            "slow",
+            "1.5",
+            Duration::from_secs(10),
+            Duration::from_secs(10),
+        );
+        c.infra.pool.start(c.pool_params()).unwrap();
+        c.infra.embed.start(c.embed_params()).unwrap();
+        wait_both_started(&c);
+        let (_, pool_pgid) = c.infra.pool.live_ids().unwrap();
+        let (_, embed_pgid) = c.infra.embed.live_ids().unwrap();
+        let fx = Fx::new();
+        assert!(close_work_pending(&fx.ctx, &c.infra));
+
+        let started = Instant::now();
+        let report = shutdown_for_close(&c.infra, Duration::from_secs(30), Duration::from_secs(5));
+        let elapsed = started.elapsed();
+        assert!(!report.timed_out && report.remaining.is_empty());
+        // Cada parada leva ~1,6 s: em série seriam ~3,2 s; em paralelo, ~1,6 s.
+        assert!(
+            elapsed < Duration::from_millis(2800),
+            "as paradas não foram paralelas: {elapsed:?}"
+        );
+        // Nenhum processo sobra e os dois registros foram apagados; a stack não foi tocada.
+        assert!(group_is_gone(pool_pgid) && group_is_gone(embed_pgid));
+        assert_eq!(c.infra.pool.view().state, WorkerPoolState::Stopped);
+        assert_eq!(c.infra.embed.view().state, EmbedWorkerState::Stopped);
+        assert!(!c.app.join(crate::stack::pool::RECORD_FILE).exists());
+        assert!(!c.app.join(embed_worker::RECORD_FILE).exists());
+        assert!(!c.bin.join("docker-calls.log").exists());
+    }
+
+    #[test]
+    fn closing_with_only_the_embed_worker_active_still_waits_for_it() {
+        let c = both_closing(
+            "slow",
+            "0",
+            Duration::from_secs(10),
+            Duration::from_secs(10),
+        );
+        c.infra.embed.start(c.embed_params()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !c.bin.join("runs.txt").exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        thread::sleep(Duration::from_millis(400));
+        let fx = Fx::new();
+        assert!(close_work_pending(&fx.ctx, &c.infra));
+        let report = shutdown_for_close(&c.infra, Duration::from_secs(30), Duration::from_secs(5));
+        assert!(!report.timed_out && report.remaining.is_empty());
+        assert_eq!(c.infra.embed.view().state, EmbedWorkerState::Stopped);
+        // Parado, sem nada ativo, o fechamento não tem o que esperar.
+        assert!(!close_work_pending(&fx.ctx, &c.infra));
+    }
+
+    #[test]
+    fn closing_respects_the_ceiling_for_a_stubborn_embed_worker_and_keeps_its_record() {
+        let c = both_closing(
+            "stubborn",
+            "0",
+            Duration::from_secs(30),
+            Duration::from_secs(30),
+        );
+        c.infra.embed.start(c.embed_params()).unwrap();
+        let (pid, pgid) = c.infra.embed.live_ids().unwrap();
+        thread::sleep(Duration::from_millis(500));
+
+        let started = Instant::now();
+        let report = shutdown_for_close(&c.infra, Duration::from_secs(1), Duration::from_secs(1));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(report.timed_out);
+        assert_eq!(report.remaining, vec![pid]);
+        // O registro continua: a próxima abertura oferece parar ou continuar (FR-007).
+        assert!(c.app.join(embed_worker::RECORD_FILE).exists());
+
+        // Limpeza do teste.
+        // SAFETY: sinal ao grupo criado por este teste.
+        unsafe {
+            libc::killpg(pgid, libc::SIGKILL);
+        }
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while c.infra.embed.is_active() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 }

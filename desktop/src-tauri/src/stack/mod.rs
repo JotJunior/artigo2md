@@ -5,6 +5,7 @@
 pub mod clock;
 pub mod config;
 pub mod data_dir;
+pub mod embed_worker;
 pub mod env_file;
 pub mod exec;
 pub mod first_run;
@@ -42,6 +43,7 @@ use crate::error::ErrorCode;
 use crate::sharing::{self, ProbeOutcome, TunnelConfig, TunnelReason, TunnelState, TunnelStatus};
 use crate::stack::config::{Ports, StackContext};
 use crate::stack::data_dir::DataDirCheck;
+use crate::stack::embed_worker::{EmbedWorker, EmbedWorkerManager};
 use crate::stack::env_file::{
     DEFAULT_API_PORT, DEFAULT_POSTGRES_PORT, DEFAULT_RABBITMQ_PORT, KEY_API_PORT,
     KEY_POSTGRES_PORT, KEY_RABBITMQ_PORT,
@@ -166,6 +168,9 @@ pub struct InfraSnapshot {
     pub consumer_connected: Option<bool>,
     /// Estado do túnel externo (feature `desktop-sharing`, FR-001; data-model `TunnelStatus`).
     pub tunnel: TunnelStatus,
+    /// Worker de embeddings do índice (feature `desktop-index`, FR-001; data-model `EmbedWorker`).
+    /// Fora de `compute_summary`: o worker parado não rebaixa o indicador da barra lateral.
+    pub embed_worker: EmbedWorker,
 }
 
 /// Quais verificações uma rodada faz.
@@ -199,6 +204,8 @@ pub struct InfraState {
     guide_open: AtomicBool,
     /// Pool de workers: estado exibido e processo (FASE 8).
     pub pool: PoolManager,
+    /// Worker de embeddings: estado exibido e processo (feature `desktop-index`, FASE 3).
+    pub embed: EmbedWorkerManager,
     /// Grupos de processos das operações em andamento (parar tudo ao fechar o app).
     pub groups: Arc<GroupRegistry>,
 }
@@ -220,10 +227,17 @@ impl InfraState {
 
     /// Com o registro do pool (`worker-pool.json`) gravado em `app_data_dir`.
     pub fn with_record_dir(dir: PathBuf) -> Self {
-        Self::with_pool(PoolManager::new(Some(dir)))
+        Self::with_managers(
+            PoolManager::new(Some(dir.clone())),
+            EmbedWorkerManager::new(Some(dir)),
+        )
     }
 
     pub fn with_pool(pool: PoolManager) -> Self {
+        Self::with_managers(pool, EmbedWorkerManager::default())
+    }
+
+    pub fn with_managers(pool: PoolManager, embed: EmbedWorkerManager) -> Self {
         Self {
             snapshot: RwLock::new(None),
             cache: Mutex::new(Cache {
@@ -241,6 +255,7 @@ impl InfraState {
             verify: Mutex::new(()),
             guide_open: AtomicBool::new(false),
             pool,
+            embed,
             groups: Arc::new(GroupRegistry::default()),
         }
     }
@@ -560,6 +575,7 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
 
     // Pool adotado de sessão anterior: confere se ainda tem membros válidos (a cada rodada, 2 s).
     infra.pool.poll_adopted();
+    infra.embed.poll_adopted();
     let (first_run, models_unsupported) = {
         let cache = infra.cache.lock().unwrap_or_else(|p| p.into_inner());
         (cache.first_run.to_vec(), cache.models_unsupported)
@@ -623,6 +639,7 @@ fn run_collect(ctx: &StackContext, infra: &InfraState, scope: Scope) -> InfraSna
         summary,
         consumer_connected: probe.consumer_connected,
         tunnel,
+        embed_worker: infra.embed.view(),
     }
 }
 
@@ -680,6 +697,7 @@ pub fn initial_snapshot(ctx: &StackContext) -> InfraSnapshot {
             TunnelConfig::not_configured(),
             None,
         ),
+        embed_worker: EmbedWorker::stopped(),
     }
 }
 
@@ -722,6 +740,7 @@ mod infra_tests {
     use super::*;
     use crate::sharing::token_file::TokenFileStatus;
     use crate::stack::data_dir::DataDirStatus;
+    use crate::stack::embed_worker::{EmbedExitReason, EmbedWorkerState};
     use crate::stack::health::ServiceName;
     use crate::stack::instance_lock::{self, InstanceGate, LockOutcome};
     use crate::stack::locate::{FakeTools, Tool};
@@ -976,6 +995,49 @@ exit 99
         }
     }
 
+    // FR-001, US2-12: o worker de embeddings não entra no indicador da barra lateral.
+    #[test]
+    fn the_embed_worker_never_downgrades_the_summary() {
+        use ServiceState::Healthy;
+        // Tudo saudável: o indicador é "saudável" qualquer que seja o worker de embeddings, que nem é
+        // parâmetro de `compute_summary`.
+        assert_eq!(
+            compute_summary(
+                &runtime_with(RuntimeOverall::Ready),
+                &services_in([Healthy; 3]),
+                &pool_in(WorkerPoolState::Running)
+            ),
+            Summary::Healthy
+        );
+        let fx = Fx::new();
+        fx.set("running.txt", "postgres\nrabbitmq\napi\n");
+        for state in [
+            EmbedWorkerState::Stopped,
+            EmbedWorkerState::Starting,
+            EmbedWorkerState::Running,
+            EmbedWorkerState::Stopping,
+            EmbedWorkerState::Crashed,
+            EmbedWorkerState::OrphanFound,
+            EmbedWorkerState::Adopted,
+        ] {
+            let mut view = EmbedWorker::stopped();
+            view.state = state;
+            if state == EmbedWorkerState::Crashed {
+                view.exit_reason = Some(EmbedExitReason::Failure);
+            }
+            fx.infra.embed.set_view(view);
+            let snap = tick(&fx.ctx, &fx.infra).unwrap();
+            assert_eq!(snap.embed_worker.state, state);
+            assert!(!snap.embed_worker.checked_at.is_empty());
+            // O resumo é o mesmo que se calcula sem olhar o worker de embeddings.
+            assert_eq!(
+                snap.summary,
+                compute_summary(&snap.runtime, &snap.services, &snap.pool),
+                "{state:?}"
+            );
+        }
+    }
+
     #[test]
     fn full_refresh_composes_the_whole_snapshot_from_the_fakes() {
         let fx = Fx::new();
@@ -997,6 +1059,7 @@ exit 99
         assert_eq!(snap.summary, Summary::Partial);
         assert_eq!(snap.consumer_connected, None);
         assert_eq!(snap.pool.state, WorkerPoolState::Stopped);
+        assert_eq!(snap.embed_worker.state, EmbedWorkerState::Stopped);
         assert!(snap.operations.is_empty());
         // O retrato guardado é o mesmo que a interface lê.
         assert_eq!(fx.infra.snapshot().unwrap().summary, Summary::Partial);
@@ -1868,6 +1931,16 @@ exit 99
                     wide_mode: false,
                 },
             },
+            embed_worker: EmbedWorker {
+                state: EmbedWorkerState::Crashed,
+                checked_at: "2026-11-26T12:00:04Z".to_string(),
+                started_at: Some("2026-11-26T11:58:00Z".to_string()),
+                device: Some("mps".to_string()),
+                exit_reason: Some(EmbedExitReason::ModelsUnavailable),
+                exit_code: Some(1),
+                memory_warning: true,
+                lines: vec!["linha do worker de embeddings".to_string()],
+            },
         }
     }
 
@@ -1902,6 +1975,7 @@ exit 99
             "summary",
             "consumerConnected",
             "tunnel",
+            "embedWorker",
         ] {
             assert!(value.get(key).is_some(), "{key}");
         }

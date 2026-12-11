@@ -402,6 +402,35 @@ export const WORKER_EXIT_REASONS = [
 ] as const;
 export type WorkerExitReason = (typeof WORKER_EXIT_REASONS)[number];
 
+/** Estados do worker de embeddings do índice (feature desktop-index; espelho de `stack/embed_worker.rs`). */
+export const EMBED_WORKER_STATES = ["stopped", "starting", "running", "stopping", "crashed", "orphanFound", "adopted"] as const;
+export type EmbedWorkerState = (typeof EMBED_WORKER_STATES)[number];
+
+export const EMBED_EXIT_REASONS = [
+  "stopped",
+  "killed",
+  "usage",
+  "embeddingsExtraMissing",
+  "credentials",
+  "topology",
+  "modelsUnavailable",
+  "failure",
+  "unknown",
+] as const;
+export type EmbedExitReason = (typeof EMBED_EXIT_REASONS)[number];
+
+/** Worker de embeddings (`InfraSnapshot.embedWorker`, data-model.md `EmbedWorker`); `lines` ≤ 200, já mascaradas. */
+export interface EmbedWorker {
+  state: EmbedWorkerState;
+  checkedAt: string;
+  startedAt: string | null;
+  device: string | null;
+  exitReason: EmbedExitReason | null;
+  exitCode: number | null;
+  memoryWarning: boolean;
+  lines: string[];
+}
+
 export interface WorkerPool {
   state: WorkerPoolState;
   workers: number;
@@ -541,6 +570,7 @@ export interface InfraSnapshot {
   summary: Summary;
   consumerConnected: boolean | null;
   tunnel: TunnelStatus;
+  embedWorker: EmbedWorker;
 }
 
 // ---- desktop-sharing: tipos da área "Compartilhamento" (data-model.md e contracts/tauri-commands.md) ----
@@ -746,13 +776,14 @@ export const DEFAULT_STACK_PORTS: StackPorts = { postgres: 5432, rabbitmq: 5672,
  * as `struct` do Rust (lidas do código-fonte) e com a fixture serializada por ele.
  */
 export const CONTRACT_KEYS = {
-  InfraSnapshot: ["readOnly", "runtime", "repo", "dataDir", "services", "pool", "firstRun", "operations", "summary", "consumerConnected", "tunnel"],
+  InfraSnapshot: ["readOnly", "runtime", "repo", "dataDir", "services", "pool", "firstRun", "operations", "summary", "consumerConnected", "tunnel", "embedWorker"],
   RuntimeReport: ["runtimes", "inUse", "overall", "dockerPath", "checkedAt"],
   RuntimeEntry: ["kind", "state", "context"],
   RepoCheck: ["status", "uvPath", "missing"],
   DataDirCheck: ["path", "status", "canonicalPath"],
   ServiceStatus: ["service", "state", "address", "checkedAt"],
   WorkerPool: ["state", "workers", "minFreeMemoryMb", "exitCode", "reason", "lines", "memoryWarning", "adopted"],
+  EmbedWorker: ["state", "checkedAt", "startedAt", "device", "exitReason", "exitCode", "memoryWarning", "lines"],
   FirstRunStep: ["step", "state", "downloadedBytes", "totalBytes", "itemsDone", "itemsTotal", "updatedAt", "failure", "approxSize", "location"],
   Operation: ["kind", "stage", "startedAt", "result"],
   TunnelStatus: ["state", "reason", "containerState", "gatewayHealthy", "checkedAt", "config"],
