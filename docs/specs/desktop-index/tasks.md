@@ -363,17 +363,17 @@ Ref: spec.md FR-030, FR-020, FR-031, US7-1 a US7-4; contracts/index-api-usage.md
 
 Ref: spec.md FR-034, US8-3; tarefa 1.3. Requer: 1.3, 3.4, 4.4, 5.3
 
-- [ ] 9.1.1 Conferir com `git diff --stat main...HEAD` que nenhum arquivo sob `src/artigo2md/` foi alterado por esta feature
-- [ ] 9.1.2 Rodar `uv run pytest` e confirmar que os testes existentes de `convert`, `serve`, `doctor`, `worker`, `embed-worker` e da API do índice passam sem edição
-- [ ] 9.1.3 Confirmar que `tests/test_api_isolation.py`, `tests/test_embedding_isolation.py` e `tests/test_llm_isolation.py` continuam verdes e que nenhuma importação nova viola o isolamento descrito no `CLAUDE.md`
+- [x] 9.1.1 Conferir com `git diff --stat main...HEAD` que nenhum arquivo sob `src/artigo2md/` foi alterado por esta feature
+- [x] 9.1.2 Rodar `uv run pytest` e confirmar que os testes existentes de `convert`, `serve`, `doctor`, `worker`, `embed-worker` e da API do índice passam sem edição
+- [x] 9.1.3 Confirmar que `tests/test_api_isolation.py`, `tests/test_embedding_isolation.py` e `tests/test_llm_isolation.py` continuam verdes e que nenhuma importação nova viola o isolamento descrito no `CLAUDE.md`
 
 ### 9.2 Verificar "tudo local e sem credencial" (FR-032, FR-036, SC-004, SC-007) `[C]`
 
 Ref: spec.md FR-032, FR-036, US8-1, US8-4; quickstart.md cenário 8; Constitution I. Requer: 3.4, 4.4, 5.3, 8.4
 
-- [ ] 9.2.1 Escrever teste que varre as chamadas de rede do núcleo Rust desta feature e falha se algum destino for diferente de `127.0.0.1` (exceto o processo `--download-models`)
-- [ ] 9.2.2 Escrever teste que injeta uma senha sentinela no ambiente dos fakes e falha se ela aparecer em IPC, linhas do worker, registro do app ou argumentos de processo
-- [ ] 9.2.3 Escrever teste do registro do app: só códigos, estados e contagens, sem caminho de documento nem `message` bruta
+- [x] 9.2.1 Escrever teste que varre as chamadas de rede do núcleo Rust desta feature e falha se algum destino for diferente de `127.0.0.1` (exceto o processo `--download-models`)
+- [x] 9.2.2 Escrever teste que injeta uma senha sentinela no ambiente dos fakes e falha se ela aparecer em IPC, linhas do worker, registro do app ou argumentos de processo
+- [x] 9.2.3 Escrever teste do registro do app: só códigos, estados e contagens, sem caminho de documento nem `message` bruta
 - [ ] 9.2.4 Executar manualmente o cenário 8 do quickstart (`nettop`/`lsof` do app, `artigo2md.log`, `ps -axo args`) e anotar o resultado no relatório da execução
 
 ### 9.3 Acessibilidade e português (FR-033, FR-035, SC-008, SC-011) `[A]`
