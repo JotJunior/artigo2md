@@ -1442,7 +1442,10 @@ esac
         mgr.start(fx.params()).unwrap();
         let view = wait_crashed(&mgr);
         assert_eq!(view.exit_reason, Some(EmbedExitReason::ModelsUnavailable));
-        assert_eq!(index_models::read_record(&fx.app), index_models::RecordState::Absent);
+        assert_eq!(
+            index_models::read_record(&fx.app),
+            index_models::RecordState::Absent
+        );
         // O aviso para a etapa voltar a "pendente" vale uma vez só.
         assert!(mgr.take_models_invalidated());
         assert!(!mgr.take_models_invalidated());
@@ -1469,9 +1472,16 @@ esac
             let mgr = fx.manager(quick());
             mgr.start(fx.params()).unwrap();
             let view = wait_crashed(&mgr);
-            assert_ne!(view.exit_reason, Some(EmbedExitReason::ModelsUnavailable), "{mode}");
+            assert_ne!(
+                view.exit_reason,
+                Some(EmbedExitReason::ModelsUnavailable),
+                "{mode}"
+            );
             assert!(
-                matches!(index_models::read_record(&fx.app), index_models::RecordState::Valid(_)),
+                matches!(
+                    index_models::read_record(&fx.app),
+                    index_models::RecordState::Valid(_)
+                ),
                 "{mode}: o registro deve continuar"
             );
             assert!(!mgr.take_models_invalidated(), "{mode}");
@@ -1484,7 +1494,9 @@ esac
         index_models::write_record(&fx.app, &models_record(&fx)).unwrap();
         let mgr = fx.manager(quick());
         mgr.start(fx.params()).unwrap();
-        wait_for("estado running", || mgr.view().state == EmbedWorkerState::Running);
+        wait_for("estado running", || {
+            mgr.view().state == EmbedWorkerState::Running
+        });
         mgr.stop(&mut || {}).unwrap();
         assert!(matches!(
             index_models::read_record(&fx.app),

@@ -374,7 +374,7 @@ Ref: spec.md FR-032, FR-036, US8-1, US8-4; quickstart.md cenário 8; Constitutio
 - [x] 9.2.1 Escrever teste que varre as chamadas de rede do núcleo Rust desta feature e falha se algum destino for diferente de `127.0.0.1` (exceto o processo `--download-models`)
 - [x] 9.2.2 Escrever teste que injeta uma senha sentinela no ambiente dos fakes e falha se ela aparecer em IPC, linhas do worker, registro do app ou argumentos de processo
 - [x] 9.2.3 Escrever teste do registro do app: só códigos, estados e contagens, sem caminho de documento nem `message` bruta
-- [ ] 9.2.4 Executar manualmente o cenário 8 do quickstart (`nettop`/`lsof` do app, `artigo2md.log`, `ps -axo args`) e anotar o resultado no relatório da execução
+- [!] 9.2.4 Executar manualmente o cenário 8 do quickstart (`nettop`/`lsof` do app, `artigo2md.log`, `ps -axo args`) e anotar o resultado no relatório da execução <!-- pendência manual do operador: exige o app real com a stack no ar (nettop/lsof, artigo2md.log, ps); equivalentes automatizados em 9.2.1-9.2.3 (quickstart.md, "Registro de validação") -->
 
 ### 9.3 Acessibilidade e português (FR-033, FR-035, SC-008, SC-011) `[A]`
 
@@ -398,11 +398,11 @@ Ref: spec.md FR-018, SC-003, SC-005; quickstart.md cenários 1 a 7; research.md 
 
 Ref: `desktop/README.md`; `CLAUDE.md` do projeto; Constitution IV; spec.md SC-010, FR-037. Requer: 9.1, 9.2, 9.3, 9.4
 
-- [ ] 9.5.1 Atualizar `desktop/README.md` com o worker de embeddings, a etapa de modelos de indexação e a aba Índice, sem inventar comandos nem caminhos
-- [ ] 9.5.2 Atualizar `CLAUDE.md` do projeto com os módulos novos (`desktop/src-tauri/src/stack/embed_worker.rs`, `index_models.rs`, `managed_process.rs`, `index_commands.rs`, `api_client/index.rs` e a aba Índice) mantendo as regras de isolamento
-- [ ] 9.5.3 Rodar o gate completo: `uv run pytest`, `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e `npm test` em `desktop/`, todos sem Docker, sem broker e sem baixar modelos (SC-010)
-- [ ] 9.5.4 Rodar `cargo clippy`/`cargo fmt --check` e o linter/typecheck da interface já usados pelo projeto, e corrigir qualquer aviso introduzido por esta feature
-- [ ] 9.5.5 Conferir que os itens `{humano}` listados em "Pendencias do Dono do Produto" continuam pendentes e que os itens fechados nos checklists apontam para a citação nova
+- [x] 9.5.1 Atualizar `desktop/README.md` com o worker de embeddings, a etapa de modelos de indexação e a aba Índice, sem inventar comandos nem caminhos
+- [x] 9.5.2 Atualizar `CLAUDE.md` do projeto com os módulos novos (`desktop/src-tauri/src/stack/embed_worker.rs`, `index_models.rs`, `managed_process.rs`, `index_commands.rs`, `api_client/index.rs` e a aba Índice) mantendo as regras de isolamento
+- [x] 9.5.3 Rodar o gate completo: `uv run pytest`, `cargo test --locked` em `desktop/src-tauri` (com `~/.cargo/bin` no `PATH`) e `npm test` em `desktop/`, todos sem Docker, sem broker e sem baixar modelos (SC-010)
+- [x] 9.5.4 Rodar `cargo clippy`/`cargo fmt --check` e o linter/typecheck da interface já usados pelo projeto, e corrigir qualquer aviso introduzido por esta feature
+- [x] 9.5.5 Conferir que os itens `{humano}` listados em "Pendencias do Dono do Produto" continuam pendentes e que os itens fechados nos checklists apontam para a citação nova
 
 ---
 

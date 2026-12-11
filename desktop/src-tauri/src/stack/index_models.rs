@@ -653,7 +653,10 @@ mod tests {
     }
 
     fn start_line(repo: &str, rev: &str) -> String {
-        format!("Baixando {repo} (revisão {}); só os arquivos registrados serão transferidos.", &rev[..12])
+        format!(
+            "Baixando {repo} (revisão {}); só os arquivos registrados serão transferidos.",
+            &rev[..12]
+        )
     }
 
     fn verified_line(repo: &str) -> String {
@@ -731,7 +734,11 @@ exit 99
         fn new() -> Fx {
             let tmp = tempfile::tempdir().unwrap();
             let root = fs::canonicalize(tmp.path()).unwrap();
-            let (bin, repo, app) = (root.join("bin"), root.join("repo com espaço"), root.join("app"));
+            let (bin, repo, app) = (
+                root.join("bin"),
+                root.join("repo com espaço"),
+                root.join("app"),
+            );
             let home = root.join("home");
             for d in [&bin, &repo, &home] {
                 fs::create_dir_all(d).unwrap();
@@ -814,7 +821,10 @@ exit 99
         );
         assert_eq!(
             fx.calls(),
-            format!("run --no-sync --project {} python -I -c\n", fx.env.repo.display())
+            format!(
+                "run --no-sync --project {} python -I -c\n",
+                fx.env.repo.display()
+            )
         );
         // O programa passado é exatamente o arquivo embutido, sem nenhum valor da pessoa.
         assert_eq!(
@@ -854,8 +864,15 @@ exit 99
             assert_eq!(read_registry(&fx.env), None, "{name}");
             let step = check(Some(&fx.app), Some(&fx.env));
             assert_eq!(step.state, StepState::Failed, "{name}");
-            assert_eq!(step.failure, Some(DownloadFailure::RegistryUnavailable), "{name}");
-            assert!(step.approx_size.is_empty(), "{name}: nenhum tamanho inventado");
+            assert_eq!(
+                step.failure,
+                Some(DownloadFailure::RegistryUnavailable),
+                "{name}"
+            );
+            assert!(
+                step.approx_size.is_empty(),
+                "{name}: nenhum tamanho inventado"
+            );
         }
     }
 
@@ -933,13 +950,19 @@ exit 99
         let mut record = valid_record(&fx, REV_B);
         record.repo_path = "/outro/repositorio".to_string();
         write_record(&fx.app, &record).unwrap();
-        assert_eq!(check(Some(&fx.app), Some(&fx.env)).state, StepState::Pending);
+        assert_eq!(
+            check(Some(&fx.app), Some(&fx.env)).state,
+            StepState::Pending
+        );
     }
 
     #[test]
     fn no_record_no_repository_or_no_app_dir_is_pending() {
         let fx = Fx::new();
-        assert_eq!(check(Some(&fx.app), Some(&fx.env)).state, StepState::Pending);
+        assert_eq!(
+            check(Some(&fx.app), Some(&fx.env)).state,
+            StepState::Pending
+        );
         let none = check(Some(&fx.app), None);
         assert_eq!(none.state, StepState::Pending);
         assert!(none.approx_size.is_empty());
@@ -950,7 +973,10 @@ exit 99
     fn a_tampered_record_is_discarded() {
         type Edit = Box<dyn Fn(&Path)>;
         let tamper: [(&str, Edit); 5] = [
-            ("lixo", Box::new(|p| fs::write(p, "{ isto não é json").unwrap())),
+            (
+                "lixo",
+                Box::new(|p| fs::write(p, "{ isto não é json").unwrap()),
+            ),
             (
                 "campo desconhecido",
                 Box::new(|p| {
@@ -1077,27 +1103,91 @@ exit 99
         let extra = s("O worker de embeddings precisa das dependências de indexação. Instale com: uv sync --extra embeddings");
         use DownloadFailure as F;
         let cases: Vec<(&str, ExecOutcome, Vec<String>, F)> = vec![
-            ("1 sem rede", exit(Some(1), None, false), no_net.clone(), F::NoNetwork),
+            (
+                "1 sem rede",
+                exit(Some(1), None, false),
+                no_net.clone(),
+                F::NoNetwork,
+            ),
             ("1 disco", exit(Some(1), None, false), disk, F::DiskFull),
-            ("1 integridade", exit(Some(1), None, false), integrity, F::Integrity),
-            ("1 outra", exit(Some(1), None, false), other.clone(), F::Other),
-            ("1 sem mensagem", exit(Some(1), None, false), vec![], F::Other),
+            (
+                "1 integridade",
+                exit(Some(1), None, false),
+                integrity,
+                F::Integrity,
+            ),
+            (
+                "1 outra",
+                exit(Some(1), None, false),
+                other.clone(),
+                F::Other,
+            ),
+            (
+                "1 sem mensagem",
+                exit(Some(1), None, false),
+                vec![],
+                F::Other,
+            ),
             ("130", exit(Some(130), None, false), vec![], F::Interrupted),
             ("sinal", exit(None, Some(15), false), vec![], F::Interrupted),
             ("prazo", exit(None, None, true), vec![], F::Interrupted),
-            ("2 endereço", exit(Some(2), None, false), endpoint.clone(), F::EndpointRefused),
-            ("2 offline", exit(Some(2), None, false), offline.clone(), F::OfflineRefused),
-            ("2 sem mensagem", exit(Some(2), None, false), vec![], F::Other),
-            ("3", exit(Some(3), None, false), extra, F::EmbeddingsExtraMissing),
-            ("código ao acaso", exit(Some(9), None, false), no_net.clone(), F::Other),
+            (
+                "2 endereço",
+                exit(Some(2), None, false),
+                endpoint.clone(),
+                F::EndpointRefused,
+            ),
+            (
+                "2 offline",
+                exit(Some(2), None, false),
+                offline.clone(),
+                F::OfflineRefused,
+            ),
+            (
+                "2 sem mensagem",
+                exit(Some(2), None, false),
+                vec![],
+                F::Other,
+            ),
+            (
+                "3",
+                exit(Some(3), None, false),
+                extra,
+                F::EmbeddingsExtraMissing,
+            ),
+            (
+                "código ao acaso",
+                exit(Some(9), None, false),
+                no_net.clone(),
+                F::Other,
+            ),
             // A mensagem de sem rede com saída 2 não é "sem rede".
-            ("2 com mensagem de rede", exit(Some(2), None, false), no_net.clone(), F::Other),
+            (
+                "2 com mensagem de rede",
+                exit(Some(2), None, false),
+                no_net.clone(),
+                F::Other,
+            ),
             // Endereço recusado só vale com a saída 2.
-            ("1 com mensagem de endereço", exit(Some(1), None, false), endpoint, F::Other),
-            ("1 com mensagem de offline", exit(Some(1), None, false), offline, F::Other),
+            (
+                "1 com mensagem de endereço",
+                exit(Some(1), None, false),
+                endpoint,
+                F::Other,
+            ),
+            (
+                "1 com mensagem de offline",
+                exit(Some(1), None, false),
+                offline,
+                F::Other,
+            ),
         ];
         for (name, outcome, stderr, expected) in cases {
-            assert_eq!(translate_download_failure(&outcome, &stderr), expected, "{name}");
+            assert_eq!(
+                translate_download_failure(&outcome, &stderr),
+                expected,
+                "{name}"
+            );
         }
         // A mensagem pode vir depois de outras linhas de `stderr`.
         let mixed = vec!["aviso do uv".to_string(), no_net[0].clone()];
@@ -1117,7 +1207,10 @@ exit 99
             (DownloadFailure::Integrity, "integrity"),
             (DownloadFailure::EndpointRefused, "endpointRefused"),
             (DownloadFailure::OfflineRefused, "offlineRefused"),
-            (DownloadFailure::EmbeddingsExtraMissing, "embeddingsExtraMissing"),
+            (
+                DownloadFailure::EmbeddingsExtraMissing,
+                "embeddingsExtraMissing",
+            ),
             (DownloadFailure::RegistryUnavailable, "registryUnavailable"),
         ];
         for (failure, text) in names {
@@ -1153,7 +1246,10 @@ exit 99
         assert_eq!((step.items_done, step.items_total), (2, 2));
         assert_eq!(step.verified_models, [REPO_A, REPO_B]);
         assert!(step.current_model.is_none());
-        assert!(rec.steps.iter().all(|s| s.downloaded_bytes.is_none() && s.total_bytes.is_none()));
+        assert!(rec
+            .steps
+            .iter()
+            .all(|s| s.downloaded_bytes.is_none() && s.total_bytes.is_none()));
         // Sequência observada: baixando, A em download, A conferido, B em download, B conferido, conclusão.
         let seen: Vec<(Option<String>, Vec<String>)> = rec
             .steps
@@ -1164,12 +1260,21 @@ exit 99
         assert_eq!(rec.steps[0].state, StepState::Downloading);
         assert_eq!(seen[1], (Some(REPO_A.to_string()), vec![]));
         assert_eq!(seen[2], (None, vec![REPO_A.to_string()]));
-        assert_eq!(seen[3], (Some(REPO_B.to_string()), vec![REPO_A.to_string()]));
-        assert_eq!(seen[4], (None, vec![REPO_A.to_string(), REPO_B.to_string()]));
+        assert_eq!(
+            seen[3],
+            (Some(REPO_B.to_string()), vec![REPO_A.to_string()])
+        );
+        assert_eq!(
+            seen[4],
+            (None, vec![REPO_A.to_string(), REPO_B.to_string()])
+        );
         // Uma atualização por linha reconhecida (+ a inicial + a final): as outras não geram nada.
         assert_eq!(rec.steps.len(), 1 + 5 + 1);
         assert!(rec.steps[1..].iter().all(|s| s.updated_at.is_some()));
-        assert!(rec.lines.iter().any(|l| l == "ruído antes"), "linhas vão ao registro técnico");
+        assert!(
+            rec.lines.iter().any(|l| l == "ruído antes"),
+            "linhas vão ao registro técnico"
+        );
     }
 
     #[test]
@@ -1200,7 +1305,11 @@ exit 99
             &format!("{}\n{}\n", verified_line(REPO_A), verified_line(REPO_A)),
         );
         fx.set("download.code", "1");
-        let step = fx.prepare(true, 5000, &mut Rec::default()).unwrap_err().step.unwrap();
+        let step = fx
+            .prepare(true, 5000, &mut Rec::default())
+            .unwrap_err()
+            .step
+            .unwrap();
         assert_eq!(step.items_done, 1);
     }
 
@@ -1224,7 +1333,10 @@ exit 99
         assert_eq!(err.error.code, ErrorCode::ConfirmationRequired);
         assert_eq!(confirmer.1.get(), 1, "o diálogo foi mostrado");
         assert_eq!(fx.downloads(), 0);
-        assert!(matches!(fx.record(), RecordState::Valid(_)), "nada foi apagado");
+        assert!(
+            matches!(fx.record(), RecordState::Valid(_)),
+            "nada foi apagado"
+        );
         assert!(!rec.stages.contains(&OperationStage::DownloadingModels));
     }
 
@@ -1257,7 +1369,16 @@ exit 99
         assert_eq!(fx.downloads(), 0);
         assert!(matches!(fx.record(), RecordState::Valid(_)));
         // O cache ainda não existe: o espaço é medido no ancestral existente mais próximo (`home`).
-        assert_eq!(*asked.borrow(), [fx.cache.parent().unwrap().parent().unwrap().parent().unwrap()]);
+        assert_eq!(
+            *asked.borrow(),
+            [fx.cache
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()]
+        );
     }
 
     #[test]
@@ -1332,8 +1453,17 @@ exit 99
                 fx.env.repo.display()
             )));
         let env = fs::read_to_string(fx.bin.join("download-env.txt")).unwrap();
-        for forbidden in ["HF_HUB_OFFLINE", "RABBITMQ", "TRANSFORMERS_OFFLINE", "HF_ENDPOINT", "HF_TOKEN"] {
-            assert!(!env.contains(forbidden), "{forbidden} no ambiente do download");
+        for forbidden in [
+            "HF_HUB_OFFLINE",
+            "RABBITMQ",
+            "TRANSFORMERS_OFFLINE",
+            "HF_ENDPOINT",
+            "HF_TOKEN",
+        ] {
+            assert!(
+                !env.contains(forbidden),
+                "{forbidden} no ambiente do download"
+            );
         }
         for wanted in ["UV_OFFLINE=1", "HF_HUB_DISABLE_TELEMETRY=1"] {
             assert!(env.lines().any(|l| l == wanted), "falta {wanted}");
@@ -1344,7 +1474,10 @@ exit 99
     fn success_writes_the_record_with_both_revisions_and_reopening_asks_nothing() {
         let fx = Fx::new();
         fx.set("download.out", &full_download());
-        assert_eq!(check(Some(&fx.app), Some(&fx.env)).state, StepState::Pending);
+        assert_eq!(
+            check(Some(&fx.app), Some(&fx.env)).state,
+            StepState::Pending
+        );
         let mut rec = Rec::default();
         let step = fx.prepare(true, 5000, &mut rec).unwrap();
         assert_eq!(step.state, StepState::Done);
@@ -1357,8 +1490,14 @@ exit 99
         assert_eq!(
             record.models,
             vec![
-                ModelPin { repo_id: REPO_A.to_string(), revision: REV_A.to_string() },
-                ModelPin { repo_id: REPO_B.to_string(), revision: REV_B.to_string() },
+                ModelPin {
+                    repo_id: REPO_A.to_string(),
+                    revision: REV_A.to_string()
+                },
+                ModelPin {
+                    repo_id: REPO_B.to_string(),
+                    revision: REV_B.to_string()
+                },
             ]
         );
         assert!(record.completed_at.ends_with('Z'));
@@ -1386,7 +1525,10 @@ exit 99
         let step = err.step.unwrap();
         assert_eq!(step.state, StepState::Failed);
         assert!(step.current_model.is_none());
-        assert_eq!(check(Some(&fx.app), Some(&fx.env)).state, StepState::Pending);
+        assert_eq!(
+            check(Some(&fx.app), Some(&fx.env)).state,
+            StepState::Pending
+        );
     }
 
     #[test]

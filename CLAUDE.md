@@ -6,6 +6,17 @@ local em containers; a CLI e a interface web (`serve`, legado) continuam dispon�
 
 - `desktop/` — app desktop (Tauri 2: núcleo Rust em `desktop/src-tauri/`, interface Svelte 5 + TypeScript em
   `desktop/src/`). `desktop/README.md` tem comandos, build do `.app`/`.dmg` e Gatekeeper.
+  Índice do acervo no app (feature `desktop-index`; nenhum arquivo sob `src/artigo2md/` muda por ela): no núcleo Rust,
+  `stack/managed_process.rs` (peças genéricas de processo gerenciado: registro atômico, sinais ao grupo, órfão; usadas pelo
+  pool de conversão e pelo worker de embeddings), `stack/embed_worker.rs` (gerente do `artigo2md embed-worker`: estados,
+  linhas, parada do grupo; a senha do broker só no ambiente do processo), `stack/index_models.rs` (etapa "Modelos de
+  indexação", `embed-worker --download-models`, o único caminho do desktop com acesso à rede), `index_commands.rs` e
+  `api_client/index.rs` (as oito rotas do índice de `document-index`, só em `127.0.0.1`; o registro do app recebe só código
+  e status); na interface, a aba Índice do `ProcessingPanel` (`IndexPanel.svelte`, `IndexActions.svelte`,
+  `IndexFullLoadDialog.svelte`, `IndexDocumentList.svelte`, `IndexAutoSetting.svelte`, estado em `lib/index.svelte.ts`) e a
+  linha do worker de embeddings no painel de infraestrutura. O caminho de documento só vai à tela, nunca a registro; o
+  worker de embeddings roda offline (`HF_HUB_OFFLINE=1`). `desktop/src-tauri/tests/index_local_only.rs` varre o código da
+  feature em busca de destino de rede fora de `127.0.0.1` e de credencial no download dos modelos.
 - `stack/` — infraestrutura local em containers (`compose.yaml`, `up.sh`, `down.sh`): Postgres, RabbitMQ e a API
   do app, com portas só em `127.0.0.1`.
 - `docs/` — `briefing.md`, `constitution.md` (versão 2.0.0) e `specs/<feature>/` (spec, plano, tarefas).
