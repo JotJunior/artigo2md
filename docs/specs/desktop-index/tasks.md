@@ -308,12 +308,12 @@ Ref: spec.md FR-010 a FR-015, FR-035, US3-1 a US3-8; `desktop/src/components/Fir
 
 Ref: spec.md FR-016 a FR-018, FR-020, FR-021, FR-035, US1-1 a US1-5, US1-7, US1-8; research.md Decision 11; `desktop/src/components/ProcessingPanel.svelte`. Requer: 1.2, 6.2, 6.3, 6.4
 
-- [ ] 8.1.1 Acrescentar a aba "Índice" à constante `TABS` de `ProcessingPanel.svelte` mantendo o padrão ARIA (`tablist`, `tabindex` móvel, `tabKeyTarget`, `tabpanel`) e criar `desktop/src/components/IndexPanel.svelte`
-- [ ] 8.1.2 Exibir os números como vieram da API (aptos, indexados, falhos, pendentes, em andamento, desatualizados, não aptos, ausentes, total, trechos pesquisáveis, nome e revisão do modelo), a frase "X de Y aptos indexados", "nenhum documento indexado" e "0 trechos pesquisáveis" quando for o caso, sem porcentagem com Y = 0
-- [ ] 8.1.3 Mostrar o pedido em curso (tipo traduzido, `kind` desconhecido como "pedido em andamento", `done` de `total`) e o estado "sem resposta" com a hora da última leitura bem-sucedida
-- [ ] 8.1.4 Em projeto arquivado manter o status legível e desabilitar todas as ações com "o projeto está arquivado"; em `database_unavailable`, `index_test_scope` ou API fora do ar mostrar a `message` sem números inventados e sem travar o resto do projeto
-- [ ] 8.1.5 Aplicar a política de anúncio de 1.2: progresso e estado do pedido em região ao vivo educada (sem reanunciar a cada consulta), erros em região de alerta, nenhum estado só por cor
-- [ ] 8.1.6 Testes vitest (`desktop/tests/index-panel.test.ts`, padrão de `project-detail.test.ts`) para cada cenário de US1, incluindo índice vazio, em andamento nunca contado como indexado, arquivado, erros 503 e anúncios
+- [x] 8.1.1 Acrescentar a aba "Índice" à constante `TABS` de `ProcessingPanel.svelte` mantendo o padrão ARIA (`tablist`, `tabindex` móvel, `tabKeyTarget`, `tabpanel`) e criar `desktop/src/components/IndexPanel.svelte`
+- [x] 8.1.2 Exibir os números como vieram da API (aptos, indexados, falhos, pendentes, em andamento, desatualizados, não aptos, ausentes, total, trechos pesquisáveis, nome e revisão do modelo), a frase "X de Y aptos indexados", "nenhum documento indexado" e "0 trechos pesquisáveis" quando for o caso, sem porcentagem com Y = 0
+- [x] 8.1.3 Mostrar o pedido em curso (tipo traduzido, `kind` desconhecido como "pedido em andamento", `done` de `total`) e o estado "sem resposta" com a hora da última leitura bem-sucedida
+- [x] 8.1.4 Em projeto arquivado manter o status legível e desabilitar todas as ações com "o projeto está arquivado"; em `database_unavailable`, `index_test_scope` ou API fora do ar mostrar a `message` sem números inventados e sem travar o resto do projeto
+- [x] 8.1.5 Aplicar a política de anúncio de 1.2: progresso e estado do pedido em região ao vivo educada (sem reanunciar a cada consulta), erros em região de alerta, nenhum estado só por cor
+- [x] 8.1.6 Testes vitest (`desktop/tests/index-panel.test.ts`, padrão de `project-detail.test.ts`) para cada cenário de US1, incluindo índice vazio, em andamento nunca contado como indexado, arquivado, erros 503 e anúncios
 
 ### 8.2 Ação principal, amostra e aviso "Indexar mesmo assim" `[A]`
 
