@@ -331,3 +331,13 @@ describe("reduzir movimento (Decision 17)", () => {
     }
   });
 });
+
+// ---- Barra da lista de conversas: nenhum botão cortado na lista estreita ----
+
+describe("barra da lista de conversas na largura estreita", () => {
+  it("quebra a linha em vez de cortar os botões, e os botões não encolhem", () => {
+    // A lista tem 240 px (`.assistant-list`); título + "Atualizar" + "Nova conversa" não cabem numa linha só.
+    expect(css).toMatch(/^\.conversation-list-toolbar\s*\{[^}]*flex-wrap: wrap/m);
+    expect(css).toMatch(/^\.conversation-list-toolbar \.button\s*\{[^}]*flex: 0 0 auto/m);
+  });
+});
