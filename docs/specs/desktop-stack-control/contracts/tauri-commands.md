@@ -34,8 +34,17 @@ linhas; research Decisions 5 e 8) → valida
 o `.env` com as regras do `up.sh` (`invalidParams` com o nome da variável) → confere imagens (sem as
 três, `imagesMissing`, sem chamar o `up.sh`) → `up.sh`.
 [reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/stack/lifecycle.rs:248]
+Ao garantir o `.env`, o app também acrescenta `ARTIGO2MD_GATEWAY_ENGINE_KEY` quando a chave não existe (32 bytes
+aleatórios em hexadecimal, como o passo 4c do `up.sh`): o `compose.yaml` a exige em todo comando do Compose, inclusive no
+`compose ps` que antecede o `up.sh`. Uma linha já presente nunca é trocada; vazia, com menos de 16 caracteres ou igual ao
+token do app, a validação devolve `invalidParams` com o nome da variável (passo 2d do `up.sh`). Se o Compose ainda assim
+recusar o `.env` por variável exigida ausente (`required variable ... is missing a value`), o `compose ps` devolve
+`invalidParams`, não `dockerUnavailable`.
+[reconciled:added 2026-12-12 evidence=desktop/src-tauri/src/stack/env_file.rs:536]
 
 `stop_stack` desliga o túnel externo antes do `down.sh`, na mesma operação: com o `cloudflared` ligado, executa `--profile tunnel stop cloudflared` (o `down.sh` não leva o perfil `tunnel`); túnel já desligado não executa nada; falha do desligamento interrompe a parada com o erro `tunnelStopFailed`; e "já estava parada" só é devolvido com a stack e o túnel parados (`desktop-sharing`, FR-006). [reconciled:added 2026-12-10 evidence=desktop/src-tauri/src/stack/lifecycle.rs:344]
+Antes de consultar o Compose, `stop_stack` acrescenta `ARTIGO2MD_GATEWAY_ENGINE_KEY` a um `.env` que não a tenha (só essa
+chave), porque sem ela o Compose recusa o `ps` e o `down.sh`. [reconciled:added 2026-12-12 evidence=desktop/src-tauri/src/stack/lifecycle.rs:353]
 
 ## start_workers / stop_workers
 

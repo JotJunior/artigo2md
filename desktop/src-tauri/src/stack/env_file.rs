@@ -38,6 +38,10 @@ pub const KEY_RABBITMQ_USER: &str = "RABBITMQ_DEFAULT_USER";
 pub const KEY_RABBITMQ_PASS: &str = "RABBITMQ_DEFAULT_PASS";
 /// Token que autentica o app na API do assistente (llm-providers, FR-028); opcional para o `up.sh`.
 pub const KEY_API_APP_TOKEN: &str = "ARTIGO2MD_API_APP_TOKEN";
+/// Credencial interna do gateway do chat (chat-gateway, dec-017): o `compose.yaml` a exige (`:?`) em toda
+/// chamada do Compose, inclusive `ps`. Sem ela, nem a consulta do estado funciona. O app a gera como o `up.sh`
+/// (`stack/up.sh`, passo 4c) e nunca a lê para outro fim: só a valida e a mascara.
+pub const KEY_GATEWAY_ENGINE_KEY: &str = "ARTIGO2MD_GATEWAY_ENGINE_KEY";
 /// Caminho (nunca o conteúdo) do arquivo com o token do túnel do compartilhamento externo (desktop-sharing,
 /// FR-009; `stack/.env.example`, `stack/compose.yaml`). O Compose e o terminal a leem desta mesma linha.
 pub const KEY_TUNNEL_TOKEN_FILE: &str = "ARTIGO2MD_TUNNEL_TOKEN_FILE";
@@ -48,10 +52,19 @@ const KEY_HOST_AUTH_METHOD: &str = "POSTGRES_HOST_AUTH_METHOD";
 
 /// Credenciais obrigatórias do `.env` (validadas como senha).
 const SECRET_KEYS: [&str; 2] = [KEY_POSTGRES_PASSWORD, KEY_RABBITMQ_PASS];
-/// Chaves cujo valor é guardado em `Secret` ao ler: as credenciais e o token do app.
-const PARSED_SECRET_KEYS: [&str; 3] = [KEY_POSTGRES_PASSWORD, KEY_RABBITMQ_PASS, KEY_API_APP_TOKEN];
+/// Chaves cujo valor é guardado em `Secret` ao ler: as credenciais, o token do app e a credencial do gateway.
+const PARSED_SECRET_KEYS: [&str; 4] = [
+    KEY_POSTGRES_PASSWORD,
+    KEY_RABBITMQ_PASS,
+    KEY_API_APP_TOKEN,
+    KEY_GATEWAY_ENGINE_KEY,
+];
 /// Bytes aleatórios do token do app (64 hexadecimais, como o `up.sh`: `stack/up.sh:176-188`).
 const APP_TOKEN_BYTES: usize = 32;
+/// Bytes aleatórios da credencial do gateway (64 hexadecimais, como o passo 4c do `up.sh`).
+const GATEWAY_ENGINE_KEY_BYTES: usize = 32;
+/// Mínimo de caracteres da credencial do gateway (passo 2d do `up.sh`).
+const MIN_GATEWAY_ENGINE_KEY_CHARS: usize = 16;
 const EXAMPLE_PASSWORD: &str = "troque-esta-senha";
 const MIN_PASSWORD_CHARS: usize = 12;
 
@@ -85,6 +98,10 @@ pub enum EnvIssue {
     ShortPassword(String),
     BadPort(String),
     BadDataDir(String),
+    /// Credencial do gateway presente, mas vazia ou com menos de 16 caracteres (passo 2d do `up.sh`).
+    ShortGatewayKey(String),
+    /// Credencial do gateway igual ao token do app (passo 2d do `up.sh`).
+    GatewayKeyEqualsAppToken(String),
 }
 
 impl EnvIssue {
@@ -97,7 +114,9 @@ impl EnvIssue {
             | EnvIssue::ExamplePassword(v)
             | EnvIssue::ShortPassword(v)
             | EnvIssue::BadPort(v)
-            | EnvIssue::BadDataDir(v) => v,
+            | EnvIssue::BadDataDir(v)
+            | EnvIssue::ShortGatewayKey(v)
+            | EnvIssue::GatewayKeyEqualsAppToken(v) => v,
         }
     }
 
@@ -111,6 +130,12 @@ impl EnvIssue {
             EnvIssue::ShortPassword(_) => "tem menos de 12 caracteres",
             EnvIssue::BadPort(_) => "precisa ser um número de 1 a 65535",
             EnvIssue::BadDataDir(_) => "precisa ser um caminho absoluto, existente e canônico",
+            EnvIssue::ShortGatewayKey(_) => {
+                "está vazia ou tem menos de 16 caracteres: apague a linha (o app gera uma credencial) ou use um valor maior"
+            }
+            EnvIssue::GatewayKeyEqualsAppToken(_) => {
+                "não pode ser igual a ARTIGO2MD_API_APP_TOKEN: apague a linha (o app gera uma credencial) ou use outro valor"
+            }
         }
     }
 
@@ -259,6 +284,29 @@ impl EnvFile {
                 return Err(EnvIssue::ShortPassword(name.to_string()));
             }
         }
+        // Passo 2d do `up.sh`: a credencial do gateway é opcional (ausente, o app a gera antes do Compose), mas
+        // presente precisa ter 16 ou mais caracteres e ser diferente do token do app. Vazia, o `:?` do
+        // `compose.yaml` derrubaria até o `compose ps`.
+        if self.has(KEY_GATEWAY_ENGINE_KEY) {
+            let key = self
+                .secret(KEY_GATEWAY_ENGINE_KEY)
+                .map(Secret::expose)
+                .unwrap_or_default();
+            if key.chars().count() < MIN_GATEWAY_ENGINE_KEY_CHARS {
+                return Err(EnvIssue::ShortGatewayKey(
+                    KEY_GATEWAY_ENGINE_KEY.to_string(),
+                ));
+            }
+            let app_token = self
+                .secret(KEY_API_APP_TOKEN)
+                .map(Secret::expose)
+                .unwrap_or_default();
+            if !app_token.is_empty() && key == app_token {
+                return Err(EnvIssue::GatewayKeyEqualsAppToken(
+                    KEY_GATEWAY_ENGINE_KEY.to_string(),
+                ));
+            }
+        }
         // A porta do painel só é exigida com `--management-panel`, que o app nunca usa.
         for name in [KEY_POSTGRES_PORT, KEY_RABBITMQ_PORT, KEY_API_PORT] {
             if self.port(name).is_none() {
@@ -371,6 +419,7 @@ fn initial_content(
     postgres_pass: &str,
     rabbit_pass: &str,
     app_token: &str,
+    engine_key: &str,
 ) -> String {
     format!(
         "# Criado pelo app artigo2md na primeira inicialização da infraestrutura.\n\
@@ -385,7 +434,8 @@ fn initial_content(
          {KEY_POSTGRES_DB}={DEFAULT_SERVICE_NAME}\n\
          {KEY_RABBITMQ_USER}={DEFAULT_SERVICE_NAME}\n\
          {KEY_RABBITMQ_PASS}={rabbit_pass}\n\
-         {KEY_API_APP_TOKEN}={app_token}\n"
+         {KEY_API_APP_TOKEN}={app_token}\n\
+         {KEY_GATEWAY_ENGINE_KEY}={engine_key}\n"
     )
 }
 
@@ -445,11 +495,13 @@ pub fn ensure(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
     let postgres_pass = Secret::new(random_hex(16)?);
     let rabbit_pass = Secret::new(random_hex(16)?);
     let app_token = Secret::new(random_hex(APP_TOKEN_BYTES)?);
+    let engine_key = Secret::new(random_hex(GATEWAY_ENGINE_KEY_BYTES)?);
     let content = Secret::new(initial_content(
         data_dir,
         postgres_pass.expose(),
         rabbit_pass.expose(),
         app_token.expose(),
+        engine_key.expose(),
     ));
     let temp = write_temp(env, content.expose())?;
     if publish_no_overwrite(&temp, env)? {
@@ -460,8 +512,9 @@ pub fn ensure(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
 }
 
 /// Completa um `.env` existente: acrescenta `ARTIGO2MD_DATA_DIR` quando ausente ou vazia e
-/// `ARTIGO2MD_API_APP_TOKEN` quando a chave não existe (com valor aleatório; uma linha já presente,
-/// mesmo vazia, é decisão do operador e nunca é trocada). Arquivo ilegível, link, de outro dono ou
+/// `ARTIGO2MD_API_APP_TOKEN` e `ARTIGO2MD_GATEWAY_ENGINE_KEY` quando a chave não existe (com valor
+/// aleatório, como o `up.sh`; uma linha já presente, mesmo vazia, é decisão do operador e nunca é
+/// trocada: a validação a relata). Arquivo ilegível, link, de outro dono ou
 /// com erro de sintaxe fica intocado (`Existing`): quem relata é a validação. Credenciais nunca
 /// são tocadas; o arquivo volta a `0600` quando é reescrito.
 fn complete_existing(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
@@ -478,10 +531,36 @@ fn complete_existing(env: &Path, data_dir: &str) -> AppResult<EnsureOutcome> {
     if !parsed.has(KEY_API_APP_TOKEN) {
         pairs.push((KEY_API_APP_TOKEN, random_hex(APP_TOKEN_BYTES)?));
     }
+    // Sem a credencial do gateway o Compose recusa qualquer comando (`:?` no `compose.yaml`), e o app
+    // consulta o estado com `compose ps` antes de chamar o `up.sh`, que a geraria.
+    if !parsed.has(KEY_GATEWAY_ENGINE_KEY) {
+        pairs.push((
+            KEY_GATEWAY_ENGINE_KEY,
+            random_hex(GATEWAY_ENGINE_KEY_BYTES)?,
+        ));
+    }
     if pairs.is_empty() {
         return Ok(EnsureOutcome::Existing);
     }
     edit_pairs(env, pairs, current_uid()).map(|_| EnsureOutcome::Completed)
+}
+
+/// Acrescenta só `ARTIGO2MD_GATEWAY_ENGINE_KEY` quando a chave não existe, para que o Compose aceite o
+/// `.env` (o `compose.yaml` a exige em todo comando). Usada por quem chama o Compose sem passar por
+/// `ensure`, como a parada da infraestrutura. Arquivo ausente, ilegível ou com erro de sintaxe fica
+/// intocado; uma linha já presente nunca é trocada. Devolve se o arquivo foi reescrito.
+pub fn complete_gateway_engine_key(env: &Path) -> AppResult<bool> {
+    let Ok(Some(parsed)) = load(env) else {
+        return Ok(false);
+    };
+    if parsed.has(KEY_GATEWAY_ENGINE_KEY) {
+        return Ok(false);
+    }
+    let pairs = vec![(
+        KEY_GATEWAY_ENGINE_KEY,
+        random_hex(GATEWAY_ENGINE_KEY_BYTES)?,
+    )];
+    edit_pairs(env, pairs, current_uid()).map(|_| true)
 }
 
 // ── Edição parcial ───────────────────────────────────────────────────────────────
@@ -661,6 +740,8 @@ mod tests {
     const PG_PASS: &str = "pg-Segredo-Muito-Longo-123";
     const MQ_PASS: &str = "mq-Segredo-Muito-Longo-456";
     const APP_TOKEN: &str = "tok-ficticio-do-app-0123456789abcdef0123456789abcdef";
+    /// Credencial fictícia do gateway; os pontos a deixam fora do padrão da busca de segredos.
+    const ENGINE_KEY: &str = "eng.ficticia.do.gateway.0123456789";
 
     fn valid_text(data: &Path) -> String {
         format!(
@@ -676,7 +757,8 @@ mod tests {
              POSTGRES_DB=artigo2md\n\
              RABBITMQ_DEFAULT_USER=artigo2md\n\
              RABBITMQ_DEFAULT_PASS={MQ_PASS}\n\
-             ARTIGO2MD_API_APP_TOKEN={APP_TOKEN}\n",
+             ARTIGO2MD_API_APP_TOKEN={APP_TOKEN}\n\
+             ARTIGO2MD_GATEWAY_ENGINE_KEY={ENGINE_KEY}\n",
             data.display()
         )
     }
@@ -865,6 +947,15 @@ mod tests {
         assert_eq!(token.len(), 64);
         assert!(token.bytes().all(|b| b.is_ascii_hexdigit()));
         assert_ne!(token, pg);
+        // A credencial do gateway também nasce junto (o Compose a exige até no `ps`), diferente do token.
+        let key = env
+            .secret(KEY_GATEWAY_ENGINE_KEY)
+            .unwrap()
+            .expose()
+            .to_string();
+        assert_eq!(key.len(), 64);
+        assert!(key.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_ne!(key, token);
         // Só o `.env` ficou na pasta (nenhum temporário).
         let names: Vec<_> = fs::read_dir(&e.stack)
             .unwrap()
@@ -971,6 +1062,117 @@ mod tests {
         assert_eq!(parsed.data_dir(), Some(data));
         assert!(parsed.secret(KEY_API_APP_TOKEN).is_some());
         parsed.validate().unwrap();
+    }
+
+    fn without_engine_key(data: &Path) -> String {
+        valid_text(data).replace(&format!("ARTIGO2MD_GATEWAY_ENGINE_KEY={ENGINE_KEY}\n"), "")
+    }
+
+    #[test]
+    fn ensure_appends_the_gateway_key_to_an_env_from_before_the_gateway() {
+        // `.env` criado antes do gateway: sem a credencial, o `compose ps` falhava e o app relatava
+        // "Docker indisponível". O `ensure` a acrescenta no fim, sem tocar no resto.
+        let e = env_fixture();
+        let data = e.data.to_str().unwrap();
+        let original = without_engine_key(&e.data);
+        assert!(!original.contains(KEY_GATEWAY_ENGINE_KEY));
+        write_env(&e, &original, 0o600);
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Completed);
+        let after = fs::read_to_string(&e.env).unwrap();
+        assert!(after.starts_with(&original), "o resto do arquivo mudou");
+        assert_eq!(fs::metadata(&e.env).unwrap().mode() & 0o777, 0o600);
+
+        let parsed = load(&e.env).unwrap().unwrap();
+        parsed.validate().unwrap();
+        let key = parsed
+            .secret(KEY_GATEWAY_ENGINE_KEY)
+            .unwrap()
+            .expose()
+            .to_string();
+        assert_eq!(key.len(), 64);
+        assert!(key.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(
+            parsed.secret(KEY_API_APP_TOKEN).unwrap().expose(),
+            APP_TOKEN
+        );
+
+        // Segunda chamada: a credencial é preservada.
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Existing);
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), after);
+    }
+
+    #[test]
+    fn complete_gateway_engine_key_adds_only_the_key_and_only_once() {
+        let e = env_fixture();
+        // Sem arquivo: nada a fazer.
+        assert!(!complete_gateway_engine_key(&e.env).unwrap());
+        assert!(!e.env.exists());
+
+        // Sem a credencial e sem a pasta de dados: só a credencial entra.
+        let data = e.data.to_str().unwrap();
+        let original =
+            without_engine_key(&e.data).replace(&format!("ARTIGO2MD_DATA_DIR={data}\n"), "");
+        write_env(&e, &original, 0o600);
+        assert!(complete_gateway_engine_key(&e.env).unwrap());
+        let after = fs::read_to_string(&e.env).unwrap();
+        assert!(after.starts_with(&original));
+        let added = &after[original.len()..];
+        assert!(added.starts_with("ARTIGO2MD_GATEWAY_ENGINE_KEY="));
+        assert_eq!(added.lines().count(), 1);
+
+        // Já presente: o arquivo fica igual.
+        assert!(!complete_gateway_engine_key(&e.env).unwrap());
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), after);
+    }
+
+    #[test]
+    fn ensure_keeps_a_present_gateway_key_line_and_validation_reports_a_bad_one() {
+        let e = env_fixture();
+        let data = e.data.to_str().unwrap();
+        // Linha vazia: decisão do operador, nunca trocada; a validação a recusa antes do Compose.
+        let empty = without_engine_key(&e.data) + "ARTIGO2MD_GATEWAY_ENGINE_KEY=\n";
+        write_env(&e, &empty, 0o600);
+        assert_eq!(ensure(&e.env, data).unwrap(), EnsureOutcome::Existing);
+        assert_eq!(fs::read_to_string(&e.env).unwrap(), empty);
+        let issue = load(&e.env).unwrap().unwrap().validate().unwrap_err();
+        assert_eq!(
+            issue,
+            EnvIssue::ShortGatewayKey(KEY_GATEWAY_ENGINE_KEY.to_string())
+        );
+
+        let short = without_engine_key(&e.data) + "ARTIGO2MD_GATEWAY_ENGINE_KEY=curta\n";
+        assert_eq!(
+            EnvFile::parse(&short).unwrap().validate().unwrap_err(),
+            EnvIssue::ShortGatewayKey(KEY_GATEWAY_ENGINE_KEY.to_string())
+        );
+
+        let same =
+            without_engine_key(&e.data) + &format!("ARTIGO2MD_GATEWAY_ENGINE_KEY={APP_TOKEN}\n");
+        let err = EnvFile::parse(&same).unwrap().validate().unwrap_err();
+        assert_eq!(
+            err,
+            EnvIssue::GatewayKeyEqualsAppToken(KEY_GATEWAY_ENGINE_KEY.to_string())
+        );
+        // O erro cita a variável, nunca o valor.
+        let detail = err.into_error().detail().to_string();
+        assert!(detail.starts_with("ARTIGO2MD_GATEWAY_ENGINE_KEY:"));
+        assert!(!detail.contains(APP_TOKEN));
+
+        // Ausente continua válido (o app a gera antes de chamar o Compose).
+        EnvFile::parse(&without_engine_key(&e.data))
+            .unwrap()
+            .validate()
+            .unwrap();
+    }
+
+    #[test]
+    fn gateway_key_is_a_secret_and_masked() {
+        let env = EnvFile::parse(&valid_text(Path::new("/tmp"))).unwrap();
+        assert!(env.plain(KEY_GATEWAY_ENGINE_KEY).is_none());
+        let mut masker = Masker::new();
+        env.register_secrets(&mut masker);
+        let masked = masker.mask(&format!("X-Gateway-Token: {ENGINE_KEY}"));
+        assert!(!masked.as_str().contains(ENGINE_KEY));
     }
 
     #[test]
@@ -1243,7 +1445,9 @@ mod tests {
         assert_eq!(fs::metadata(&e.env).unwrap().ino(), before);
 
         // Chave ausente e arquivo sem quebra de linha final.
-        let text = without_token(&e.data).replace("ARTIGO2MD_API_PORT=8778\n", "");
+        let text = without_token(&e.data)
+            .replace("ARTIGO2MD_API_PORT=8778\n", "")
+            .replace(&format!("ARTIGO2MD_GATEWAY_ENGINE_KEY={ENGINE_KEY}\n"), "");
         write_env(&e, text.trim_end_matches('\n'), 0o600);
         edit(
             &e.env,

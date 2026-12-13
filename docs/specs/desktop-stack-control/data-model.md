@@ -53,6 +53,10 @@ essa chave com `StackSettings.dataDir` (acrescenta a linha no fim ou preenche a 
 em `start_stack` e em `prepare_images`; um valor já presente não é trocado e as demais linhas, inclusive as
 credenciais, não mudam (research, Decision 5, nota de 2026-11-30)
 [reconciled:updated 2026-11-30 evidence=desktop/src-tauri/src/stack/env_file.rs:423].
+Pelo mesmo caminho, o app acrescenta `ARTIGO2MD_API_APP_TOKEN` e `ARTIGO2MD_GATEWAY_ENGINE_KEY` quando a chave não existe
+(valor aleatório, como o `up.sh`); o arquivo criado pelo app já nasce com as duas. A credencial do gateway é exigida pelo
+`compose.yaml` em todo comando do Compose; presente, precisa ter 16 ou mais caracteres e ser diferente do token do app
+(passo 2d do `up.sh`) [reconciled:added 2026-12-12 evidence=desktop/src-tauri/src/stack/env_file.rs:536].
 
 | Key | Editável pelo app | Default ao criar | Regra |
 |-----|-------------------|------------------|-------|

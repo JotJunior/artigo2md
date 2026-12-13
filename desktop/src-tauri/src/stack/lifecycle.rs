@@ -148,10 +148,7 @@ pub fn running_services(env: &DockerEnv) -> AppResult<Vec<String>> {
         .args(["ps", "--status", "running", "--services"]);
     let (outcome, lines) = exec::run_collect(spec, &Masker::new())?;
     if !outcome.success() {
-        return Err(AppError::new(
-            ErrorCode::DockerUnavailable,
-            "compose ps --status running --services falhou",
-        ));
+        return Err(compose_ps_error(&lines));
     }
     Ok(lines
         .iter()
@@ -159,6 +156,26 @@ pub fn running_services(env: &DockerEnv) -> AppResult<Vec<String>> {
         .map(|l| l.text.as_str().trim().to_string())
         .filter(|s| !s.is_empty())
         .collect())
+}
+
+/// Falha do `compose ps`: o Compose recusar o `.env` por falta de uma variável exigida pelo `compose.yaml`
+/// (`required variable ... is missing a value`) é problema de parâmetro, não do Docker. O texto do Compose
+/// não é repassado: só o diagnóstico.
+fn compose_ps_error(lines: &[exec::ExecLine]) -> AppError {
+    let missing_variable = lines
+        .iter()
+        .any(|l| l.stream == Stream::Stderr && l.text.as_str().contains("required variable"));
+    if missing_variable {
+        AppError::new(
+            ErrorCode::InvalidParams,
+            "o Compose recusou o stack/.env: falta uma variável exigida pelo compose.yaml",
+        )
+    } else {
+        AppError::new(
+            ErrorCode::DockerUnavailable,
+            "compose ps --status running --services falhou",
+        )
+    }
 }
 
 fn all_services_running(running: &[String]) -> bool {
@@ -331,6 +348,9 @@ pub fn stop_stack(
     reporter: &mut dyn Reporter,
 ) -> Result<LifecycleOutcome, LifecycleError> {
     let env_path = env_file::env_path(&env.repo);
+    // Um `.env` anterior ao gateway não tem a credencial dele, e sem ela o Compose recusa até o `ps`
+    // (e o `down.sh`). Falhar aqui não impede a parada: o erro real aparece no passo que precisar dela.
+    let _ = env_file::complete_gateway_engine_key(&env_path);
     let mut masker = Masker::new();
     if let Ok(Some(parsed)) = env_file::load(&env_path) {
         parsed.register_secrets(&mut masker);
@@ -381,6 +401,40 @@ mod tests {
     use std::net::TcpListener;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
+
+    fn line(stream: Stream, text: &str) -> exec::ExecLine {
+        exec::ExecLine {
+            stream,
+            text: Masker::new().mask(text),
+        }
+    }
+
+    #[test]
+    fn compose_ps_refusing_the_env_is_invalid_params_not_docker_unavailable() {
+        // Mensagem real do Compose com `stack/.env` sem a credencial do gateway (`:?` no compose.yaml).
+        let refused = [line(
+            Stream::Stderr,
+            "error while interpolating services.gateway.environment.ARTIGO2MD_GATEWAY_ENGINE_KEY: \
+             required variable ARTIGO2MD_GATEWAY_ENGINE_KEY is missing a value: defina \
+             ARTIGO2MD_GATEWAY_ENGINE_KEY em stack/.env (o up.sh a gera)",
+        )];
+        let err = compose_ps_error(&refused);
+        assert_eq!(err.code, ErrorCode::InvalidParams);
+        // O texto do Compose não é repassado.
+        assert!(!err.detail().contains("interpolating"));
+
+        // Qualquer outra falha continua sendo do Docker; a frase só conta vinda do stderr.
+        let daemon = [line(
+            Stream::Stderr,
+            "Cannot connect to the Docker daemon at unix:///var/run/docker.sock.",
+        )];
+        assert_eq!(compose_ps_error(&daemon).code, ErrorCode::DockerUnavailable);
+        let stdout_only = [line(Stream::Stdout, "required variable")];
+        assert_eq!(
+            compose_ps_error(&stdout_only).code,
+            ErrorCode::DockerUnavailable
+        );
+    }
 
     const FAKE_DOCKER: &str = r#"#!/bin/sh
 d=$(dirname "$0")
@@ -838,7 +892,8 @@ exit "$code"
     }
 
     const TUNNEL_RUNNING: &str = include_str!("../sharing/fixtures/compose-ps.jsonl");
-    const TUNNEL_EXITED: &str = include_str!("../sharing/fixtures/compose-ps-cloudflared-exited.jsonl");
+    const TUNNEL_EXITED: &str =
+        include_str!("../sharing/fixtures/compose-ps-cloudflared-exited.jsonl");
 
     fn calls(fx: &Fx) -> Vec<String> {
         fs::read_to_string(fx.bin.join("calls.log"))
