@@ -28,6 +28,8 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 | 15 | `chat-gateway` | `chat-engine` | Serviço separado em loopback que expõe só o chat para acesso externo: token emitido pelo app, escopo de projetos, validade, teto de custo, limite de requisições, registro de acesso e cloudflared como perfil opcional do compose (Princípio I, exceção B). |
 | 16 | `desktop-sharing` | `chat-gateway`, `desktop-stack-control` | No app: ligar e desligar o túnel com aviso, criar e revogar tokens, ver acessos e custo por token, e cortar todo acesso externo na hora. |
 | 17 | `desktop-index` | `document-index`, `desktop-stack-control`, `desktop-projects` | No app: worker de embeddings no painel de infraestrutura (iniciar, parar, preparar modelos) e, no projeto, status honesto do índice e botão de indexar (amostra, carga completa, tentar de novo), para o assistente ter o que citar. |
+| 18 | `desktop-chat-markdown` | `desktop-chat` | No assistente: renderizar o Markdown das respostas (negrito, listas, títulos, tabelas) com saneamento, mantendo imagens e links como texto e as marcas de citação e de número não conferido no lugar certo; revê a decisão de texto simples (FR-041). |
+| 19 | `desktop-settings-tabs` | `desktop-stack-control`, `desktop-chat`, `desktop-sharing` | Reorganizar a tela de Configurações em abas, no mesmo padrão do painel de infraestrutura (barra de abas com ícone, navegação por teclado), sem mudar o comportamento de cada configuração. |
 
 ## Features
 
@@ -204,6 +206,26 @@ Roadmap da versão desktop macOS (briefing 2.0, constitution 1.1.0). Arquitetura
 **Descricao**: Levar o índice do acervo para o app. No painel de infraestrutura, o worker de embeddings (`artigo2md embed-worker`) aparece ao lado dos workers de conversão, com status e ações de iniciar e parar, e com um passo explícito para preparar os modelos de embeddings e de reordenação (o download único por `--download-models`, único acesso à rede desse worker). No projeto, o app mostra o status honesto do índice (aptos, indexados e falhos) e oferece o botão de indexar, seguindo o fluxo que a API já expõe: indexação de amostra, confirmação da carga completa, tentar de novo os que falharam e a opção de desligar a indexação automática dos documentos novos. Usar só os contratos que a API de fato expõe (`docs/specs/document-index/contracts/`).
 
 **Justificativa**: Hoje o índice e a busca existem só na API: nenhuma feature levou o worker de embeddings ao painel do app (`desktop-stack-control` é anterior a ele e `document-index` excluiu a tela do app do escopo, `docs/specs/document-index/spec.md`, linha 9), nem a stack nem o app o iniciam, e o app não tem como indexar um projeto. Sem índice, o assistente (`desktop-chat`) não tem trechos para citar, a mesma lição do projeto Biblioteca registrada no item 12 (assistente no ar com zero documentos indexados).
+
+### 18. desktop-chat-markdown
+
+- **short-name**: `desktop-chat-markdown`
+- **ordem**: 18
+- **depende-de**: `desktop-chat`
+
+**Descricao**: Renderizar como Markdown o texto das respostas do assistente no app (negrito, itálico, listas, títulos, tabelas, blocos de código), inclusive durante a resposta ao vivo, no lugar do texto simples de hoje. O conteúdo vem do modelo e de trechos de documentos, portanto não é confiável: a renderização é saneada, sem HTML; imagens nunca são carregadas e links aparecem só como texto, sem navegação, como já exige a decisão de segurança da feature `desktop-chat`. As marcas de citação e de "número não conferido", hoje posicionadas por code points sobre o texto simples, continuam no trecho certo depois da renderização. Reutilizar o renderizador de Markdown que o app já tem para documentos, se servir; a escolha é do plan.
+
+**Justificativa**: As respostas chegam com marcação Markdown (por exemplo, `**negrito**` e listas) e hoje aparecem com os caracteres crus, porque a clarify da `desktop-chat` decidiu por texto simples (`docs/specs/desktop-chat/spec.md`, Q3 e FR-041; motivo em `research.md`, Decision 7: o Markdown reabriria imagens e links remotos). O operador pediu a renderização em 2026-12-12; esta feature revê o FR-041 sem abrir mão do saneamento.
+
+### 19. desktop-settings-tabs
+
+- **short-name**: `desktop-settings-tabs`
+- **ordem**: 19
+- **depende-de**: `desktop-stack-control`, `desktop-chat`, `desktop-sharing`
+
+**Descricao**: Reorganizar a tela de Configurações do app em abas, no mesmo padrão do painel de infraestrutura (`desktop/src/components/InfraPanel.svelte`: barra de abas com ícone e navegação por teclado). Hoje a tela empilha numa página só a aparência, o tamanho do texto, a restauração dos padrões, as configurações da stack (`StackSettings`), a política de saída do acesso externo (`ExitPolicySetting`), a chave da Anthropic (`AssistantKeySettings`) e as configurações do assistente (`AssistantSettings`) (fonte: `desktop/src/components/SettingsView.svelte`). O agrupamento das abas é decidido na spec. O comportamento de cada configuração não muda; só a organização da tela.
+
+**Justificativa**: A tela de Configurações cresceu a cada feature (stack, compartilhamento, assistente) e virou uma página longa. O operador pediu em 2026-12-12 o mesmo padrão de abas da Infraestrutura.
 
 ## Pendências estruturais (sem feature atribuída)
 
