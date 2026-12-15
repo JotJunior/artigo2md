@@ -457,8 +457,8 @@ Todas as tarefas desta fase são **HUMANO**: o operador executa e registra; o ag
 Ref: spec FR-048; checklists/security.md CHK024; `docs/specs/llm-providers/closing.md` CHK028
 
 - [x] 9.1.1 HUMANO: o operador lê o texto exibido pelo app (`GET /v1/assistant/notice`) e o aprova ou pede mudança — aprovado pelo operador como está (`NOTICE_VERSION = 1`, sem mudança de redação), dec-046, commit ec169de; 9.1.2 e 9.1.3 seguem pendentes
-- [ ] 9.1.2 HUMANO: se o texto mudar, subir `NOTICE_VERSION` em `src/artigo2md/llm/notice.py` sem mudar o mecanismo de aceite e rodar os testes
-- [ ] 9.1.3 HUMANO: alinhar o README (8.4) à redação aprovada e registrar a aprovação com data
+- [x] 9.1.2 HUMANO: se o texto mudar, subir `NOTICE_VERSION` em `src/artigo2md/llm/notice.py` sem mudar o mecanismo de aceite e rodar os testes — NÃO APLICÁVEL: o operador aprovou o texto sem mudança de redação em 2026-12-08 (9.1.1, dec-046); `NOTICE_VERSION` continua 1; fechada sem código pelo operador em 2026-12-14
+- [x] 9.1.3 HUMANO: alinhar o README (8.4) à redação aprovada e registrar a aprovação com data — conferido em 2026-12-14: a seção "O assistente do acervo: o que sai da máquina" do `README.md` traz as cinco frases de `NOTICE_SENDS`/`NOTICE_STAYS` sem paráfrase, cita a versão 1 e registra "Aprovado pelo operador em 2026-12-08, sem mudança de redação"; nenhuma menção a texto provisório no README; `tests/test_readme_notice.py` passa (3 testes); README sem alteração
 
 ### 9.2 HUMANO - Teste de usabilidade com 5 pessoas (FR-049, SC-009) `[A]`
 
