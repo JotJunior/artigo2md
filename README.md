@@ -35,7 +35,7 @@ Requer [uv](https://docs.astral.sh/uv/) e ~3 GB livres (modelos do Docling, baix
 primeira conversão; depois disso o Docling não consulta mais o Hugging Face). Testado em macOS com Apple Silicon e Linux.
 
 ```bash
-git clone https://github.com/drvalber/artigo2md.git
+git clone https://github.com/JotJunior/artigo2md.git
 cd artigo2md
 uv sync --extra pymupdf          # ou só `uv sync`, sem o motor opcional pymupdf4llm
 uv run artigo2md doctor
@@ -82,23 +82,50 @@ uv run artigo2md convert livro.pdf -e docling --report  # força o motor e grava
 Motores: `auto` (padrão), `docling`, `pymupdf`, `mineru`, `markitdown`. Arquivos já
 convertidos são pulados (use `--overwrite` para refazer).
 
+Outros subcomandos: `doctor` (diagnóstico), `worker` e `embed-worker` (seções
+[Fila de conversão](#fila-de-conversão-worker) e [Índice e busca](#índice-e-busca-do-acervo)) e, só no macOS,
+`models status|download` (confere ou baixa os modelos do Docling no cache do Hugging Face; `--json` é o formato
+que o app desktop usa).
+
 ## App desktop
 
 O **app desktop** é o caminho recomendado de uso: um aplicativo para macOS com Apple Silicon (Tauri 2) que
 organiza projetos de PDFs, controla a infraestrutura local e mostra o Markdown convertido. Tudo roda no seu
 computador. A interface web (`artigo2md serve`) continua funcionando, mas é legado.
 
+**O que o app tem hoje.** Na faixa de ícones, em cima: **Projetos**, **Arquivos** e **Assistente**; embaixo:
+**Infraestrutura**, **Compartilhamento** e **Configurações**. O painel de processamento de um projeto tem as abas
+**Fila**, **Histórico do documento**, **Exportar** e **Índice**.
+
+- **Projetos e processamento**: organiza PDFs em projetos, envia as conversões para a fila e mostra o Markdown, o
+  histórico de cada documento e a exportação.
+- **Índice**: indexa o projeto para a busca do assistente ("Indexar amostra", depois "Indexar o restante", com
+  confirmação), tenta de novo os documentos que falharam, lista os documentos do índice por estado e pode indexar
+  automaticamente os documentos novos. Detalhes em [Índice e busca do acervo](#índice-e-busca-do-acervo).
+- **Assistente**: conversa com o acervo, com a lista de conversas (inclusive as que chegaram pelo gateway externo),
+  o PDF de origem aberto ao lado na página do trecho citado, propostas de ação que só executam com "Confirmar" e o
+  custo de cada resposta. Veja [O assistente do acervo](#o-assistente-do-acervo-o-que-sai-da-máquina).
+- **Infraestrutura**: diagnostica o Docker, sobe e para a stack, prepara imagens e modelos na primeira execução e
+  controla os workers de conversão e o worker de embeddings.
+- **Compartilhamento**: abas **Túnel**, **Tokens** e **Registros** do gateway externo do chat (desligado por padrão);
+  veja [Gateway externo do chat](#gateway-externo-do-chat-opcional-feature-chat-gateway).
+
 **Pré-requisitos** (os mesmos da tela "Infraestrutura" do app, detalhados em [`desktop/README.md`](desktop/README.md)):
 
-- este repositório clonado, com a pasta indicada em **Configurações > Pasta do repositório**;
+- este repositório clonado, com a pasta indicada em **Configurações > Infraestrutura > Pasta do repositório do
+  artigo2md**;
 - [`uv`](https://docs.astral.sh/uv/) instalado;
 - Docker com o plugin `docker compose`;
-- os modelos de conversão preparados pelo passo "Preparar modelos" do app.
+- os modelos de conversão preparados pelo passo "Preparar modelos" do app;
+- para o índice e o assistente: as dependências de indexação instaladas no repositório
+  (`uv sync --extra embeddings`, feito fora do app) e os modelos preparados pelo passo "Preparar modelos de
+  indexação" do app.
 
-**Instalação pelo `.dmg`.** Baixe o `.dmg` da release do projeto no GitHub, abra o arquivo e arraste o
-`artigo2md` para o atalho de Aplicativos. Antes de abrir o app, confira a integridade do arquivo com
-`shasum -a 256 <arquivo>.dmg` e compare com a SHA-256 das notas da release (e com o commit de origem, também
-pelo repositório do projeto). A SHA-256 prova integridade, não autoria: o app tem assinatura ad hoc, sem
+**Instalação pelo `.dmg`.** Ainda não há release publicada no GitHub (tarefa 9.4 de `docs/specs/desktop-release/`):
+por enquanto o `.dmg` é gerado localmente (veja "Gerar o `.dmg`" abaixo). Quando houver release, baixe o `.dmg`,
+abra o arquivo e arraste o `artigo2md` para o atalho de Aplicativos. Antes de abrir o app, confira a integridade do
+arquivo com `shasum -a 256 <arquivo>.dmg` e compare com a SHA-256 das notas da release (e com o commit de origem,
+também pelo repositório do projeto). A SHA-256 prova integridade, não autoria: o app tem assinatura ad hoc, sem
 identidade de desenvolvedor da Apple e sem notarização.
 
 **Primeira abertura (Gatekeeper).** O macOS tende a recusar um app sem desenvolvedor identificado na primeira
@@ -226,9 +253,12 @@ sh stack/down.sh --apagar-dados      # derruba e APAGA os dados (pede que você 
   Para desenvolver o app, defina `ARTIGO2MD_API_ALLOW_DEV_ORIGIN=1` (acrescenta a origem do servidor de
   desenvolvimento `localhost:1420`). A lista é fixa: não há variável para trocá-la. Clientes sem `Origin`
   (curl, o app nativo) não dependem disso.
-- **Risco aceito, sem login**: a API não tem autenticação (uso monousuário, só em `127.0.0.1`). **Qualquer
-  processo local** do seu computador pode chamá-la e ler ou apagar projetos; a política de origem só protege
-  contra páginas web. Não publique a porta fora do loopback.
+- **Autenticação parcial (risco aceito)**: as rotas do assistente (`/v1/assistant/*`), das conversas e da gestão
+  dos tokens do gateway exigem o token do app (`Authorization: Bearer`, `ARTIGO2MD_API_APP_TOKEN`, gerado pelo
+  `up.sh`), e o canal interno do gateway exige a credencial interna. As demais rotas (projetos, fontes, documentos,
+  jobs, resultados, índice e busca) seguem sem login (uso monousuário, só em `127.0.0.1`): **qualquer processo
+  local** do seu computador pode chamá-las e ler ou apagar projetos; a política de origem só protege contra
+  páginas web. Não publique a porta fora do loopback.
 - **Contrato da API**: rotas, corpos, status e erros em `docs/specs/project-api/contracts/http-api.md` (fluxo
   ao vivo em `live-events.md`). A documentação interativa (`/docs`, `/redoc`, `/openapi.json`) fica desligada.
   `GET /v1/status` informa se a consumidora de eventos está conectada (o app avisa "consumidor parado");
@@ -268,10 +298,12 @@ Riscos aceitos desta primeira versão (decisões registradas em `docs/specs/cont
   "conexão encerrada" nos registros do Postgres e do RabbitMQ.
 
 **Pelo app desktop**: a entrada "Infraestrutura" do app (`desktop/`, veja `desktop/README.md`) faz o mesmo sem
-terminal: diagnostica o Docker, inicia e para a infraestrutura, prepara imagens e modelos na primeira execução e
-inicia e para o pool de workers. Pré-requisitos: `uv`, Docker com o plugin `docker compose` e esta pasta do
-repositório indicada em Configurações. O app cria o `stack/.env` com senhas geradas e nunca publica o painel do
-RabbitMQ.
+terminal: diagnostica o Docker, inicia e para a infraestrutura, prepara na primeira execução as imagens, os
+modelos de conversão e os modelos de indexação, e inicia e para o pool de workers de conversão e o worker de
+embeddings. Pré-requisitos: `uv`, Docker com o plugin `docker compose` e esta pasta do repositório indicada em
+Configurações. O app cria o `stack/.env` com senhas geradas (e completa um `stack/.env` antigo com a credencial
+interna do gateway antes de chamar o Compose), nunca publica o painel do RabbitMQ e, ao parar a infraestrutura,
+desliga antes o túnel do gateway, se estiver ligado.
 
 Testes: `uv run pytest` roda sem Docker; com Docker disponível,
 `ARTIGO2MD_STACK=1 uv run pytest tests/test_stack_integration.py tests/test_desktop_stack_integration.py` sobe uma
@@ -291,10 +323,12 @@ pelo app; `gateway-engine-http.md`, o canal interno).
 - **Credencial interna (`ARTIGO2MD_GATEWAY_ENGINE_KEY`)**: o `up.sh` a gera na primeira subida (64 caracteres hexadecimais, sem imprimi-la),
   a grava no `stack/.env` com permissão `0600` e nunca a sobrescreve. **Para rotacionar**: apague a linha (ou troque o valor) no
   `stack/.env`, rode `sh stack/down.sh` e depois `sh stack/up.sh`; a `api` e o `gateway` são recriados com o valor novo. Nunca a versione.
-- **Tokens de acesso**: são emitidos por você (rotas de gestão da API, autorizadas pelo token do app), com validade, teto de custo e a lista
-  de projetos liberados; o valor aparece uma única vez, na emissão. Outras variáveis `ARTIGO2MD_GATEWAY_*` (limites de pedidos, de
-  gerações simultâneas, validade e teto máximos, origens liberadas de navegador) são lidas pelos serviços, mas o `compose.yaml` ainda não as
-  repassa: valem os padrões do código (`src/artigo2md/api/settings.py` e `src/artigo2md/gateway/config.py`).
+- **Tokens de acesso**: são emitidos por você (no app, em **Compartilhamento > Tokens**, ou pelas rotas de gestão da API, autorizadas
+  pelo token do app), com validade, teto de custo e a lista de projetos liberados; o valor aparece uma única vez, na emissão. A revogação
+  fica na mesma aba, e **Compartilhamento > Registros** mostra o registro de acessos (sem conteúdo). Das variáveis `ARTIGO2MD_GATEWAY_*`,
+  o `compose.yaml` só repassa a credencial interna e o endereço fixo da API para o gateway (`ARTIGO2MD_GATEWAY_API_URL`); as outras (limites
+  de pedidos, de gerações simultâneas, validade e teto máximos, origens liberadas de navegador) são lidas pelos serviços, mas valem os
+  padrões do código (`src/artigo2md/api/settings.py` e `src/artigo2md/gateway/config.py`).
 - **Túnel opcional (perfil `tunnel`, desligado por padrão)**: o `cloudflared` (Apache-2.0, imagem fixada por digest) só existe com
   `--profile tunnel`; sem o perfil nada dele sobe e nenhuma porta é publicada fora de `127.0.0.1`. Ele fica numa rede (`edge`) onde só há
   ele e o `gateway`, e o destino público do túnel (`http://gateway:8000`) é configurado na **sua conta Cloudflare** (túnel nomeado, gerenciado
@@ -304,6 +338,9 @@ pelo app; `gateway-engine-http.md`, o canal interno).
   desligar, use o Compose com o perfil, por exemplo
   `docker compose --project-directory stack --env-file stack/.env -f stack/compose.yaml --profile tunnel up --detach cloudflared` e
   `... --profile tunnel stop cloudflared`. **`sh stack/down.sh` não leva o perfil e não derruba o `cloudflared`: pare-o antes.**
+  No app, **Compartilhamento > Túnel** faz isso sem terminal: escolhe o arquivo do token do túnel ("Configurar o túnel", com um guia da
+  Cloudflare), liga o túnel só depois do diálogo de privacidade, desliga-o e oferece "Cortar todo acesso externo"; a barra de status
+  avisa quando o acesso externo está ligado, e Configurações define o que fazer ao sair do app com o túnel ligado.
 - **Aviso de privacidade (constitution, Princípio I, Exceção B)**: com o túnel ligado, a borda da Cloudflare e quem opera o túnel enxergam o
   conteúdo das perguntas, das respostas e dos trechos que passam por ele; a confidencialidade em trânsito depende dessa borda e o trecho
   `cloudflared` -> `gateway` usa HTTP na rede `edge`. Ligue o túnel só se aceitar isso.
@@ -314,8 +351,10 @@ pelo app; `gateway-engine-http.md`, o canal interno).
 ### Persistência (camada `artigo2md.store`)
 
 O pacote `artigo2md.store` guarda projetos, fontes, documentos, jobs, tentativas, resultados e o histórico no
-Postgres da stack local, com migrações versionadas em SQL (`src/artigo2md/store/migrations/`). Só a futura
-`project-api` o usa: `convert`, `serve`, `doctor` e o worker não o importam nem exigem o driver `asyncpg`.
+Postgres da stack local, com migrações versionadas em SQL (`src/artigo2md/store/migrations/`, de `0001_initial` a
+`0007_gateway`), e também os mapas de página, o índice, as conversas do assistente e os dados do gateway. Só a API
+(`project-api`) o usa: `convert`, `serve`, `doctor`, o worker, o `embed-worker` e o serviço `gateway` não o importam
+nem exigem o driver `asyncpg`.
 
 - **Conexão**: lê `ARTIGO2MD_POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` (variável de
   ambiente, depois o arquivo de `ARTIGO2MD_STACK_ENV`, depois `./stack/.env`). A variável opcional
@@ -385,11 +424,13 @@ O acervo convertido pode ser indexado e pesquisado, 100% no seu computador: o te
 é cortado em trechos por página e vira dois índices no Postgres da stack, um por palavra exata e outro por sentido
 (vetores de embeddings), combinados na busca e reordenados por um segundo modelo. Nada é enviado a serviço externo.
 
-**Status honesto (o que existe hoje).** O índice e a busca existem como rotas HTTP da API local
+**Status honesto (o que existe hoje).** O índice e a busca são rotas HTTP da API local
 (`/v1/projects/{id}/index...` e `POST /v1/projects/{id}/search`; contrato em
-`docs/specs/document-index/contracts/http-index.md`). **Ainda não há tela no app desktop** para buscar ou pedir a
-indexação (isso fica para as features de chat); quem usa hoje é a API. A busca só responde com a qualidade garantida
-em português e inglês; outros idiomas funcionam sem garantia de qualidade.
+`docs/specs/document-index/contracts/http-index.md`). No app desktop, a aba **Índice** do painel de processamento pede
+a indexação (amostra, restante ou tudo), tenta de novo os documentos que falharam, lista os documentos do índice e
+liga a indexação automática dos documentos novos (feature `desktop-index`). **Não há tela de busca direta**: no app, a
+busca é usada pelo assistente (ferramenta `search_passages`); fora dele, pela API. A busca só responde com a qualidade
+garantida em português e inglês; outros idiomas funcionam sem garantia de qualidade.
 
 **Instalação.** O worker de embeddings precisa do extra `embeddings` (pesado: traz o PyTorch):
 
@@ -424,6 +465,13 @@ recuperados do índice local para responder. Não saem o arquivo original dos do
 qualquer documento. O pedido só é feito depois de a pessoa aceitar o aviso (versão do aviso em
 `src/artigo2md/llm/notice.py`); sem aceite ou sem chave a camada recusa antes de abrir qualquer conexão. A tela do
 aviso e a da chave estão no app desktop (seção [O assistente do acervo](#o-assistente-do-acervo-o-que-sai-da-máquina)); esta camada entrega o que elas usam.
+
+**Motor de conversa (`artigo2md.api.chat`, feature `chat-engine`).** As conversas ficam no Postgres e as respostas
+chegam ao vivo, com cancelamento (uma resposta cortada fica marcada como interrompida). O modelo consulta o acervo por
+ferramentas de leitura (`search_passages`, `get_collection_stats`, `get_neighbor_passage`); o servidor confere cada
+citação contra os trechos recuperados e os números contra os dados estruturados. Em conversa completa, o modelo pode
+ainda propor uma ação (`propose_action`), que só vira trabalho depois que você a confirma; conversas do gateway
+externo são sempre só de leitura, sem propostas. Contratos em `docs/specs/chat-engine/contracts/`.
 
 **Onde a chave vive.** A chave da Anthropic é da própria pessoa. No app ela fica no Keychain do macOS e é entregue
 à API por loopback (`127.0.0.1`) com o token do app; na API ela existe só em memória. Nunca é gravada em arquivo, no
@@ -462,12 +510,17 @@ esse log. Vem desligado; ligue só para investigar um problema e desligue depois
 ## Desenvolvimento
 
 ```bash
-uv sync --extra dev --extra pymupdf --extra queue
+uv sync --extra dev --extra pymupdf --extra queue   # + --extra embeddings para o embed-worker (pesado: PyTorch)
 uv run pytest                       # rápido
 ARTIGO2MD_SLOW=1 uv run pytest      # inclui o teste real com Docling (baixa modelos)
 ARTIGO2MD_STACK=1 uv run pytest tests/test_stack_integration.py   # integração com Docker
 ARTIGO2MD_STACK=1 uv run pytest tests/test_jobqueue_integration.py   # worker com RabbitMQ real
 ```
+
+Os testes com Docker só falam com um projeto Compose isolado (`artigo2md-it-<hex>`), nunca com a stack em uso; os de
+banco também pedem `ARTIGO2MD_DB_TESTS=1`. App desktop: em `desktop/src-tauri`, `cargo test --locked`, e depois, em
+`desktop/`, `npm test` (veja [Testes do desktop](#app-desktop)). O CI (`.github/workflows/tests.yml`) roda o `pytest`
+e os testes do app desktop.
 
 ## Licença
 
